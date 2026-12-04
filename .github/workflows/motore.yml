@@ -1,0 +1,49 @@
+name: Motore
+
+on: [push, workflow_dispatch]
+
+jobs:
+  analisi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintassi, solo ASCII, PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem engine, tests -Recurse -Include *.ps1, *.psm1, *.psd1)
+          $fail = $false
+          foreach ($f in $files) {
+            $err = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err)
+            if ($err) { $err | ForEach-Object { Write-Host "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; $fail = $true }
+          }
+          foreach ($f in (Get-ChildItem engine -Recurse -Include *.ps1, *.psm1, *.psd1)) {
+            if (([System.IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 } | Select-Object -First 1)) { Write-Host "non ASCII: $($f.FullName)"; $fail = $true }
+          }
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $r = Invoke-ScriptAnalyzer -Path engine -Recurse -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { $fail = $true }
+          if ($fail) { exit 1 }
+
+  test:
+    needs: analisi
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2022, windows-2025 ]
+        shell: [ powershell, pwsh ]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pester 5
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+      - name: Test
+        run: |
+          $env:VMCC_DATA = Join-Path $env:RUNNER_TEMP 'vmcc'
+          Import-Module Pester -MinimumVersion 5.5
+          Invoke-Pester tests -CI
