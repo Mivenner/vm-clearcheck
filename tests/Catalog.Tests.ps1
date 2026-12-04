@@ -32,10 +32,16 @@ BeforeAll {
         -Apply { param($Azione) } `
         -Restore { param($Azione, $Stato) } `
         -IsDone { param($Azione, $Stato) $Stato -eq $Azione.parametri.valore }
+
+    Register-CCExecutor -Tipo 'test-cat-nr' -Reversibile $false `
+        -GetState { param($Azione) 0 } `
+        -Apply { param($Azione) } `
+        -Restore { param($Azione, $Stato) }
 }
 
 AfterAll {
     Unregister-CCExecutor -Tipo 'test-cat'
+    Unregister-CCExecutor -Tipo 'test-cat-nr'
     Remove-Item -LiteralPath $script:Cartella -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -139,5 +145,11 @@ Describe 'Domande e profilo' {
             $a.PSObject.Properties.Name | Should -Contain $k
             $a.$k | Should -BeOfType [bool]
         }
+    }
+}
+
+Describe 'Azioni sicure non reversibili' {
+    It 'una azione sicura con esecutore non reversibile fuori elenco viene rifiutata' {
+        { Assert-CCAzione -Azione (New-TestCatAzione -Id 'nr-1' -Tipo 'test-cat-nr') } | Should -Throw
     }
 }

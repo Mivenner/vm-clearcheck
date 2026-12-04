@@ -3,6 +3,8 @@ $script:CCServiziProtetti = @('WinDefend', 'wscsvc', 'mpssvc', 'BFE', 'wuauserv'
     'Dhcp', 'Dnscache', 'NlaSvc', 'nsi', 'LanmanWorkstation', 'Wcmsvc', 'WlanSvc', 'CryptSvc', 'EventLog', 'RpcSs', 'Schedule', 'Winmgmt')
 $script:CCModuliValidi = @('servizi', 'avvio', 'programmi', 'pulizia', 'rete', 'impostazioni')
 $script:CCLivelliValidi = @('sicura', 'avanzata')
+# Azioni non reversibili ammesse come 'sicura': si mostrano e si confermano prima (app dello Store, pulizia file).
+$script:CCTipiSicuriConferma = @('appx', 'pulizia')
 $script:CCVpnRx = 'TAP-|TUN|WireGuard|Wintun|Fortinet|FortiClient|AnyConnect|Cisco|Juniper|Pulse|Ivanti|GlobalProtect|PANGP|OpenVPN|NordLynx|Nord|ProtonVPN|ExpressVPN|Surfshark|Hamachi|ZeroTier|Tailscale|SonicWall|NetExtender|Check Point|Zscaler|WARP|Cloudflare|Hotspot Shield|Windscribe|PPP|WAN Miniport|SSTP|L2TP|IKEv2|Hyper-V Virtual Ethernet|VirtualBox|VMware|Npcap|Loopback'
 
 function Read-CCJson {
@@ -37,7 +39,7 @@ function Assert-CCAzione {
     }
     $ex = Get-CCExecutor -Tipo ([string]$Azione.tipo)
     if ($null -eq $ex) { throw "Azione ${id}: tipo '$($Azione.tipo)' non registrato." }
-    if ([string]$Azione.livello -eq 'sicura' -and -not $ex.Reversibile) { throw "Azione ${id}: un'azione sicura richiede un esecutore reversibile." }
+    if ([string]$Azione.livello -eq 'sicura' -and -not $ex.Reversibile -and $script:CCTipiSicuriConferma -notcontains [string]$Azione.tipo) { throw "Azione ${id}: un'azione sicura richiede un esecutore reversibile." }
 }
 
 function Test-CCCatalogoAzioni {
