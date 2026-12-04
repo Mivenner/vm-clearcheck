@@ -25,6 +25,9 @@ function Get-CCAvvioTempi {
     try {
         $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop)[0]
         if ($null -eq $ev) { return $esito }
+        # Solo l'evento dell'avvio in corso: all'accesso puo' esserci ancora quello del precedente.
+        $avvioSistema = (Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+        if ($null -ne $avvioSistema -and $ev.TimeCreated -lt $avvioSistema) { return $esito }
         $xml = [xml]$ev.ToXml()
         foreach ($d in @($xml.Event.EventData.Data)) {
             if ($d.Name -eq 'BootTime') { $esito.avvio_s = [math]::Round(([double]$d.'#text') / 1000, 1) }
@@ -284,6 +287,8 @@ function Register-CCAfterReboot {
     if (-not $stessa) {
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
         $null = New-Item -ItemType Directory -Path $dest -Force
+        # Il task parte con privilegi massimi: la cartella deve essere scrivibile solo dagli amministratori.
+        Protect-CCPath -Path $dest
         foreach ($el in @(Get-ChildItem -LiteralPath $sorgente -Force)) {
             Copy-Item -LiteralPath $el.FullName -Destination $dest -Recurse -Force
         }
@@ -311,11 +316,21 @@ function Invoke-CCAfterRebootMeasure {
     param(
         [Parameter(Mandatory)][string]$Sessione,
         [int]$Secondi = 30,
+        [int]$AttesaSecondi = 600,
+        [int]$IntervalloSecondi = 30,
         [string]$TaskPath = $script:CCTaskPathDopo,
         [string]$TaskName = $script:CCTaskNameDopo
     )
     try {
         if ($Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+        # Attende l'evento di avvio dell'avvio in corso (Windows lo scrive qualche minuto dopo l'accesso).
+        $inizio = Get-Date
+        while ($true) {
+            $t = Get-CCAvvioTempi
+            if ($null -ne $t.avvio_s) { break }
+            if (((Get-Date) - $inizio).TotalSeconds + $IntervalloSecondi -gt $AttesaSecondi) { break }
+            Start-Sleep -Seconds $IntervalloSecondi
+        }
         $misura = Get-CCMeasure -Secondi $Secondi
         $s = Get-CCSession -Id $Sessione
         if ($null -eq $s) { throw "Sessione non trovata: $Sessione" }

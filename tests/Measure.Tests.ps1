@@ -106,6 +106,29 @@ Describe 'Get-CCMeasure' {
     }
 }
 
+Describe 'Tempi di avvio' {
+    It 'un evento piu vecchio dell avvio in corso da avvio_s null' {
+        Mock -ModuleName VMClearCheck Get-WinEvent {
+            $o = [pscustomobject]@{ TimeCreated = (Get-Date).AddYears(-1) }
+            $o | Add-Member -MemberType ScriptMethod -Name ToXml -Value { '<Event><EventData><Data Name="BootTime">90000</Data><Data Name="MainPathBootTime">50000</Data></EventData></Event>' }
+            $o
+        }
+        $t = InModuleScope VMClearCheck { Get-CCAvvioTempi }
+        $t.avvio_s | Should -BeNullOrEmpty
+        $t.avvio_principale_s | Should -BeNullOrEmpty
+    }
+    It 'un evento dell avvio in corso viene letto in secondi' {
+        Mock -ModuleName VMClearCheck Get-WinEvent {
+            $o = [pscustomobject]@{ TimeCreated = (Get-Date).AddMinutes(1) }
+            $o | Add-Member -MemberType ScriptMethod -Name ToXml -Value { '<Event><EventData><Data Name="BootTime">90000</Data><Data Name="MainPathBootTime">50000</Data></EventData></Event>' }
+            $o
+        }
+        $t = InModuleScope VMClearCheck { Get-CCAvvioTempi }
+        $t.avvio_s | Should -Be 90
+        $t.avvio_principale_s | Should -Be 50
+    }
+}
+
 Describe 'Get-CCOldPcAdvice' {
     It 'non lancia errori e restituisce risultati PC vecchio' {
         $r = @(Get-CCOldPcAdvice)
@@ -143,7 +166,7 @@ Describe 'Misura dopo il riavvio' {
         Save-CCSession -Sessione ([pscustomobject]@{ id = $id; creata = '2026-12-04T10:16:00.000' })
         Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
         Get-TestTask | Should -Not -BeNullOrEmpty
-        $m = Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -TaskPath $script:TaskPath -TaskName $script:TaskName
+        $m = Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -AttesaSecondi 0 -TaskPath $script:TaskPath -TaskName $script:TaskName
         $m.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
         Get-TestTask | Should -BeNullOrEmpty
         $s = Get-CCSession -Id $id
@@ -151,10 +174,32 @@ Describe 'Misura dopo il riavvio' {
         $s.misura_dopo.PSObject.Properties.Name | Should -Contain 'processi'
         $s.id | Should -Be $id
     }
+    It 'la cartella motore e protetta: proprietario Administrators, utenti solo lettura' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $motore = Join-Path $env:VMCC_DATA 'motore'
+        New-Item -ItemType Directory -Path $motore -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $motore 'vecchio.txt') -Value 'x'
+        Register-CCAfterReboot -Sessione '20261204-101800-aa11' -TaskPath $script:TaskPath -TaskName $script:TaskName
+        Test-Path -LiteralPath (Join-Path $motore 'vecchio.txt') | Should -BeFalse
+        $acl = Get-Acl -LiteralPath $motore
+        $acl.AreAccessRulesProtected | Should -BeTrue
+        $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
+        $scrive = [System.Security.AccessControl.FileSystemRights]'Write, Modify, FullControl, CreateFiles, CreateDirectories'
+        foreach ($r in @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))) {
+            if ($r.IdentityReference.Value -eq 'S-1-5-32-545' -and $r.AccessControlType -eq 'Allow') {
+                (($r.FileSystemRights -band $scrive) -ne 0) | Should -BeFalse
+            }
+        }
+        $utenti = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq 'S-1-5-32-545' })
+        $utenti.Count | Should -BeGreaterThan 0
+        # il file copiato eredita la protezione
+        $f = Get-Acl -LiteralPath (Join-Path $motore 'clearcheck.ps1')
+        $f.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
+    }
     It 'cancella l attivita anche se la sessione non esiste' {
         $id = '20261204-101700-ef56'
         Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
-        { Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw
+        { Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -AttesaSecondi 0 -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw
         Get-TestTask | Should -BeNullOrEmpty
     }
 }

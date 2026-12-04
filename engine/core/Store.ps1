@@ -1,3 +1,28 @@
+$script:CCRadiciProtette = @{}
+
+# Cartella accessibile in scrittura solo ad Amministratori e SYSTEM; gli utenti normali leggono soltanto.
+# Si usano i SID, mai i nomi (cambiano con la lingua di Windows).
+function Protect-CCPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $sid = { param($t) New-Object System.Security.Principal.SecurityIdentifier($t) }
+    $sistema = & $sid 'S-1-5-18'
+    $admin = & $sid 'S-1-5-32-544'
+    $utenti = & $sid 'S-1-5-32-545'
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $acl.SetOwner($admin)
+    $ci = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $np = [System.Security.AccessControl.PropagationFlags]::None
+    $allow = [System.Security.AccessControl.AccessControlType]::Allow
+    $full = [System.Security.AccessControl.FileSystemRights]::FullControl
+    $rx = [System.Security.AccessControl.FileSystemRights]::ReadAndExecute
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sistema, $full, $ci, $np, $allow)))
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($admin, $full, $ci, $np, $allow)))
+    $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($utenti, $rx, $ci, $np, $allow)))
+    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+}
+
 function Get-CCDataDir {
     [CmdletBinding()]
     param([string]$Sub = '')
@@ -8,6 +33,13 @@ function Get-CCDataDir {
         $pd = $env:ProgramData
         if (-not $pd) { $pd = [System.Environment]::GetFolderPath('CommonApplicationData') }
         $base = Join-Path $pd 'VM ClearCheck'
+    }
+    if (-not (Test-Path -LiteralPath $base)) {
+        $null = New-Item -ItemType Directory -Path $base -Force
+    }
+    if ((Test-CCAdmin) -and -not $script:CCRadiciProtette.ContainsKey($base)) {
+        Protect-CCPath -Path $base
+        $script:CCRadiciProtette[$base] = $true
     }
     $percorso = $base
     if ($Sub) { $percorso = Join-Path $base $Sub }
