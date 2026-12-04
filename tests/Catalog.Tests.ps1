@@ -1,0 +1,140 @@
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
+    Import-Module $script:Psm -Force -DisableNameChecking
+    $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-cat-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $script:Cartella -Force
+
+    function New-TestCatAzione {
+        param([string]$Id, [string]$Livello = 'sicura', [string]$Tipo = 'test-cat', [string]$Nome = 'x',
+            [string[]]$Bloccata = @(), [string[]]$Sintomi = @())
+        [pscustomobject]@{
+            id = $Id; modulo = 'impostazioni'; titolo = ('Azione ' + $Id); spiegazione = 'prova'
+            livello = $Livello; tipo = $Tipo
+            parametri = [pscustomobject]@{ nome = $Nome; valore = 1 }
+            bloccata_da = $Bloccata; sintomi = $Sintomi; riavvio = $false
+        }
+    }
+    function Write-TestCatalogo {
+        param($Azioni)
+        $p = Join-Path $script:Cartella ([guid]::NewGuid().ToString('N') + '.json')
+        $json = ConvertTo-Json -InputObject @($Azioni) -Depth 6
+        [System.IO.File]::WriteAllText($p, $json, (New-Object System.Text.UTF8Encoding($false)))
+        $p
+    }
+
+    # Esecutore finto: lo stato e' $null (assente) se il nome vale 'inesistente'; fatto se Stato -eq valore.
+    Register-CCExecutor -Tipo 'test-cat' -Reversibile $true `
+        -GetState { param($Azione) if ($Azione.parametri.nome -eq 'inesistente') { $null } else { 0 } } `
+        -Apply { param($Azione) } `
+        -Restore { param($Azione, $Stato) } `
+        -IsDone { param($Azione, $Stato) $Stato -eq $Azione.parametri.valore }
+}
+
+AfterAll {
+    Unregister-CCExecutor -Tipo 'test-cat'
+    Remove-Item -LiteralPath $script:Cartella -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Catalogo' {
+    It "il catalogo reale e' valido" {
+        $c = @(Get-CCCatalog)
+        $c.Count | Should -BeGreaterOrEqual 15
+        foreach ($a in $c | Where-Object { $_.livello -eq 'sicura' }) {
+            (Get-CCExecutor -Tipo $a.tipo).Reversibile | Should -BeTrue -Because $a.id
+        }
+    }
+    It 'la validazione rifiuta un servizio protetto' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'a1' -Tipo 'servizio' -Nome 'WinDefend'))
+        { Get-CCCatalog -Percorso $p } | Should -Throw '*protetto*'
+    }
+    It 'la validazione rifiuta id duplicati, tipo sconosciuto e livello non valido' {
+        $p1 = Write-TestCatalogo @((New-TestCatAzione -Id 'd1'), (New-TestCatAzione -Id 'd1'))
+        { Get-CCCatalog -Percorso $p1 } | Should -Throw
+        $p2 = Write-TestCatalogo @((New-TestCatAzione -Id 'd2' -Tipo 'non-esiste'))
+        { Get-CCCatalog -Percorso $p2 } | Should -Throw
+        $p3 = Write-TestCatalogo @((New-TestCatAzione -Id 'd3' -Livello 'boh'))
+        { Get-CCCatalog -Percorso $p3 } | Should -Throw
+    }
+}
+
+Describe 'Piano' {
+    It "un'etichetta del profilo blocca l'azione" {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'b1' -Bloccata @('stampa')))
+        $con = [pscustomobject]@{ etichette = @('stampa'); sintomi = @() }
+        $senza = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        @(Get-CCPlan -Profilo $con -Modalita cliente -Percorso $p).Count | Should -Be 0
+        @(Get-CCPlan -Profilo $senza -Modalita cliente -Percorso $p).Count | Should -Be 1
+    }
+    It 'il cliente non vede azioni avanzate' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 's1'), (New-TestCatAzione -Id 'v1' -Livello 'avanzata'))
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('s1')
+    }
+    It 'il tecnico le vede' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 's1'), (New-TestCatAzione -Id 'v1' -Livello 'avanzata'))
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita tecnico -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('s1', 'v1')
+    }
+    It "un'azione su un servizio inesistente non compare nel piano" {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'e1' -Nome 'inesistente'), (New-TestCatAzione -Id 'e2' -Nome 'presente'))
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('e2')
+    }
+    It "un'azione gia' allo stato di arrivo non compare nel piano" {
+        $a = New-TestCatAzione -Id 'f1'
+        $a.parametri.valore = 0
+        $p = Write-TestCatalogo @($a)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p).Count | Should -Be 0
+    }
+    It 'il sintomo mette in evidenza' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'x1'), (New-TestCatAzione -Id 'x2' -Sintomi @('avvio')), (New-TestCatAzione -Id 'x3'))
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @('avvio') }
+        $piano = @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p)
+        $piano[0].id | Should -Be 'x2'
+        $piano[0].in_evidenza | Should -BeTrue
+        $piano[1].in_evidenza | Should -BeFalse
+        @($piano | ForEach-Object { $_.id }) | Should -Be @('x2', 'x1', 'x3')
+    }
+    It 'una fonte registrata contribuisce al piano e viene filtrata come le altre' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'c1'))
+        Register-CCPlanSource -Nome 'test-fonte' -Source {
+            param($Profilo, $Modalita)
+            @((New-TestCatAzione -Id 'src1'), (New-TestCatAzione -Id 'src2' -Bloccata @('stampa')), (New-TestCatAzione -Id 'src3' -Nome 'inesistente'))
+        }
+        try {
+            $profilo = [pscustomobject]@{ etichette = @('stampa'); sintomi = @() }
+            $ids = @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p | ForEach-Object { $_.id })
+            $ids | Should -Be @('c1', 'src1')
+        }
+        finally { Unregister-CCPlanSource -Nome 'test-fonte' }
+        @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p).Count | Should -Be 1
+    }
+    It 'il piano reale su una macchina e'' coerente nella forma' {
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        foreach ($v in @(Get-CCPlan -Profilo $profilo -Modalita tecnico)) {
+            $v.PSObject.Properties.Name | Should -Contain 'in_evidenza'
+            $v.PSObject.Properties.Name | Should -Contain 'riavvio'
+        }
+    }
+}
+
+Describe 'Domande e profilo' {
+    It 'domande restituisce 8 domande con suggerimento' {
+        $d = @(Get-CCQuestions)
+        $d.Count | Should -Be 8
+        foreach ($q in $d) { $q.PSObject.Properties.Name | Should -Contain 'suggerimento' }
+        (@($d | Where-Object { $_.id -eq 'fastidi' })[0].opzioni).Count | Should -Be 6
+    }
+    It 'il profilo automatico non lancia e ha tutte le chiavi booleane' {
+        $a = Get-CCAutoProfile
+        foreach ($k in 'stampa', 'bluetooth', 'dominio', 'vpn', 'touch', 'condivisione', 'remoto') {
+            $a.PSObject.Properties.Name | Should -Contain $k
+            $a.$k | Should -BeOfType [bool]
+        }
+    }
+}
