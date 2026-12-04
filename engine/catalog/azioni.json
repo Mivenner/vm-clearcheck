@@ -2,8 +2,8 @@
   {
     "id": "rete-recapito-aggiornamenti",
     "modulo": "rete",
-    "titolo": "Aggiornamenti solo dalla rete locale",
-    "spiegazione": "Windows smette di inviare parti degli aggiornamenti ad altri computer su Internet: si libera la linea per navigare.",
+    "titolo": "Aggiornamenti condivisi solo nella rete locale",
+    "spiegazione": "Limita la condivisione degli aggiornamenti di Windows ai computer della tua rete locale, senza inviarli ad altri computer su Internet.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -314,9 +314,9 @@
   {
     "id": "lentezza-app-in-background",
     "modulo": "programmi",
-    "titolo": "Blocca le app che lavorano in background",
-    "spiegazione": "Le app del Microsoft Store si attivano solo quando le apri: più memoria e batteria disponibili.",
-    "livello": "sicura",
+    "titolo": "Blocca le app del Microsoft Store in background",
+    "spiegazione": "Le app del Microsoft Store (per esempio Posta, Calendario) non lavorano più in background: smettono di ricevere notifiche e di sincronizzarsi finché non le apri. Su Windows 11 l'effetto può essere limitato.",
+    "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
       "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications",
@@ -325,10 +325,7 @@
       "tipo": "DWord"
     },
     "bloccata_da": [],
-    "sintomi": [
-      "lentezza",
-      "avvio"
-    ],
+    "sintomi": [],
     "riavvio": false
   },
   {
@@ -373,31 +370,10 @@
     "riavvio": false
   },
   {
-    "id": "lentezza-effetti-visivi",
-    "modulo": "impostazioni",
-    "titolo": "Effetti visivi al minimo",
-    "spiegazione": "Windows usa le impostazioni grafiche più leggere.",
-    "livello": "avanzata",
-    "tipo": "registro",
-    "parametri": {
-      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects",
-      "nome": "VisualFXSetting",
-      "valore": 2,
-      "tipo": "DWord"
-    },
-    "bloccata_da": [
-      "touch"
-    ],
-    "sintomi": [
-      "lentezza"
-    ],
-    "riavvio": false
-  },
-  {
     "id": "avvio-avvio-rapido",
     "modulo": "avvio",
     "titolo": "Disattiva l'avvio rapido",
-    "spiegazione": "Lo spegnimento diventa completo: risolve molti problemi di avvio e di aggiornamenti incompleti.",
+    "spiegazione": "Lo spegnimento diventa completo: reimposta driver e rete a ogni accensione. Può rendere l'avvio più lento. Utile quando i problemi spariscono con Riavvia ma non con Arresta.",
     "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
@@ -407,12 +383,9 @@
       "tipo": "DWord"
     },
     "bloccata_da": [
-      "remoto"
+      "aziendale"
     ],
-    "sintomi": [
-      "avvio",
-      "lentezza"
-    ],
+    "sintomi": [],
     "riavvio": true
   }
 ]
