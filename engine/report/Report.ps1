@@ -108,7 +108,7 @@ function Get-CCStorico {
     [CmdletBinding()]
     param([System.Collections.IList]$Avvisi = $null)
     foreach ($s in @(Get-CCSessions -Avvisi $Avvisi)) {
-        $r = Get-CCSessionRiepilogo -Sessione $s
+        $r = Get-CCSessioneRiepilogo -Sessione $s
         $pr = Get-CCProprieta $s 'punto_ripristino'
         [pscustomobject][ordered]@{
             id                      = [string]$s.id

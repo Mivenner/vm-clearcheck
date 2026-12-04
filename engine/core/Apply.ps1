@@ -13,7 +13,7 @@ function Test-CCAdmin {
 function New-CCSessionId {
     $caratteri = 'abcdefghijklmnopqrstuvwxyz0123456789'.ToCharArray()
     $suffisso = -join (1..4 | ForEach-Object { $caratteri[(Get-Random -Maximum $caratteri.Length)] })
-    (Get-Date).ToString('yyyyMMdd-HHmmss') + $suffisso
+    (Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $suffisso
 }
 
 # Le azioni che scrivono in HKCU vanno nell'hive dell'utente che esegue, non di chi sta davanti al PC.
