@@ -29,6 +29,17 @@ BeforeAll {
     $null = New-ItemProperty -LiteralPath $script:ChiaveSistema -Name 'DisplayName' -Value 'Super Registry Booster Sistema' -PropertyType String -Force
     $null = New-ItemProperty -LiteralPath $script:ChiaveSistema -Name 'SystemComponent' -Value 1 -PropertyType DWord -Force
 
+    # Su alcune immagini di pwsh il modulo Appx non si carica: servono comandi veri da simulare con Mock.
+    $script:StubAppx = @()
+    if (-not (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue)) {
+        function global:Get-AppxPackage { param([string]$Name, [switch]$AllUsers) }
+        $script:StubAppx += 'Get-AppxPackage'
+    }
+    if (-not (Get-Command Remove-AppxPackage -ErrorAction SilentlyContinue)) {
+        function global:Remove-AppxPackage { param([string]$Package, [switch]$AllUsers) }
+        $script:StubAppx += 'Remove-AppxPackage'
+    }
+
     function Get-TestApp {
         param([string]$Nome)
         @(Get-CCInstalledApps | Where-Object { $_.nome -eq $Nome })
@@ -36,6 +47,7 @@ BeforeAll {
 }
 
 AfterAll {
+    foreach ($f in @($script:StubAppx)) { Remove-Item -LiteralPath ('Function:\' + $f) -ErrorAction SilentlyContinue }
     Remove-TestApps
     if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force -ErrorAction SilentlyContinue }
     $env:VMCC_DATA = $script:VecchioData
