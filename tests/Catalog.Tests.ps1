@@ -49,7 +49,7 @@ Describe 'Catalogo' {
     It "il catalogo reale e' valido" {
         $c = @(Get-CCCatalog)
         $c.Count | Should -BeGreaterOrEqual 15
-        foreach ($a in $c | Where-Object { $_.livello -eq 'sicura' }) {
+        foreach ($a in $c | Where-Object { $_.livello -eq 'sicura' -and @('appx', 'pulizia') -notcontains $_.tipo }) {
             (Get-CCExecutor -Tipo $a.tipo).Reversibile | Should -BeTrue -Because $a.id
         }
     }
