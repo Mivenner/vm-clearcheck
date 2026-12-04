@@ -1,0 +1,329 @@
+# Modulo Misure: misure del PC, punteggio, confronto, consigli per PC vecchi, misura dopo il riavvio.
+
+$script:CCTaskPathDopo = '\VM ClearCheck\'
+$script:CCTaskNameDopo = 'MisuraDopo'
+
+function Get-CCNumero {
+    param($Oggetto, [string]$Nome)
+    if ($null -eq $Oggetto) { return $null }
+    $p = $Oggetto.PSObject.Properties[$Nome]
+    if ($null -eq $p -or $null -eq $p.Value) { return $null }
+    $v = $p.Value
+    if ($v -is [ValueType] -and $v -isnot [bool]) { return [double]$v }
+    $d = 0.0
+    if ([double]::TryParse([string]$v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }
+    $null
+}
+
+function Get-CCArrotonda {
+    param([double]$Valore)
+    [math]::Round($Valore, 0, [MidpointRounding]::AwayFromZero)
+}
+
+function Get-CCAvvioTempi {
+    $esito = [ordered]@{ avvio_s = $null; avvio_principale_s = $null }
+    try {
+        $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction Stop)[0]
+        if ($null -eq $ev) { return $esito }
+        $xml = [xml]$ev.ToXml()
+        foreach ($d in @($xml.Event.EventData.Data)) {
+            if ($d.Name -eq 'BootTime') { $esito.avvio_s = [math]::Round(([double]$d.'#text') / 1000, 1) }
+            if ($d.Name -eq 'MainPathBootTime') { $esito.avvio_principale_s = [math]::Round(([double]$d.'#text') / 1000, 1) }
+        }
+    }
+    catch { $null = $_ }
+    $esito
+}
+
+function Get-CCMeasure {
+    [CmdletBinding()]
+    param([int]$Secondi = 30)
+
+    $campioni = [math]::Max(1, [int][math]::Floor($Secondi / 5))
+    $ramPct = @()
+    $proc = @()
+    $totaleGb = $null
+    for ($i = 0; $i -lt $campioni; $i++) {
+        try {
+            $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+            $tot = [double]$os.TotalVisibleMemorySize
+            $lib = [double]$os.FreePhysicalMemory
+            if ($tot -gt 0) {
+                $ramPct += (($tot - $lib) / $tot * 100)
+                $totaleGb = [math]::Round($tot / 1MB, 1)
+            }
+        }
+        catch { $null = $_ }
+        try { $proc += @(Get-Process -ErrorAction Stop).Count } catch { $null = $_ }
+        if ($i -lt ($campioni - 1)) { Start-Sleep -Seconds 5 }
+    }
+    $ramMedia = $null
+    if ($ramPct.Count -gt 0) { $ramMedia = [math]::Round((($ramPct | Measure-Object -Average).Average), 1) }
+    $procMedia = $null
+    if ($proc.Count -gt 0) { $procMedia = [int](Get-CCArrotonda -Valore ([double](($proc | Measure-Object -Average).Average))) }
+
+    $tempi = Get-CCAvvioTempi
+
+    $avvioAttivi = $null
+    try { $avvioAttivi = @(Get-CCStartupItems | Where-Object { $_.attiva -eq $true }).Count } catch { $avvioAttivi = $null }
+
+    $servizi = $null
+    try { $servizi = @(Get-CimInstance -ClassName Win32_Service -Filter "StartMode='Auto' AND State='Running'" -ErrorAction Stop).Count } catch { $servizi = $null }
+
+    $liberoGb = $null
+    $liberoPct = $null
+    try {
+        $sd = $env:SystemDrive
+        if (-not $sd) { $sd = 'C:' }
+        $di = New-Object System.IO.DriveInfo($sd)
+        if ($di.TotalSize -gt 0) {
+            $liberoGb = [math]::Round($di.AvailableFreeSpace / 1GB, 1)
+            $liberoPct = [math]::Round($di.AvailableFreeSpace / $di.TotalSize * 100, 1)
+        }
+    }
+    catch { $null = $_ }
+
+    $rete = $null
+    if (Get-Command Invoke-CCNetQuick -ErrorAction SilentlyContinue) {
+        try {
+            $q = Invoke-CCNetQuick
+            if ($null -ne $q) {
+                $rete = [pscustomobject][ordered]@{ critici = [int](Get-CCNumero -Oggetto $q -Nome 'critici'); avvisi = [int](Get-CCNumero -Oggetto $q -Nome 'avvisi') }
+            }
+        }
+        catch { $rete = $null }
+    }
+
+    $adesso = Get-Date
+    $misura = [pscustomobject][ordered]@{
+        data                      = $adesso.ToString('yyyy-MM-ddTHH:mm:ss')
+        avvio_s                   = $tempi.avvio_s
+        avvio_principale_s        = $tempi.avvio_principale_s
+        ram_usata_pct             = $ramMedia
+        ram_totale_gb             = $totaleGb
+        processi                  = $procMedia
+        avvio_attivi              = $avvioAttivi
+        servizi_automatici_attivi = $servizi
+        spazio_libero_gb          = $liberoGb
+        spazio_libero_pct         = $liberoPct
+        rete                      = $rete
+    }
+    $dir = Get-CCDataDir -Sub 'misure'
+    Write-CCJsonFile -Path (Join-Path $dir ($adesso.ToString('yyyyMMdd-HHmmss') + '.json')) -Oggetto $misura
+    $misura
+}
+
+function Get-CCScore {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Misura)
+    $pen = @()
+    $avvio = Get-CCNumero -Oggetto $Misura -Nome 'avvio_s'
+    if ($null -ne $avvio -and $avvio -gt 30) {
+        $pt = [math]::Min(25, (Get-CCArrotonda -Valore (($avvio - 30) / 3)))
+        $pen += [pscustomobject][ordered]@{ voce = 'avvio_s'; punti = [int]$pt; motivo = "Il PC impiega $avvio secondi ad avviarsi (oltre 30)." }
+    }
+    $ram = Get-CCNumero -Oggetto $Misura -Nome 'ram_usata_pct'
+    if ($null -ne $ram -and $ram -gt 50) {
+        $pt = [math]::Min(20, (Get-CCArrotonda -Valore (($ram - 50) / 2)))
+        $pen += [pscustomobject][ordered]@{ voce = 'ram_usata_pct'; punti = [int]$pt; motivo = "La memoria (RAM) e' usata al $ram% (oltre il 50%)." }
+    }
+    $att = Get-CCNumero -Oggetto $Misura -Nome 'avvio_attivi'
+    if ($null -ne $att -and $att -gt 8) {
+        $pt = [math]::Min(15, 2 * ($att - 8))
+        $pen += [pscustomobject][ordered]@{ voce = 'avvio_attivi'; punti = [int]$pt; motivo = "Ci sono $([int]$att) programmi che partono con il PC (oltre 8)." }
+    }
+    $sp = Get-CCNumero -Oggetto $Misura -Nome 'spazio_libero_pct'
+    if ($null -ne $sp) {
+        if ($sp -lt 15) {
+            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 20; motivo = "Resta libero solo il $sp% del disco (sotto il 15%)." }
+        }
+        elseif ($sp -lt 25) {
+            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 10; motivo = "Resta libero il $sp% del disco (sotto il 25%)." }
+        }
+    }
+    $rete = $null
+    $pr = $Misura.PSObject.Properties['rete']
+    if ($null -ne $pr) { $rete = $pr.Value }
+    if ($null -ne $rete) {
+        $cr = Get-CCNumero -Oggetto $rete -Nome 'critici'
+        $av = Get-CCNumero -Oggetto $rete -Nome 'avvisi'
+        if ($null -eq $cr) { $cr = 0 }
+        if ($null -eq $av) { $av = 0 }
+        $pt = [math]::Min(20, 10 * $cr) + [math]::Min(10, 3 * $av)
+        if ($pt -gt 0) {
+            $pen += [pscustomobject][ordered]@{ voce = 'rete'; punti = [int]$pt; motivo = "La rete ha $([int]$cr) problemi gravi e $([int]$av) avvisi." }
+        }
+    }
+    $somma = 0
+    foreach ($p in $pen) { $somma += $p.punti }
+    [pscustomobject][ordered]@{
+        punteggio = [int][math]::Max(0, 100 - $somma)
+        penalita  = @($pen)
+    }
+}
+
+function Compare-CCMeasure {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Prima, [Parameter(Mandatory)]$Dopo)
+    # basso = meglio ($true), alto = meglio ($false)
+    $voci = @(
+        @{ n = 'avvio_s'; basso = $true }
+        @{ n = 'avvio_principale_s'; basso = $true }
+        @{ n = 'ram_usata_pct'; basso = $true }
+        @{ n = 'processi'; basso = $true }
+        @{ n = 'avvio_attivi'; basso = $true }
+        @{ n = 'servizi_automatici_attivi'; basso = $true }
+        @{ n = 'spazio_libero_gb'; basso = $false }
+        @{ n = 'spazio_libero_pct'; basso = $false }
+    )
+    $righe = @()
+    foreach ($v in $voci) {
+        $a = Get-CCNumero -Oggetto $Prima -Nome $v.n
+        $b = Get-CCNumero -Oggetto $Dopo -Nome $v.n
+        if ($null -eq $a -or $null -eq $b) { continue }
+        $righe += (New-CCConfrontoRiga -Voce $v.n -A $a -B $b -Basso $v.basso)
+    }
+    foreach ($c in @('critici', 'avvisi')) {
+        $ra = $null; $rb = $null
+        $pa = $Prima.PSObject.Properties['rete']; if ($null -ne $pa) { $ra = $pa.Value }
+        $pb = $Dopo.PSObject.Properties['rete']; if ($null -ne $pb) { $rb = $pb.Value }
+        $a = Get-CCNumero -Oggetto $ra -Nome $c
+        $b = Get-CCNumero -Oggetto $rb -Nome $c
+        if ($null -eq $a -or $null -eq $b) { continue }
+        $righe += (New-CCConfrontoRiga -Voce ('rete_' + $c) -A $a -B $b -Basso $true)
+    }
+    , @($righe)
+}
+
+function New-CCConfrontoRiga {
+    param([string]$Voce, [double]$A, [double]$B, [bool]$Basso)
+    $diff = [math]::Round($B - $A, 2)
+    if ($Basso) { $meglio = ($B -lt $A) } else { $meglio = ($B -gt $A) }
+    [pscustomobject][ordered]@{ voce = $Voce; prima = $A; dopo = $B; differenza = $diff; migliorato = [bool]$meglio }
+}
+
+function Get-CCOldPcAdvice {
+    [CmdletBinding()]
+    param()
+    $cat = 'PC vecchio'
+    $ris = @()
+
+    try {
+        $sd = $env:SystemDrive
+        if (-not $sd) { $sd = 'C:' }
+        $lettera = $sd.Substring(0, 1)
+        $num = (Get-Partition -DriveLetter $lettera -ErrorAction Stop | Select-Object -First 1).DiskNumber
+        $fisico = @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.DeviceId -eq [string]$num })[0]
+        if ($null -ne $fisico -and [string]$fisico.MediaType -eq 'HDD') {
+            $ris += New-CCResult -Categoria $cat -Titolo 'Disco lento' -Stato 'WARN' -Messaggio "Passare a un SSD: e' il miglioramento piu' grande" -Dettagli 'Il disco di sistema e'' un disco meccanico (HDD). Un SSD rende avvio e programmi molto piu'' veloci.'
+        }
+    }
+    catch { $null = $_ }
+
+    try {
+        $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+        $gb = [double]$cs.TotalPhysicalMemory / 1GB
+        if ($gb -lt 8) {
+            $ris += New-CCResult -Categoria $cat -Titolo 'Poca memoria' -Stato 'WARN' -Messaggio ('Il PC ha {0} GB di memoria (RAM): ne servirebbero almeno 8.' -f [math]::Round($gb, 1)) -Dettagli 'Con poca memoria il PC rallenta quando si aprono piu'' programmi.'
+        }
+    }
+    catch { $null = $_ }
+
+    try {
+        $sd = $env:SystemDrive
+        if (-not $sd) { $sd = 'C:' }
+        $di = New-Object System.IO.DriveInfo($sd)
+        if ($di.TotalSize -gt 0) {
+            $pct = $di.AvailableFreeSpace / $di.TotalSize * 100
+            if ($pct -lt 15) {
+                $ris += New-CCResult -Categoria $cat -Titolo 'Disco quasi pieno' -Stato 'WARN' -Messaggio ('Resta libero solo il {0}% del disco: liberare spazio.' -f [math]::Round($pct, 1)) -Dettagli 'Un disco quasi pieno rallenta il PC e gli aggiornamenti.'
+            }
+        }
+    }
+    catch { $null = $_ }
+
+    try {
+        $cpu = @(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop)[0]
+        $bios = Get-CimInstance -ClassName Win32_BIOS -ErrorAction Stop
+        $data = $bios.ReleaseDate
+        if ($null -ne $cpu -and $data -is [datetime]) {
+            $anni = ((Get-Date) - $data).TotalDays / 365.25
+            if ($anni -gt 8) {
+                $ris += New-CCResult -Categoria $cat -Titolo 'Processore datato' -Stato 'INFO' -Messaggio ('Il processore ha circa {0} anni ({1}).' -f [int][math]::Floor($anni), [string]$cpu.Name) -Dettagli 'Stima fatta dalla data del BIOS. Un PC di questa eta'' puo'' essere lento nei programmi recenti.'
+            }
+        }
+    }
+    catch { $null = $_ }
+
+    try {
+        $piena = @(Get-CimInstance -Namespace 'root\wmi' -ClassName BatteryFullChargedCapacity -ErrorAction Stop)[0]
+        $stat = @(Get-CimInstance -Namespace 'root\wmi' -ClassName BatteryStaticData -ErrorAction Stop)[0]
+        if ($null -ne $piena -and $null -ne $stat -and [double]$stat.DesignedCapacity -gt 0) {
+            $perc = [double]$piena.FullChargedCapacity / [double]$stat.DesignedCapacity * 100
+            if ($perc -lt 60) {
+                $ris += New-CCResult -Categoria $cat -Titolo 'Batteria consumata' -Stato 'INFO' -Messaggio ('La batteria carica solo il {0}% della sua capacita'' originale.' -f [int][math]::Round($perc, 0)) -Dettagli 'Con la batteria cosi'' consumata l''autonomia e'' molto ridotta: valutare la sostituzione.'
+            }
+        }
+    }
+    catch { $null = $_ }
+
+    , @($ris)
+}
+
+function Register-CCAfterReboot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Sessione,
+        [string]$TaskPath = $script:CCTaskPathDopo,
+        [string]$TaskName = $script:CCTaskNameDopo
+    )
+    if ($Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+    $dest = Join-Path (Get-CCDataDir) 'motore'
+    $sorgente = $script:CCRoot
+    $stessa = ([System.IO.Path]::GetFullPath($sorgente).TrimEnd('\', '/') -eq [System.IO.Path]::GetFullPath($dest).TrimEnd('\', '/'))
+    if (-not $stessa) {
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+        $null = New-Item -ItemType Directory -Path $dest -Force
+        foreach ($el in @(Get-ChildItem -LiteralPath $sorgente -Force)) {
+            Copy-Item -LiteralPath $el.FullName -Destination $dest -Recurse -Force
+        }
+    }
+    $script1 = Join-Path $dest 'clearcheck.ps1'
+    $argomenti = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script1 + '" -Comando misura-dopo -Sessione ' + $Sessione
+    $utente = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $azione = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argomenti
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $utente
+    $principal = New-ScheduledTaskPrincipal -UserId $utente -LogonType Interactive -RunLevel Highest
+    $null = Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $azione -Trigger $trigger -Principal $principal -Force
+}
+
+function Unregister-CCAfterReboot {
+    [CmdletBinding()]
+    param(
+        [string]$TaskPath = $script:CCTaskPathDopo,
+        [string]$TaskName = $script:CCTaskNameDopo
+    )
+    try { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { $null = $_ }
+}
+
+function Invoke-CCAfterRebootMeasure {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Sessione,
+        [int]$Secondi = 30,
+        [string]$TaskPath = $script:CCTaskPathDopo,
+        [string]$TaskName = $script:CCTaskNameDopo
+    )
+    try {
+        if ($Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+        $misura = Get-CCMeasure -Secondi $Secondi
+        $s = Get-CCSession -Id $Sessione
+        if ($null -eq $s) { throw "Sessione non trovata: $Sessione" }
+        $s | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $misura -Force
+        Save-CCSession -Sessione $s
+        $misura
+    }
+    finally {
+        Unregister-CCAfterReboot -TaskPath $TaskPath -TaskName $TaskName
+    }
+}

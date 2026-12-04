@@ -35,6 +35,17 @@ try {
         'programmi' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCInstalledApps) }
         'avvio' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCStartupItems) }
         'pulizia' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCCleanupTargets) }
+        'misura' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCMeasure -Secondi $Secondi) }
+        'punteggio' {
+            $mis = Get-CCMeasure -Secondi $Secondi
+            $pun = Get-CCScore -Misura $mis
+            Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ misura = $mis; punteggio = $pun.punteggio; penalita = @($pun.penalita) })
+        }
+        'consigli' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCOldPcAdvice) }
+        'misura-dopo' {
+            if (-not $Sessione) { throw 'Manca -Sessione.' }
+            Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCAfterRebootMeasure -Sessione $Sessione -Secondi $Secondi)
+        }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
             if ($Profilo) { $prof = @(Read-CCJson -Percorso $Profilo)[0] }
