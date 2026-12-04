@@ -1,0 +1,181 @@
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
+    $script:Cli = Join-Path $script:Root 'engine\clearcheck.ps1'
+    if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
+    Import-Module $script:Psm -Force -DisableNameChecking
+    $script:VecchioData = $env:VMCC_DATA
+    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-misura-' + [guid]::NewGuid().ToString('N'))
+    $script:TaskPath = '\VMCCTest\'
+    $script:TaskName = 'MisuraDopoProva'
+
+    function Remove-TestTask {
+        try { Unregister-ScheduledTask -TaskPath $script:TaskPath -TaskName $script:TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { $null = $_ }
+    }
+    function Get-TestTask {
+        @(Get-ScheduledTask -TaskPath $script:TaskPath -TaskName $script:TaskName -ErrorAction SilentlyContinue)[0]
+    }
+    function New-TestMisura {
+        param([hashtable]$Valori = @{})
+        $m = [ordered]@{
+            data = '2026-12-04T10:00:00'; avvio_s = $null; avvio_principale_s = $null; ram_usata_pct = $null
+            ram_totale_gb = $null; processi = $null; avvio_attivi = $null; servizi_automatici_attivi = $null
+            spazio_libero_gb = $null; spazio_libero_pct = $null; rete = $null
+        }
+        foreach ($k in $Valori.Keys) { $m[$k] = $Valori[$k] }
+        [pscustomobject]$m
+    }
+    Remove-TestTask
+}
+
+AfterAll {
+    Remove-TestTask
+    $env:VMCC_DATA = $script:VecchioData
+}
+
+Describe 'Get-CCScore' {
+    It 'misura perfetta: 100' {
+        $m = New-TestMisura -Valori @{ avvio_s = 20; ram_usata_pct = 40; avvio_attivi = 5; spazio_libero_pct = 50; rete = [pscustomobject]@{ critici = 0; avvisi = 0 } }
+        (Get-CCScore -Misura $m).punteggio | Should -Be 100
+    }
+    It 'tutto null: 100 e nessuna penalita' {
+        $p = Get-CCScore -Misura (New-TestMisura)
+        $p.punteggio | Should -Be 100
+        @($p.penalita).Count | Should -Be 0
+    }
+    It 'caso <nome>: punteggio <atteso>' -ForEach @(
+        @{ nome = 'avvio 90 s'; valori = @{ avvio_s = 90 }; atteso = 80 }
+        @{ nome = 'RAM 90%'; valori = @{ ram_usata_pct = 90 }; atteso = 80 }
+        @{ nome = '20 programmi all avvio'; valori = @{ avvio_attivi = 20 }; atteso = 85 }
+        @{ nome = 'spazio 10%'; valori = @{ spazio_libero_pct = 10 }; atteso = 80 }
+        @{ nome = 'spazio 20%'; valori = @{ spazio_libero_pct = 20 }; atteso = 90 }
+        @{ nome = 'rete 3 critici 5 avvisi'; valori = @{ rete = [pscustomobject]@{ critici = 3; avvisi = 5 } }; atteso = 70 }
+        @{ nome = 'avvio 31 (arrotonda come a scuola)'; valori = @{ avvio_s = 31.5 }; atteso = 99 }
+    ) {
+        $p = Get-CCScore -Misura (New-TestMisura -Valori $valori)
+        $p.punteggio | Should -Be $atteso
+        @($p.penalita).Count | Should -BeGreaterThan 0
+        $primo = @($p.penalita)[0]
+        ($primo.PSObject.Properties.Name -join ',') | Should -Be 'voce,punti,motivo'
+    }
+    It 'il punteggio non scende sotto 0' {
+        $m = New-TestMisura -Valori @{ avvio_s = 300; ram_usata_pct = 99; avvio_attivi = 40; spazio_libero_pct = 1; rete = [pscustomobject]@{ critici = 9; avvisi = 9 } }
+        (Get-CCScore -Misura $m).punteggio | Should -Be 0
+    }
+}
+
+Describe 'Compare-CCMeasure' {
+    It 'avvio 90 -> 60 e migliorato' {
+        $r = @(Compare-CCMeasure -Prima (New-TestMisura -Valori @{ avvio_s = 90 }) -Dopo (New-TestMisura -Valori @{ avvio_s = 60 }))
+        $r.Count | Should -Be 1
+        $r[0].voce | Should -Be 'avvio_s'
+        $r[0].prima | Should -Be 90
+        $r[0].dopo | Should -Be 60
+        $r[0].differenza | Should -Be -30
+        $r[0].migliorato | Should -BeTrue
+    }
+    It 'RAM 40 -> 45 non e migliorata' {
+        $r = @(Compare-CCMeasure -Prima (New-TestMisura -Valori @{ ram_usata_pct = 40 }) -Dopo (New-TestMisura -Valori @{ ram_usata_pct = 45 }))
+        $r[0].migliorato | Should -BeFalse
+    }
+    It 'spazio libero: piu alto e meglio' {
+        $r = @(Compare-CCMeasure -Prima (New-TestMisura -Valori @{ spazio_libero_gb = 10 }) -Dopo (New-TestMisura -Valori @{ spazio_libero_gb = 15 }))
+        $r[0].migliorato | Should -BeTrue
+    }
+    It 'salta le voci con un lato null' {
+        $r = @(Compare-CCMeasure -Prima (New-TestMisura -Valori @{ avvio_s = 90 }) -Dopo (New-TestMisura))
+        $r.Count | Should -Be 0
+    }
+}
+
+Describe 'Get-CCMeasure' {
+    It 'restituisce tutti i campi e salva il file' {
+        $m = Get-CCMeasure -Secondi 5
+        $attesi = 'data', 'avvio_s', 'avvio_principale_s', 'ram_usata_pct', 'ram_totale_gb', 'processi', 'avvio_attivi', 'servizi_automatici_attivi', 'spazio_libero_gb', 'spazio_libero_pct', 'rete'
+        foreach ($c in $attesi) { $m.PSObject.Properties.Name | Should -Contain $c }
+        $m.ram_usata_pct | Should -BeGreaterThan 0
+        $m.ram_totale_gb | Should -BeGreaterThan 0
+        $m.processi | Should -BeGreaterThan 0
+        $m.spazio_libero_gb | Should -BeGreaterThan 0
+        $dir = Join-Path $env:VMCC_DATA 'misure'
+        $file = @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File)
+        $file.Count | Should -BeGreaterThan 0
+        $letto = Get-Content -LiteralPath $file[0].FullName -Raw | ConvertFrom-Json
+        $letto.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
+        $file[0].BaseName | Should -Match '^\d{8}-\d{6}'
+    }
+}
+
+Describe 'Get-CCOldPcAdvice' {
+    It 'non lancia errori e restituisce risultati PC vecchio' {
+        $r = @(Get-CCOldPcAdvice)
+        foreach ($x in $r) {
+            $x.categoria | Should -Be 'PC vecchio'
+            $x.stato | Should -BeIn @('INFO', 'WARN')
+        }
+    }
+}
+
+Describe 'Misura dopo il riavvio' {
+    BeforeEach { Remove-TestTask }
+    AfterEach { Remove-TestTask }
+
+    It 'rifiuta un id di sessione non valido' {
+        { Register-CCAfterReboot -Sessione 'boh' -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw
+        Get-TestTask | Should -BeNullOrEmpty
+    }
+    It 'registra l attivita all accesso con privilegi massimi e copia il motore' {
+        Register-CCAfterReboot -Sessione '20261204-101500-ab12' -TaskPath $script:TaskPath -TaskName $script:TaskName
+        $t = Get-TestTask
+        $t | Should -Not -BeNullOrEmpty
+        $t.Principal.RunLevel | Should -Be 'Highest'
+        $az = @($t.Actions)[0]
+        $az.Execute | Should -Match 'powershell'
+        $az.Arguments | Should -Match 'misura-dopo'
+        $az.Arguments | Should -Match '20261204-101500-ab12'
+        $az.Arguments | Should -Match '-WindowStyle Hidden'
+        $copia = Join-Path (Join-Path $env:VMCC_DATA 'motore') 'clearcheck.ps1'
+        Test-Path -LiteralPath $copia | Should -BeTrue
+        $az.Arguments | Should -Match ([regex]::Escape('"' + $copia + '"'))
+    }
+    It 'misura-dopo salva la misura nella sessione e cancella l attivita' {
+        $id = '20261204-101600-cd34'
+        Save-CCSession -Sessione ([pscustomobject]@{ id = $id; creata = '2026-12-04T10:16:00.000' })
+        Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
+        Get-TestTask | Should -Not -BeNullOrEmpty
+        $m = Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -TaskPath $script:TaskPath -TaskName $script:TaskName
+        $m.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
+        Get-TestTask | Should -BeNullOrEmpty
+        $s = Get-CCSession -Id $id
+        $s.misura_dopo | Should -Not -BeNullOrEmpty
+        $s.misura_dopo.PSObject.Properties.Name | Should -Contain 'processi'
+        $s.id | Should -Be $id
+    }
+    It 'cancella l attivita anche se la sessione non esiste' {
+        $id = '20261204-101700-ef56'
+        Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
+        { Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw
+        Get-TestTask | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'CLI misure' {
+    It 'misura restituisce la busta con i campi' {
+        $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando misura -Secondi 5 2>$null
+        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $j.ok | Should -BeTrue
+        $j.dati.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
+    }
+    It 'punteggio restituisce misura e punteggio' {
+        $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando punteggio -Secondi 5 2>$null
+        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $j.ok | Should -BeTrue
+        $j.dati.punteggio | Should -BeLessOrEqual 100
+        $j.dati.misura.PSObject.Properties.Name | Should -Contain 'processi'
+    }
+    It 'consigli restituisce un elenco' {
+        $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando consigli 2>$null
+        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $j.ok | Should -BeTrue
+    }
+}
