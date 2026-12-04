@@ -129,6 +129,31 @@ Describe 'Tempi di avvio' {
     }
 }
 
+Describe 'Scrittura non riuscita' {
+    It 'Get-CCMeasure restituisce la misura con salvata false se il salvataggio fallisce' {
+        Mock -ModuleName VMClearCheck Write-CCJsonFile { throw (New-Object System.UnauthorizedAccessException('negato')) }
+        $m = Get-CCMeasure -Secondi 5 -WarningAction SilentlyContinue
+        $m | Should -Not -BeNullOrEmpty
+        $m.salvata | Should -BeFalse
+        $m.ram_usata_pct | Should -BeGreaterThan 0
+    }
+    It 'Get-CCMeasure con salvataggio riuscito ha salvata true' {
+        (Get-CCMeasure -Secondi 5).salvata | Should -BeTrue
+    }
+    It 'Get-CCDataDir restituisce il percorso anche se la protezione fallisce' {
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-prot-' + [guid]::NewGuid().ToString('N'))
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+            Mock -ModuleName VMClearCheck Protect-CCPath { throw 'non supportato' }
+            $d = Get-CCDataDir -WarningAction SilentlyContinue
+            $d | Should -Be $env:VMCC_DATA
+            Test-Path -LiteralPath $d | Should -BeTrue
+        }
+        finally { $env:VMCC_DATA = $vecchio }
+    }
+}
+
 Describe 'Get-CCOldPcAdvice' {
     It 'non lancia errori e restituisce risultati PC vecchio' {
         $r = @(Get-CCOldPcAdvice)

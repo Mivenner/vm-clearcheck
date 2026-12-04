@@ -38,8 +38,11 @@ function Get-CCDataDir {
         $null = New-Item -ItemType Directory -Path $base -Force
     }
     if ((Test-CCAdmin) -and -not $script:CCRadiciProtette.ContainsKey($base)) {
-        Protect-CCPath -Path $base
-        $script:CCRadiciProtette[$base] = $true
+        try {
+            Protect-CCPath -Path $base
+            $script:CCRadiciProtette[$base] = $true
+        }
+        catch { Write-Warning "Impossibile proteggere la cartella dati: $($_.Exception.Message)" }
     }
     $percorso = $base
     if ($Sub) { $percorso = Join-Path $base $Sub }

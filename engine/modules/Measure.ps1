@@ -110,9 +110,16 @@ function Get-CCMeasure {
         spazio_libero_gb          = $liberoGb
         spazio_libero_pct         = $liberoPct
         rete                      = $rete
+        salvata                   = $true
     }
-    $dir = Get-CCDataDir -Sub 'misure'
-    Write-CCJsonFile -Path (Join-Path $dir ($adesso.ToString('yyyyMMdd-HHmmss') + '.json')) -Oggetto $misura
+    try {
+        $dir = Get-CCDataDir -Sub 'misure'
+        Write-CCJsonFile -Path (Join-Path $dir ($adesso.ToString('yyyyMMdd-HHmmss') + '.json')) -Oggetto $misura
+    }
+    catch {
+        $misura.salvata = $false
+        Write-Warning "Misura non salvata: $($_.Exception.Message)"
+    }
     $misura
 }
 
