@@ -32,6 +32,7 @@ try {
         }
         'domande' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCQuestions) }
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
+        'avvio' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCStartupItems) }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
             if ($Profilo) { $prof = @(Read-CCJson -Percorso $Profilo)[0] }
