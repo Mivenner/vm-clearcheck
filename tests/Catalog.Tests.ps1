@@ -4,6 +4,7 @@ BeforeAll {
     Import-Module $script:Psm -Force -DisableNameChecking
     # Questi test usano cataloghi di prova: le azioni generate dall'inventario del PC non c'entrano.
     Unregister-CCPlanSource -Nome 'avvio'
+    Unregister-CCPlanSource -Nome 'apps'
     $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-cat-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Cartella -Force
 
