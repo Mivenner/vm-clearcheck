@@ -1,71 +1,200 @@
-[CmdletBinding()]
+# CLI di VM ClearCheck: ogni comando risponde con una busta JSON.
+# Codici d'uscita: 0 ok, 1 avvisi, 2 problemi, 3 errore dello strumento.
+# Niente [CmdletBinding()] e niente parametri obbligatori o validati: ogni errore (anche un parametro
+# mancante o sbagliato) deve finire nel try e uscire con 3 insieme alla busta.
 param(
-    [Parameter(Mandatory)][string]$Comando,
-    [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
+    [string]$Comando,
+    [string]$Modalita = 'cliente',
     [string]$Profilo,
     [string[]]$Azioni,
     [string]$Sessione,
     [string]$Voce,
     [string]$Out,
     [switch]$Completa,
-    [int]$Secondi = 30,
-    [int]$Minuti = 5,
-    [int]$Intervallo = 30
+    [string]$Secondi = '30',
+    [string]$Minuti = '5',
+    [string]$Intervallo = '30',
+    [string]$Cliente = '',
+    [string]$Tecnico = '',
+    [switch]$Semplice
 )
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
 $ErrorActionPreference = 'Stop'
 
-# Liste separate da virgola (come lo script rete): -Azioni a,b  ->  @('a','b')
-if ($Azioni) { $Azioni = @($Azioni | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+function ConvertTo-CCInteroCli {
+    param([string]$Nome, [string]$Valore)
+    $n = 0
+    if (-not [int]::TryParse($Valore, [ref]$n) -or $n -lt 0) { throw "Il parametro -$Nome vuole un numero intero (ricevuto '$Valore')." }
+    $n
+}
+
+# 2 con almeno un CRIT, 1 con almeno un WARN, altrimenti 0 (solo per gli elementi che hanno uno stato).
+function Get-CCCodiceDiagnosi {
+    param($Elementi)
+    $con = @($Elementi | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['stato'] })
+    if (@($con | Where-Object { $_.stato -eq 'CRIT' }).Count -gt 0) { return 2 }
+    if (@($con | Where-Object { $_.stato -eq 'WARN' }).Count -gt 0) { return 1 }
+    0
+}
+
+function Get-CCCodiceRete {
+    param($Misura)
+    $rete = $null
+    if ($null -ne $Misura -and $null -ne $Misura.PSObject.Properties['rete']) { $rete = $Misura.rete }
+    if ($null -eq $rete) { return 0 }
+    if ([int]$rete.critici -gt 0) { return 2 }
+    if ([int]$rete.avvisi -gt 0) { return 1 }
+    0
+}
+
+function Read-CCProfiloCli {
+    param([string]$Percorso)
+    $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
+    if ($Percorso) { $prof = @(Read-CCJson -Percorso $Percorso)[0] }
+    $prof
+}
 
 $codice = 0
+$nomeComando = $Comando
+if ([string]::IsNullOrWhiteSpace($nomeComando)) { $nomeComando = '(nessuno)' }
 try {
     Import-Module (Join-Path $PSScriptRoot 'VMClearCheck.psd1') -Force -DisableNameChecking
+    if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
+    if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
+    $Modalita = $Modalita.ToLowerInvariant()
+    if (@('cliente', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente o tecnico)." }
+    $nSecondi = ConvertTo-CCInteroCli -Nome 'Secondi' -Valore $Secondi
+    $nMinuti = ConvertTo-CCInteroCli -Nome 'Minuti' -Valore $Minuti
+    $nIntervallo = ConvertTo-CCInteroCli -Nome 'Intervallo' -Valore $Intervallo
+    # Liste separate da virgola (come lo script rete): -Azioni a,b  ->  @('a','b')
+    if ($Azioni) { $Azioni = @($Azioni | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+
     switch ($Comando) {
         'versione' {
             $win = ''
             try { $win = [string][System.Environment]::OSVersion.Version } catch { $win = '' }
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{
-                    versione   = '0.1.0'
+                    versione   = (Get-CCVersion)
                     powershell = [string]$PSVersionTable.PSVersion
                     windows    = $win
                 })
         }
         'domande' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCQuestions) }
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
-        'programmi' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCInstalledApps) }
-        'avvio' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCStartupItems) }
-        'pulizia' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCCleanupTargets) }
-        'misura' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCMeasure -Secondi $Secondi) }
+        'programmi' {
+            $el = @(Get-CCInstalledApps)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
+        'avvio' {
+            $el = @(Get-CCStartupItems)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
+        'pulizia' {
+            $el = @(Get-CCCleanupTargets)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
+        'misura' {
+            $mis = Get-CCMeasure -Secondi $nSecondi
+            Write-CCEnvelope -Comando $Comando -Dati $mis
+            $codice = Get-CCCodiceRete -Misura $mis
+        }
         'punteggio' {
-            $mis = Get-CCMeasure -Secondi $Secondi
+            $mis = Get-CCMeasure -Secondi $nSecondi
             $pun = Get-CCScore -Misura $mis
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ misura = $mis; punteggio = $pun.punteggio; penalita = @($pun.penalita) })
+            $codice = Get-CCCodiceRete -Misura $mis
         }
-        'consigli' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCOldPcAdvice) }
+        'consigli' {
+            $el = @(Get-CCOldPcAdvice)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
         'misura-dopo' {
             if (-not $Sessione) { throw 'Manca -Sessione.' }
-            Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCAfterRebootMeasure -Sessione $Sessione -Secondi $Secondi)
+            Assert-CCSessionId -Id $Sessione
+            Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCAfterRebootMeasure -Sessione $Sessione -Secondi $nSecondi)
         }
         'rete' {
             $diag = Invoke-CCNetDiagnosi -Completa:$Completa
-            $crit = @($diag.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
-            $avv = @($diag.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
             Write-CCEnvelope -Comando $Comando -Dati $diag
-            if ($crit -gt 0) { $codice = 2 } elseif ($avv -gt 0) { $codice = 1 }
+            $codice = Get-CCCodiceDiagnosi -Elementi @($diag.risultati)
         }
         'monitora' {
-            $mon = Invoke-CCNetMonitor -Minuti $Minuti -Intervallo $Intervallo
-            $crit = @($mon.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
-            $avv = @($mon.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
+            $mon = Invoke-CCNetMonitor -Minuti $nMinuti -Intervallo $nIntervallo
             Write-CCEnvelope -Comando $Comando -Dati $mon
-            if ($crit -gt 0) { $codice = 2 } elseif ($avv -gt 0) { $codice = 1 }
+            $codice = Get-CCCodiceDiagnosi -Elementi @($mon.risultati)
         }
         'piano' {
-            $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
-            if ($Profilo) { $prof = @(Read-CCJson -Percorso $Profilo)[0] }
-            Write-CCEnvelope -Comando $Comando -Dati @(Get-CCPlan -Profilo $prof -Modalita $Modalita)
+            $prof = Read-CCProfiloCli -Percorso $Profilo
+            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita)
+            $avvisi = @()
+            if (@($piano | Where-Object { $_.hkcu }).Count -gt 0) {
+                $a = Get-CCAvvisoUtente
+                if ($a) { $avvisi += $a }
+            }
+            Write-CCEnvelope -Comando $Comando -Dati $piano -Avvisi $avvisi
+        }
+        'applica' {
+            if (-not (Test-CCAdmin)) { throw 'Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.' }
+            if (-not $Azioni -or @($Azioni).Count -eq 0) { throw 'Manca -Azioni (id delle azioni del piano, separati da virgola).' }
+            $prof = Read-CCProfiloCli -Percorso $Profilo
+            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -ConAzione)
+            $scelte = @()
+            $mancanti = @()
+            $visti = @{}
+            foreach ($idAzione in @($Azioni)) {
+                $chiave = $idAzione.ToLowerInvariant()
+                if ($visti.ContainsKey($chiave)) { continue }
+                $visti[$chiave] = $true
+                $trovate = @($piano | Where-Object { $_.id -eq $idAzione })
+                if ($trovate.Count -eq 0) { $mancanti += $idAzione } else { $scelte += $trovate[0] }
+            }
+            if ($mancanti.Count -gt 0) { throw ('Azioni non presenti nel piano: ' + ($mancanti -join ', ') + '. Nessuna modifica fatta.') }
+            $avvisi = @()
+            if (@($scelte | Where-Object { $_.hkcu }).Count -gt 0) {
+                $a = Get-CCAvvisoUtente
+                if ($a) { $avvisi += $a }
+            }
+            # Misura "prima": si riusa quella delle ultime 2 ore, altrimenti se ne fa una.
+            $mis = Get-CCMisuraRecente -Ore 2
+            if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
+            $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
+            $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis
+            $programmata = $false
+            if (Test-CCRichiedeMisuraDopo -Sessione $sess) {
+                try {
+                    Register-CCAfterReboot -Sessione $sess.id
+                    $programmata = $true
+                }
+                catch { $avvisi += ("Misura dopo il riavvio non programmata: " + $_.Exception.Message) }
+            }
+            $sess | Add-Member -NotePropertyName misura_dopo_programmata -NotePropertyValue $programmata -Force
+            Save-CCSession -Sessione $sess
+            Write-CCEnvelope -Comando $Comando -Dati $sess -Avvisi $avvisi
+            if (@($sess.voci | Where-Object { $_.esito -ne 'fatto' }).Count -gt 0) { $codice = 1 }
+        }
+        'ripristina' {
+            if (-not $Sessione) { throw 'Manca -Sessione.' }
+            Assert-CCSessionId -Id $Sessione
+            if (-not (Test-CCAdmin)) { throw 'Ripristinare richiede i diritti di amministratore: nessuna modifica fatta.' }
+            $esiti = @(Invoke-CCRestore -Sessione $Sessione -Voce $Voce)
+            Write-CCEnvelope -Comando $Comando -Dati $esiti
+            if (@($esiti | Where-Object { $_.esito -eq 'errore' }).Count -gt 0) { $codice = 1 }
+        }
+        'sessioni' {
+            $elencoAvvisi = New-Object System.Collections.ArrayList
+            $storico = @(Get-CCStorico -Avvisi $elencoAvvisi)
+            $testi = @($elencoAvvisi | ForEach-Object { [string]$_ })
+            Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ sessioni = $storico; avvisi = $testi }) -Avvisi $testi
+        }
+        'report' {
+            if (-not $Sessione) { throw 'Manca -Sessione.' }
+            Assert-CCSessionId -Id $Sessione
+            Write-CCEnvelope -Comando $Comando -Dati (New-CCReport -Sessione $Sessione -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice)
         }
         default {
             Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Comando sconosciuto: $Comando")
@@ -75,7 +204,7 @@ try {
 }
 catch {
     $msg = [string]$_.Exception.Message
-    try { Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Errore dello strumento: $msg") }
+    try { Write-CCEnvelope -Comando $nomeComando -Dati $null -Errori @("Errore dello strumento: $msg") }
     catch { [Console]::Out.WriteLine('{"strumento":"VM ClearCheck","ok":false,"errori":["errore dello strumento"]}') }
     $codice = 3
 }

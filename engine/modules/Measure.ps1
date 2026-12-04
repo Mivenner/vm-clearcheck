@@ -349,3 +349,40 @@ function Invoke-CCAfterRebootMeasure {
         Unregister-CCAfterReboot -TaskPath $TaskPath -TaskName $TaskName
     }
 }
+
+# Ultima misura salvata negli ultimi N ore (o $null): serve ad applica per non rifare la misura "prima".
+function Get-CCMisuraRecente {
+    [CmdletBinding()]
+    param([int]$Ore = 2)
+    $dir = Get-CCDataDir -Sub 'misure'
+    $limite = (Get-Date).AddHours(-$Ore)
+    $migliore = $null
+    $dataMigliore = [datetime]::MinValue
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+        try {
+            $m = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($f.FullName))
+            if ($null -eq $m) { continue }
+            $d = [datetime]::MinValue
+            if ($m.data -is [datetime]) { $d = $m.data }
+            elseif (-not [datetime]::TryParse([string]$m.data, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$d)) { continue }
+            if ($d -ge $limite -and $d -gt $dataMigliore) { $migliore = $m; $dataMigliore = $d }
+        }
+        catch { $null = $_ }
+    }
+    $migliore
+}
+
+# Serve la misura dopo il riavvio se un'azione fatta lo richiede o ha cambiato un servizio o l'avvio.
+function Test-CCRichiedeMisuraDopo {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Sessione)
+    foreach ($v in @($Sessione.voci)) {
+        if ([string]$v.esito -ne 'fatto') { continue }
+        if ($v.PSObject.Properties['riavvio'] -and [bool]$v.riavvio) { return $true }
+        $modulo = ''
+        if ($v.PSObject.Properties['azione'] -and $null -ne $v.azione -and $v.azione.PSObject.Properties['modulo']) { $modulo = [string]$v.azione.modulo }
+        if (@('servizi', 'avvio') -contains $modulo) { return $true }
+        if (@('servizio', 'avvio-run', 'attivita') -contains [string]$v.tipo) { return $true }
+    }
+    $false
+}

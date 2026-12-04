@@ -69,9 +69,23 @@ function Read-CCSessionFile {
     param([Parameter(Mandatory)][string]$Path)
     $testo = [System.IO.File]::ReadAllText($Path)
     $s = ConvertFrom-Json -InputObject $testo
+    if ($null -eq $s) { throw 'file di sessione vuoto' }
     # PowerShell 7 converte le date in DateTime: si riporta a testo stabile.
     if ($s.creata -is [datetime]) { $s.creata = $s.creata.ToString('yyyy-MM-ddTHH:mm:ss.fff') }
     $s
+}
+
+function Test-CCSessionId {
+    [CmdletBinding()]
+    param([string]$Id)
+    # Formato esatto: l'id finisce in un percorso, quindi niente separatori ne' ".."
+    [bool]($Id -cmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}\z')
+}
+
+function Assert-CCSessionId {
+    [CmdletBinding()]
+    param([string]$Id)
+    if (-not (Test-CCSessionId -Id $Id)) { throw "Id di sessione non valido: $Id" }
 }
 
 function Save-CCSession {
@@ -84,6 +98,7 @@ function Save-CCSession {
 function Get-CCSession {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Id)
+    Assert-CCSessionId -Id $Id
     $file = Join-Path (Join-Path (Get-CCDataDir -Sub 'sessioni') $Id) 'sessione.json'
     if (-not (Test-Path -LiteralPath $file)) { return $null }
     Read-CCSessionFile -Path $file
@@ -91,13 +106,19 @@ function Get-CCSession {
 
 function Get-CCSessions {
     [CmdletBinding()]
-    param()
+    param(
+        # Riceve un avviso per ogni file di sessione illeggibile (altrimenti verrebbe saltato in silenzio).
+        [System.Collections.IList]$Avvisi = $null
+    )
     $radice = Get-CCDataDir -Sub 'sessioni'
     $elenco = @()
     foreach ($cartella in @(Get-ChildItem -LiteralPath $radice -Directory -ErrorAction SilentlyContinue)) {
         $file = Join-Path $cartella.FullName 'sessione.json'
         if (-not (Test-Path -LiteralPath $file)) { continue }
-        try { $elenco += Read-CCSessionFile -Path $file } catch { $null = $_ }
+        try { $elenco += Read-CCSessionFile -Path $file }
+        catch {
+            if ($null -ne $Avvisi) { $null = $Avvisi.Add("Sessione illeggibile: $($cartella.Name) ($($_.Exception.Message))") }
+        }
     }
     @($elenco | Sort-Object -Property @{ Expression = { [string]$_.creata }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true })
 }

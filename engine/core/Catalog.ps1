@@ -96,7 +96,9 @@ function Get-CCPlan {
     param(
         $Profilo,
         [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
-        [string]$Percorso
+        [string]$Percorso,
+        # Aggiunge a ogni voce l'azione completa (tipo, parametri): serve ad applica, non alla vista del cliente.
+        [switch]$ConAzione
     )
     $etichette = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.etichette }))
     $sintomi = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.sintomi }))
@@ -129,15 +131,21 @@ function Get-CCPlan {
                 livello     = [string]$a.livello
                 riavvio     = $riavvio
                 in_evidenza = $evidenza
+                tipo        = [string]$a.tipo
+                hkcu        = [bool](Test-CCAzioneHkcu -Azione $a)
+                azione      = $a
                 ordine      = $indice
             })
     }
     $ordinate = @($voci | Sort-Object @{ Expression = { if ($_.in_evidenza) { 0 } else { 1 } } }, ordine)
     foreach ($v in $ordinate) {
-        [pscustomobject][ordered]@{
+        $voce = [pscustomobject][ordered]@{
             id = $v.id; modulo = $v.modulo; titolo = $v.titolo; spiegazione = $v.spiegazione
             livello = $v.livello; riavvio = $v.riavvio; in_evidenza = $v.in_evidenza
+            tipo = $v.tipo; hkcu = $v.hkcu
         }
+        if ($ConAzione) { $voce | Add-Member -NotePropertyName azione -NotePropertyValue $v.azione }
+        $voce
     }
 }
 

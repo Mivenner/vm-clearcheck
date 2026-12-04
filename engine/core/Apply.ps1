@@ -16,11 +16,84 @@ function New-CCSessionId {
     (Get-Date).ToString('yyyyMMdd-HHmmss') + $suffisso
 }
 
+# Le azioni che scrivono in HKCU vanno nell'hive dell'utente che esegue, non di chi sta davanti al PC.
+function Test-CCAzioneHkcu {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Azione)
+    $par = $Azione.parametri
+    if ($null -eq $par) { return $false }
+    switch ([string]$Azione.tipo) {
+        'registro' { return [bool]([string]$par.chiave -match '(?i)^(HKCU|HKEY_CURRENT_USER)(:|\\|$)') }
+        'avvio-run' { return ([string]$par.radice -eq 'HKCU') }
+        default { return $false }
+    }
+}
+
+# Proprietario di explorer.exe nella sessione attiva (l'utente davanti al PC), oppure $null se non si sa.
+function Get-CCUtenteInterattivo {
+    [CmdletBinding()]
+    param()
+    $console = $null
+    try { $console = [string](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).UserName } catch { $console = $null }
+    $proprietari = @()
+    try {
+        foreach ($p in @(Get-CimInstance -ClassName Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop)) {
+            $o = Invoke-CimMethod -InputObject $p -MethodName GetOwner -ErrorAction Stop
+            if ($o -and $o.User) { $proprietari += ([string]$o.Domain + '\' + [string]$o.User) }
+        }
+    }
+    catch { $proprietari = @() }
+    if ($proprietari.Count -eq 0) { return $console }
+    if ($proprietari.Count -gt 1 -and $console) {
+        foreach ($x in $proprietari) { if ($x -ieq $console) { return $x } }
+    }
+    $proprietari[0]
+}
+
+function Get-CCAvvisoUtente {
+    [CmdletBinding()]
+    param()
+    $attivo = $null
+    try { $attivo = Get-CCUtenteInterattivo } catch { $attivo = $null }
+    if ([string]::IsNullOrWhiteSpace([string]$attivo)) { return $null }
+    $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    if ([string]$attivo -ieq $io) { return $null }
+    "Attenzione: il programma e' eseguito dall'utente '$io' ma sul PC e' collegato '$attivo'. Le impostazioni dell'utente (azioni con hkcu) verrebbero cambiate per '$io' e non per '$attivo': per applicarle all'utente giusto, avviare il programma come amministratore da quell'utente."
+}
+
+# Punto di ripristino di Windows. Checkpoint-Computer non esiste in PowerShell 7: si passa sempre da Windows PowerShell.
+function New-CCRestorePoint {
+    [CmdletBinding()]
+    param()
+    if (-not (Test-CCAdmin)) { return [pscustomobject]@{ ok = $false; motivo = 'servono i diritti di amministratore' } }
+    $copione = @'
+$w = $null
+try {
+    Checkpoint-Computer -Description 'VM ClearCheck' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningVariable w -WarningAction SilentlyContinue
+    if ($w) { 'ERR:' + (($w | ForEach-Object { [string]$_ }) -join ' ') } else { 'OK' }
+}
+catch { 'ERR:' + $_.Exception.Message }
+'@
+    $cod = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($copione))
+    $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { $exe = 'powershell.exe' }
+    $out = & $exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $cod 2>&1
+    $righe = @($out | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($righe.Count -eq 0) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha risposto' } }
+    $ultima = $righe[$righe.Count - 1]
+    if ($ultima -eq 'OK') { return [pscustomobject]@{ ok = $true; motivo = '' } }
+    $motivo = $ultima -replace '^ERR:', ''
+    if ($motivo.Length -gt 300) { $motivo = $motivo.Substring(0, 300) }
+    [pscustomobject]@{ ok = $false; motivo = $motivo }
+}
+
 function Invoke-CCApply {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Azioni,
-        [string]$Descrizione = ''
+        [string]$Descrizione = '',
+        [switch]$PuntoRipristino,
+        $MisuraPrima = $null
     )
     $id = New-CCSessionId
     $voci = New-Object System.Collections.ArrayList
@@ -29,8 +102,28 @@ function Invoke-CCApply {
         creata      = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss.fff')
         descrizione = $Descrizione
         voci        = $voci
+        punto_ripristino        = $false
+        punto_ripristino_motivo = 'non richiesto'
+        misura_prima            = $MisuraPrima
     }
     Save-CCSession -Sessione $sessione
+
+    # Prima della prima azione; un rifiuto di Windows (protezione spenta, limite di uno ogni 24 ore) non ferma nulla.
+    if ($PuntoRipristino) {
+        if (@($Azioni).Count -eq 0) { $sessione.punto_ripristino_motivo = 'nessuna azione da applicare' }
+        else {
+            try {
+                $pr = New-CCRestorePoint
+                $sessione.punto_ripristino = [bool]$pr.ok
+                if ($pr.ok) { $sessione.punto_ripristino_motivo = '' } else { $sessione.punto_ripristino_motivo = [string]$pr.motivo }
+            }
+            catch {
+                $sessione.punto_ripristino = $false
+                $sessione.punto_ripristino_motivo = 'Punto di ripristino non creato: ' + [string]$_.Exception.Message
+            }
+        }
+        Save-CCSession -Sessione $sessione
+    }
 
     foreach ($azione in @($Azioni)) {
         $riavvio = $false
@@ -47,6 +140,7 @@ function Invoke-CCApply {
             errore      = $null
             ripristinata = $false
             riavvio     = $riavvio
+            dettaglio   = $null
         }
         $null = $voci.Add($voce)
         if ($null -eq $ex) {
@@ -59,7 +153,8 @@ function Invoke-CCApply {
             $voce.stato_prima = & $ex.GetState $azione
             # Lo stato di partenza va su disco prima di toccare il sistema.
             Save-CCSession -Sessione $sessione
-            $null = & $ex.Apply $azione
+            # Quello che l'esecutore restituisce (es. byte liberati dalla pulizia) resta nella voce.
+            $voce.dettaglio = & $ex.Apply $azione
             $voce.esito = 'fatto'
         }
         catch {
@@ -78,6 +173,7 @@ function Invoke-CCRestore {
         [Parameter(Mandatory)][string]$Sessione,
         [string]$Voce = ''
     )
+    Assert-CCSessionId -Id $Sessione
     $sess = Get-CCSession -Id $Sessione
     if ($null -eq $sess) { throw ('Sessione non trovata: ' + $Sessione) }
     $esiti = @()
