@@ -691,5 +691,117 @@
       "internet"
     ],
     "riavvio": false
+  },
+  {
+    "id": "pulizia-temp-utente",
+    "modulo": "pulizia",
+    "titolo": "Svuota i file temporanei dell'utente",
+    "spiegazione": "Cancella i file temporanei creati dai programmi nella tua cartella Temp, solo quelli più vecchi di 24 ore. Non tocca Download, Documenti e Desktop. L'operazione non si può annullare, ma sono file che i programmi ricreano da soli.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "temp-utente"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-temp-sistema",
+    "modulo": "pulizia",
+    "titolo": "Svuota i file temporanei di Windows",
+    "spiegazione": "Cancella i file temporanei di Windows più vecchi di 24 ore nella cartella Temp di sistema. Quelli in uso vengono lasciati dove sono. L'operazione non si può annullare, ma Windows li ricrea quando servono.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "temp-sistema"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-wu-cache",
+    "modulo": "pulizia",
+    "titolo": "Elimina gli aggiornamenti di Windows già scaricati",
+    "spiegazione": "Cancella i file di aggiornamento già scaricati da Windows Update. Per farlo ferma per un momento il servizio di aggiornamento e lo riavvia subito dopo. Se serviranno ancora, Windows li scarica di nuovo.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "wu-cache"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-do-cache",
+    "modulo": "pulizia",
+    "titolo": "Svuota la cache di Ottimizzazione recapito",
+    "spiegazione": "Cancella i file che Windows conserva per condividere gli aggiornamenti con altri computer. Liberano spazio e Windows li riscarica solo se servono.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "do-cache"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-dump",
+    "modulo": "pulizia",
+    "titolo": "Elimina i rapporti di errore di Windows",
+    "spiegazione": "Cancella i file che Windows crea quando un programma o il sistema si blocca (dump di memoria). Servono solo a un tecnico per capire un blocco: se non stai cercando la causa di un problema puoi eliminarli.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "dump"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-miniature",
+    "modulo": "pulizia",
+    "titolo": "Svuota la cache delle miniature",
+    "spiegazione": "Cancella le anteprime delle immagini che Windows tiene da parte. Esplora risorse le ricrea da solo, ma la prima volta che apri una cartella di foto può essere un po' più lento. I file in uso vengono saltati.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "miniature"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-cestino",
+    "modulo": "pulizia",
+    "titolo": "Svuota il Cestino",
+    "spiegazione": "Svuota il Cestino del tuo utente. Attenzione: i file nel Cestino vengono eliminati definitivamente e non si possono più recuperare. Controlla che dentro non ci sia nulla che ti serve.",
+    "livello": "sicura",
+    "tipo": "pulizia",
+    "parametri": {
+      "bersaglio": "cestino"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
   }
 ]

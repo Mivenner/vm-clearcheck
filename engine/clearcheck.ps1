@@ -34,6 +34,7 @@ try {
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
         'programmi' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCInstalledApps) }
         'avvio' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCStartupItems) }
+        'pulizia' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCCleanupTargets) }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
             if ($Profilo) { $prof = @(Read-CCJson -Percorso $Profilo)[0] }
