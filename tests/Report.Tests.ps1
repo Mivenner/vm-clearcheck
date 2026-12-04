@@ -1,0 +1,169 @@
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
+    Import-Module $script:Psm -Force -DisableNameChecking
+    $script:VecchioData = $env:VMCC_DATA
+    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-report-' + [guid]::NewGuid().ToString('N'))
+
+    function New-TestMisuraRep {
+        param([hashtable]$Valori = @{})
+        $m = [ordered]@{
+            data = '2026-12-04T10:00:00'; avvio_s = $null; avvio_principale_s = $null; ram_usata_pct = $null
+            ram_totale_gb = $null; processi = $null; avvio_attivi = $null; servizi_automatici_attivi = $null
+            spazio_libero_gb = $null; spazio_libero_pct = $null; rete = $null
+        }
+        foreach ($k in $Valori.Keys) { $m[$k] = $Valori[$k] }
+        [pscustomobject]$m
+    }
+    function New-TestVoce {
+        param([string]$Id, [string]$Titolo, [string]$Tipo, [bool]$Reversibile, [string]$Esito = 'fatto', $Dettaglio = $null, $Errore = $null)
+        [pscustomobject][ordered]@{
+            id_azione = $Id; titolo = $Titolo; tipo = $Tipo; reversibile = $Reversibile
+            azione = [pscustomobject]@{ id = $Id; tipo = $Tipo; modulo = 'impostazioni' }
+            stato_prima = $null; esito = $Esito; errore = $Errore; ripristinata = $false; riavvio = $false; dettaglio = $Dettaglio
+        }
+    }
+    function Save-TestSessioneRep {
+        param([string]$Id)
+        $voci = @(
+            (New-TestVoce -Id 'popup-x' -Titolo 'Disattiva <b>suggerimenti</b> & "pubblicita"' -Tipo 'registro' -Reversibile $true),
+            (New-TestVoce -Id 'pulizia-temp-utente' -Titolo 'Pulisci i file temporanei' -Tipo 'pulizia' -Reversibile $false -Dettaglio ([pscustomobject]@{ liberati_byte = [long]52428800; saltati = 1 })),
+            (New-TestVoce -Id 'servizio-fax' -Titolo 'Ferma il servizio fax' -Tipo 'servizio' -Reversibile $true -Esito 'errore' -Errore 'accesso negato xyz')
+        )
+        $prima = New-TestMisuraRep -Valori @{ avvio_s = 60; ram_usata_pct = 80; avvio_attivi = 14; spazio_libero_pct = 20; processi = 200; spazio_libero_gb = 40 }
+        $dopo = New-TestMisuraRep -Valori @{ avvio_s = 35; ram_usata_pct = 60; avvio_attivi = 8; spazio_libero_pct = 22; processi = 150; spazio_libero_gb = 44 }
+        $s = [pscustomobject][ordered]@{
+            id = $Id; creata = '2026-12-04T12:00:00.000'; descrizione = 'prova'; voci = $voci
+            punto_ripristino = $false; punto_ripristino_motivo = 'protezione disattivata'
+            misura_prima = $prima; misura_dopo = $dopo
+        }
+        Save-CCSession -Sessione $s
+        $s
+    }
+}
+
+AfterAll {
+    if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force -ErrorAction SilentlyContinue }
+    $env:VMCC_DATA = $script:VecchioData
+}
+
+Describe 'ConvertTo-CCHtml' {
+    It 'escapa i caratteri speciali e accetta il nulla' {
+        ConvertTo-CCHtml -Testo '<script>alert("x")</script> & co' | Should -Be '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; co'
+        ConvertTo-CCHtml -Testo $null | Should -Be ''
+    }
+}
+
+Describe 'New-CCReport' {
+    BeforeAll {
+        $script:IdRep = '20261204-120000-ab12'
+        $null = Save-TestSessioneRep -Id $script:IdRep
+    }
+
+    It 'rifiuta un id non valido e una sessione inesistente' {
+        { New-CCReport -Sessione '..\boh' } | Should -Throw '*non valido*'
+        { New-CCReport -Sessione '20261204-999999-zz99' } | Should -Throw '*non trovata*'
+    }
+    It 'scrive HTML e JSON nella cartella report e restituisce i percorsi' {
+        $r = New-CCReport -Sessione $script:IdRep -Cliente 'Mario Rossi' -Tecnico 'Mike'
+        Test-Path -LiteralPath $r.html | Should -BeTrue
+        Test-Path -LiteralPath $r.json | Should -BeTrue
+        (Split-Path -Leaf (Split-Path -Parent $r.html)) | Should -Be 'report'
+        (Split-Path -Leaf $r.html) | Should -Match '^.+_\d{8}-\d{6}.*\.html$'
+        $j = Get-Content -LiteralPath $r.json -Raw -Encoding UTF8 | ConvertFrom-Json
+        $j.sessione | Should -Be $script:IdRep
+        $j.punteggio_prima | Should -Be 53
+        $j.punteggio_dopo | Should -Be 83
+        $j.liberati_byte | Should -Be 52428800
+        $j.cliente | Should -Be 'Mario Rossi'
+    }
+    It 'l HTML contiene punteggio, confronto, azioni, spazio liberato e Come annullare' {
+        $r = New-CCReport -Sessione $script:IdRep -Cliente 'Mario Rossi' -Tecnico 'Mike'
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Match '(?s)<!DOCTYPE html>.*</html>'
+        $h | Should -Match '<b[^>]*>53</b>'
+        $h | Should -Match '<b[^>]*>83</b>'
+        $h | Should -Match 'Come annullare'
+        $h | Should -Match '50 MB'
+        $h | Should -Match 'Mario Rossi'
+        $h | Should -Match 'data:image/png;base64,'
+        $h | Should -Match 'class=.sem.'
+        $h | Should -Match 'class=.row.'
+        $h | Should -Match '20261204-120000-ab12'
+    }
+    It 'il testo viene escapato' {
+        $r = New-CCReport -Sessione $script:IdRep
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Not -Match '<b>suggerimenti</b>'
+        $h | Should -Match '&lt;b&gt;suggerimenti&lt;/b&gt;'
+    }
+    It 'le azioni non annullabili sono segnate come tali' {
+        $r = New-CCReport -Sessione $script:IdRep
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Match 'non annullabile'
+    }
+    It 'con -Semplice niente dettagli tecnici' {
+        $r = New-CCReport -Sessione $script:IdRep -Semplice
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Match 'Come annullare'
+        $h | Should -Match '<b[^>]*>83</b>'
+        $h | Should -Not -Match 'accesso negato xyz'
+        $h | Should -Not -Match 'pulizia-temp-utente'
+        $h | Should -Not -Match '20261204-120000-ab12'
+        $h | Should -Not -Match 'clearcheck\.ps1'
+        $j = Get-Content -LiteralPath $r.json -Raw -Encoding UTF8 | ConvertFrom-Json
+        $j.semplice | Should -BeTrue
+    }
+    It 'senza la misura dopo il report si fa lo stesso' {
+        $id = '20261204-121000-cd34'
+        $s = Save-TestSessioneRep -Id $id
+        $s.PSObject.Properties.Remove('misura_dopo')
+        Save-CCSession -Sessione $s
+        $r = New-CCReport -Sessione $id
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Match 'Come annullare'
+        $h | Should -Match '<b[^>]*>53</b>'
+    }
+}
+
+Describe 'Storico' {
+    It 'Get-CCStorico riassume le sessioni e segna le azioni non annullabili' {
+        $null = Save-TestSessioneRep -Id '20261204-122000-ef56'
+        $avvisi = New-Object System.Collections.ArrayList
+        $st = Get-CCStorico -Avvisi $avvisi
+        $x = @($st | Where-Object { $_.id -eq '20261204-122000-ef56' })[0]
+        $x | Should -Not -BeNullOrEmpty
+        $x.liberati_byte | Should -Be 52428800
+        $x.azioni | Should -Be 3
+        $x.fatte | Should -Be 2
+        $x.errori | Should -Be 1
+        $x.punto_ripristino | Should -BeFalse
+        $pul = @($x.voci | Where-Object { $_.id_azione -eq 'pulizia-temp-utente' })[0]
+        $pul.annullabile | Should -BeFalse
+        $pul.etichetta | Should -Be 'non annullabile'
+        $reg = @($x.voci | Where-Object { $_.id_azione -eq 'popup-x' })[0]
+        $reg.annullabile | Should -BeTrue
+    }
+}
+
+Describe 'Misura dopo il riavvio dopo applica' {
+    It 'serve se cambia un servizio, l avvio o c e un riavvio' {
+        $v = { param($modulo, $tipo, $riavvio, $esito) [pscustomobject]@{ esito = $esito; riavvio = $riavvio; tipo = $tipo; azione = [pscustomobject]@{ modulo = $modulo } } }
+        $mk = { param($voci) [pscustomobject]@{ voci = @($voci) } }
+        Test-CCRichiedeMisuraDopo -Sessione (& $mk @((& $v 'impostazioni' 'registro' $false 'fatto'))) | Should -BeFalse
+        Test-CCRichiedeMisuraDopo -Sessione (& $mk @((& $v 'impostazioni' 'registro' $true 'fatto'))) | Should -BeTrue
+        Test-CCRichiedeMisuraDopo -Sessione (& $mk @((& $v 'servizi' 'servizio' $false 'fatto'))) | Should -BeTrue
+        Test-CCRichiedeMisuraDopo -Sessione (& $mk @((& $v 'avvio' 'avvio-run' $false 'fatto'))) | Should -BeTrue
+        Test-CCRichiedeMisuraDopo -Sessione (& $mk @((& $v 'servizi' 'servizio' $false 'errore'))) | Should -BeFalse
+    }
+    It 'Get-CCMisuraRecente trova la misura salvata nelle ultime 2 ore' {
+        $dir = Get-CCDataDir -Sub 'misure'
+        Get-ChildItem -LiteralPath $dir -File | Remove-Item -Force
+        Get-CCMisuraRecente | Should -BeNullOrEmpty
+        $ora = Get-Date
+        Write-CCJsonFile -Path (Join-Path $dir 'vecchia.json') -Oggetto ([pscustomobject]@{ data = $ora.AddHours(-3).ToString('yyyy-MM-ddTHH:mm:ss'); processi = 1 })
+        Get-CCMisuraRecente | Should -BeNullOrEmpty
+        Write-CCJsonFile -Path (Join-Path $dir 'recente.json') -Oggetto ([pscustomobject]@{ data = $ora.AddMinutes(-30).ToString('yyyy-MM-ddTHH:mm:ss'); processi = 2 })
+        (Get-CCMisuraRecente).processi | Should -Be 2
+    }
+}

@@ -26,6 +26,8 @@ BeforeAll {
         [pscustomobject]$m
     }
     Remove-TestTask
+    # La prova di rete e' lenta e non serve a questi test.
+    Mock -ModuleName VMClearCheck Invoke-CCNetQuick { $null }
 }
 
 AfterAll {

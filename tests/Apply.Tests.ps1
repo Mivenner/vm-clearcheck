@@ -188,3 +188,119 @@ Describe 'Esecutori' {
         $d | Should -BeLike ($env:VMCC_DATA + '*')
     }
 }
+
+Describe 'Esito dell esecutore nella sessione' {
+    BeforeAll {
+        Register-CCExecutor -Tipo 'test-dettaglio' -Reversibile $false `
+            -GetState { param($Azione) 1 } `
+            -Apply { param($Azione) [pscustomobject][ordered]@{ liberati_byte = [long]123456; saltati = 2 } } `
+            -Restore { param($Azione, $Stato) }
+    }
+    AfterAll { Unregister-CCExecutor -Tipo 'test-dettaglio' }
+
+    It 'il valore restituito da Apply finisce nella voce e su disco' {
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'dt1' 1 'test-dettaglio'))
+        $s.voci[0].dettaglio.liberati_byte | Should -Be 123456
+        $letta = Get-CCSession -Id $s.id
+        $letta.voci[0].dettaglio.liberati_byte | Should -Be 123456
+        $letta.voci[0].dettaglio.saltati | Should -Be 2
+    }
+    It 'senza valore di ritorno il dettaglio e'' nullo' {
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'dt2' 1 'test-fisso'))
+        $s.voci[0].PSObject.Properties.Name | Should -Contain 'dettaglio'
+        $s.voci[0].dettaglio | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Punto di ripristino' {
+    BeforeEach {
+        if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
+    }
+    It 'se Windows lo rifiuta la sessione lo registra e si prosegue' {
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { [pscustomobject]@{ ok = $false; motivo = 'protezione del sistema disattivata' } }
+        Set-TestValore 5
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr1' 1)) -PuntoRipristino
+        $s.punto_ripristino | Should -BeFalse
+        $s.punto_ripristino_motivo | Should -Match 'disattivata'
+        $s.voci[0].esito | Should -Be 'fatto'
+        Get-TestValore | Should -Be 1
+        $letta = Get-CCSession -Id $s.id
+        $letta.punto_ripristino | Should -BeFalse
+    }
+    It 'un errore imprevisto nel punto di ripristino non ferma l applicazione' {
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { throw 'esploso' }
+        Set-TestValore 5
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr2' 1)) -PuntoRipristino
+        $s.punto_ripristino | Should -BeFalse
+        $s.punto_ripristino_motivo | Should -Match 'esploso'
+        $s.voci[0].esito | Should -Be 'fatto'
+    }
+    It 'se riesce la sessione lo registra' {
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { [pscustomobject]@{ ok = $true; motivo = '' } }
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr3' 1)) -PuntoRipristino
+        $s.punto_ripristino | Should -BeTrue
+    }
+    It 'senza -PuntoRipristino non lo crea e lo dice' {
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { throw 'non dovrebbe essere chiamato' }
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr4' 1))
+        $s.punto_ripristino | Should -BeFalse
+        $s.punto_ripristino_motivo | Should -Not -BeNullOrEmpty
+    }
+    It 'la misura prima passata finisce nella sessione' {
+        $m = [pscustomobject]@{ data = '2026-12-04T10:00:00'; processi = 10 }
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr5' 1)) -MisuraPrima $m
+        (Get-CCSession -Id $s.id).misura_prima.processi | Should -Be 10
+    }
+}
+
+Describe 'Id di sessione' {
+    It 'Test-CCSessionId accetta solo il formato atteso' {
+        Test-CCSessionId -Id '20261204-101500-ab12' | Should -BeTrue
+        Test-CCSessionId -Id '20261204-101500-AB1z' | Should -BeTrue
+        Test-CCSessionId -Id '..\..\x' | Should -BeFalse
+        Test-CCSessionId -Id '20261204-101500-ab12\..' | Should -BeFalse
+        Test-CCSessionId -Id '20261204-101500-ab123' | Should -BeFalse
+        Test-CCSessionId -Id '' | Should -BeFalse
+    }
+    It 'Get-CCSession e Invoke-CCRestore rifiutano un id non valido' {
+        { Get-CCSession -Id '..\..\Windows' } | Should -Throw '*non valido*'
+        { Invoke-CCRestore -Sessione 'boh' } | Should -Throw '*non valido*'
+    }
+}
+
+Describe 'Sessioni danneggiate' {
+    It 'Get-CCSessions segnala i file illeggibili senza perdere gli altri' {
+        $buona = Invoke-CCApply -Azioni @((New-TestAzione 'sd1' 1 'test-fisso'))
+        $rotta = Join-Path (Get-CCDataDir -Sub 'sessioni') '20261204-080000-bb22'
+        $null = New-Item -ItemType Directory -Path $rotta -Force
+        [System.IO.File]::WriteAllText((Join-Path $rotta 'sessione.json'), '{ rotto')
+        $avvisi = New-Object System.Collections.ArrayList
+        $elenco = @(Get-CCSessions -Avvisi $avvisi)
+        @($elenco | Where-Object { $_.id -eq $buona.id }).Count | Should -Be 1
+        $avvisi.Count | Should -Be 1
+        [string]$avvisi[0] | Should -Match '20261204-080000-bb22'
+        Remove-Item -LiteralPath $rotta -Recurse -Force
+    }
+}
+
+Describe 'Azioni sull hive dell utente' {
+    It 'Test-CCAzioneHkcu riconosce le azioni che toccano HKCU' {
+        $reg = { param($k) [pscustomobject]@{ tipo = 'registro'; parametri = [pscustomobject]@{ chiave = $k } } }
+        Test-CCAzioneHkcu -Azione (& $reg 'HKCU:\Software\X') | Should -BeTrue
+        Test-CCAzioneHkcu -Azione (& $reg 'HKEY_CURRENT_USER\Software\X') | Should -BeTrue
+        Test-CCAzioneHkcu -Azione (& $reg 'HKLM:\SOFTWARE\X') | Should -BeFalse
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'avvio-run'; parametri = [pscustomobject]@{ radice = 'HKCU' } }) | Should -BeTrue
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'avvio-run'; parametri = [pscustomobject]@{ radice = 'HKLM' } }) | Should -BeFalse
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'servizio'; parametri = [pscustomobject]@{ nome = 'Spooler' } }) | Should -BeFalse
+    }
+    It 'avvisa se l utente interattivo e'' diverso da chi esegue' {
+        Mock -ModuleName VMClearCheck Get-CCUtenteInterattivo { 'PC-ALTRO\maria' }
+        Get-CCAvvisoUtente | Should -Match 'maria'
+    }
+    It 'non avvisa se e'' lo stesso utente o se non si riesce a saperlo' {
+        Mock -ModuleName VMClearCheck Get-CCUtenteInterattivo { [System.Security.Principal.WindowsIdentity]::GetCurrent().Name }
+        Get-CCAvvisoUtente | Should -BeNullOrEmpty
+        Mock -ModuleName VMClearCheck Get-CCUtenteInterattivo { $null }
+        Get-CCAvvisoUtente | Should -BeNullOrEmpty
+    }
+}

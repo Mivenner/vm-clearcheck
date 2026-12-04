@@ -128,6 +128,9 @@ Describe 'Piano' {
         foreach ($v in @(Get-CCPlan -Profilo $profilo -Modalita tecnico)) {
             $v.PSObject.Properties.Name | Should -Contain 'in_evidenza'
             $v.PSObject.Properties.Name | Should -Contain 'riavvio'
+            $v.PSObject.Properties.Name | Should -Contain 'tipo'
+            $v.PSObject.Properties.Name | Should -Contain 'hkcu'
+            $v.hkcu | Should -BeOfType [bool]
         }
     }
 }
