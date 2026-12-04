@@ -92,7 +92,7 @@ function Get-CCSegnaliDesktop {
             break
         }
     }
-    , @($segnali)
+    @($segnali)
 }
 
 function ConvertTo-CCMegabyte {
