@@ -43,7 +43,7 @@ AfterAll {
 
 Describe 'Programmi installati' {
     It 'inventario trova la voce desktop con segnali da-evitare e vecchio' {
-        $a = Get-TestApp -Nome 'Super Registry Booster'
+        $a = @(Get-TestApp -Nome 'Super Registry Booster')
         $a.Count | Should -Be 1
         $a[0].tipo | Should -Be 'desktop'
         $a[0].versione | Should -Be '1.2.3'
@@ -145,7 +145,7 @@ Describe 'Programmi installati' {
         $ex = Get-CCExecutor -Tipo 'disinstalla'
         $ex | Should -Not -BeNullOrEmpty
         $ex.Reversibile | Should -BeFalse
-        $a = Get-TestApp -Nome 'Super Registry Booster'
+        $a = @(Get-TestApp -Nome 'Super Registry Booster')
         $az = @(New-CCAppsAzioni -Modalita tecnico -Apps @($a))
         $az.Count | Should -Be 1
         $az[0].tipo | Should -Be 'disinstalla'
@@ -160,7 +160,7 @@ Describe 'Programmi installati' {
 
     It 'disinstalla: lancia il programma di rimozione con Start-Process (simulato)' {
         Mock -ModuleName VMClearCheck Start-Process { [pscustomobject]@{ ExitCode = 0 } }
-        $a = Get-TestApp -Nome 'Super Registry Booster'
+        $a = @(Get-TestApp -Nome 'Super Registry Booster')
         $az = @(New-CCAppsAzioni -Modalita tecnico -Apps @($a))
         $az.Count | Should -Be 1
         $s = Invoke-CCApply -Azioni @($az[0])
