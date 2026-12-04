@@ -126,7 +126,7 @@ Describe 'Apply e Restore' {
 Describe 'Sessioni e archivio' {
     It 'la sessione e'' su disco, in UTF-8 senza BOM, con id nel formato atteso' {
         $s = Invoke-CCApply -Azioni @((New-TestAzione 'f1' 1 'test-fisso')) -Descrizione 'prova'
-        $s.id | Should -Match '^\d{8}-\d{6}[a-z0-9]{4}$'
+        $s.id | Should -Match '^\d{8}-\d{6}-[a-z0-9]{4}$'
         $file = Join-Path (Join-Path (Get-CCDataDir -Sub 'sessioni') $s.id) 'sessione.json'
         Test-Path -LiteralPath $file | Should -BeTrue
         $b = [System.IO.File]::ReadAllBytes($file)
