@@ -34,7 +34,7 @@ try {
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
-            if ($Profilo) { $prof = Read-CCJson -Percorso $Profilo | Select-Object -First 1 }
+            if ($Profilo) { $prof = @(Read-CCJson -Percorso $Profilo)[0] }
             Write-CCEnvelope -Comando $Comando -Dati @(Get-CCPlan -Profilo $prof -Modalita $Modalita)
         }
         default {

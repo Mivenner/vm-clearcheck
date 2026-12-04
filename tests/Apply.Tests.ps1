@@ -162,7 +162,7 @@ Describe 'Sessioni e archivio' {
 Describe 'Esecutori' {
     It 'Get-CCExecutor espone i campi attesi e IsDone' {
         $e = Get-CCExecutor -Tipo 'registro'
-        ($e.PSObject.Properties.Name -join ',') | Should -Be 'Tipo,GetState,Apply,Restore,Reversibile,IsDone'
+        ($e.PSObject.Properties.Name -join ',') | Should -Be 'Tipo,GetState,Apply,Restore,Reversibile,IsDone,Esiste'
         $e.Reversibile | Should -BeTrue
         (Get-CCExecutor -Tipo 'test-fisso').IsDone | Should -BeNullOrEmpty
         Get-CCExecutor -Tipo 'non-esiste' | Should -BeNullOrEmpty

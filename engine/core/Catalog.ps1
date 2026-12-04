@@ -9,8 +9,14 @@ function Read-CCJson {
     param([Parameter(Mandatory)][string]$Percorso)
     if (-not (Test-Path -LiteralPath $Percorso)) { throw "File non trovato: $Percorso" }
     $testo = Get-Content -LiteralPath $Percorso -Encoding UTF8 -Raw
-    if ([string]::IsNullOrWhiteSpace($testo)) { return @() }
-    @(ConvertFrom-Json -InputObject $testo)
+    if ([string]::IsNullOrWhiteSpace($testo)) { return }
+    # ConvertFrom-Json -InputObject emette l'array come un unico oggetto: lo si scompone esplicitamente.
+    $letto = ConvertFrom-Json -InputObject $testo
+    $voci = New-Object System.Collections.ArrayList
+    foreach ($x in @($letto)) {
+        if ($x -is [System.Array]) { foreach ($y in $x) { $null = $voci.Add($y) } } else { $null = $voci.Add($x) }
+    }
+    foreach ($v in $voci) { $v }
 }
 
 function ConvertTo-CCList {
