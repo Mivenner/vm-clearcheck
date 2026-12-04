@@ -8,7 +8,9 @@ param(
     [string]$Voce,
     [string]$Out,
     [switch]$Completa,
-    [int]$Secondi = 30
+    [int]$Secondi = 30,
+    [int]$Minuti = 5,
+    [int]$Intervallo = 30
 )
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
@@ -45,6 +47,20 @@ try {
         'misura-dopo' {
             if (-not $Sessione) { throw 'Manca -Sessione.' }
             Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCAfterRebootMeasure -Sessione $Sessione -Secondi $Secondi)
+        }
+        'rete' {
+            $diag = Invoke-CCNetDiagnosi -Completa:$Completa
+            $crit = @($diag.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
+            $avv = @($diag.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
+            Write-CCEnvelope -Comando $Comando -Dati $diag
+            if ($crit -gt 0) { $codice = 2 } elseif ($avv -gt 0) { $codice = 1 }
+        }
+        'monitora' {
+            $mon = Invoke-CCNetMonitor -Minuti $Minuti -Intervallo $Intervallo
+            $crit = @($mon.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
+            $avv = @($mon.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
+            Write-CCEnvelope -Comando $Comando -Dati $mon
+            if ($crit -gt 0) { $codice = 2 } elseif ($avv -gt 0) { $codice = 1 }
         }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }

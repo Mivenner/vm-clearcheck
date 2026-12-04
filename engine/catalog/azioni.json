@@ -803,5 +803,85 @@
       "spazio"
     ],
     "riavvio": false
+  },
+  {
+    "id": "rete-flush-dns",
+    "modulo": "rete",
+    "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+    "spiegazione": "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo.",
+    "livello": "sicura",
+    "tipo": "rete",
+    "parametri": {
+      "operazione": "flush-dns"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "rete-flush-arp",
+    "modulo": "rete",
+    "titolo": "Svuota la memoria degli apparecchi della rete",
+    "spiegazione": "Cancella l'elenco degli apparecchi della rete che il computer ricorda (ARP). Si ricostruisce da solo in pochi secondi.",
+    "livello": "sicura",
+    "tipo": "rete",
+    "parametri": {
+      "operazione": "flush-arp"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "rete-reset-winhttp",
+    "modulo": "rete",
+    "titolo": "Azzera il proxy dei servizi di Windows",
+    "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci.",
+    "livello": "avanzata",
+    "tipo": "rete-reset",
+    "parametri": {
+      "operazione": "reset-winhttp"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "rete-reset-winsock",
+    "modulo": "rete",
+    "titolo": "Ripristina Winsock (richiede il riavvio)",
+    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare.",
+    "livello": "avanzata",
+    "tipo": "rete-reset",
+    "parametri": {
+      "operazione": "reset-winsock"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": true
+  },
+  {
+    "id": "rete-reset-ip",
+    "modulo": "rete",
+    "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
+    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi fissi vanno reinseriti.",
+    "livello": "avanzata",
+    "tipo": "rete-reset",
+    "parametri": {
+      "operazione": "reset-ip"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": true
   }
 ]
