@@ -19,10 +19,11 @@ function ConvertTo-CCIdAscii {
         if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($c) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) { $null = $sb.Append($c) }
     }
     $s = ($sb.ToString().ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    if ($s.Length -gt 60) { $s = $s.Substring(0, 60).Trim('-') }
+    $troncato = $false
+    if ($s.Length -gt 60) { $s = $s.Substring(0, 60).Trim('-'); $troncato = $true }
     if ($s.Length -eq 0) { $s = 'x' }
     # Con caratteri non ASCII il nome pulito puo' coincidere con un altro: si aggiunge un'impronta stabile.
-    if ($Testo -match '[^\x20-\x7E]') {
+    if ($troncato -or $Testo -match '[^\x20-\x7E]') {
         $sha = [System.Security.Cryptography.SHA1]::Create()
         $h = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Testo))
         $s = $s + '-' + ((($h | Select-Object -First 3) | ForEach-Object { $_.ToString('x2') }) -join '')
@@ -244,7 +245,7 @@ function Get-CCStartupItems {
                 $file = Get-CCPercorsoDaComando $cmd
                 if ($win -and $file -like ($win + '\*')) { continue }
                 $firma = Get-CCFirmaFile -Percorso $file
-                if ([string]$firma.editore -match 'Microsoft') { continue }
+                if ([string]$firma.editore -match 'Microsoft' -or $file -match '(?i)\\Microsoft[^\\]*\\') { continue }
                 $v = New-CCVoceAvvio -Origine 'servizio-terzi' -Nome ([string]$sv.Name) -Comando $cmd -PercorsoFile $file -Attiva $true -Noti $noti -Firma $firma
                 $null = $voci.Add($v)
             }
@@ -354,6 +355,10 @@ function New-CCAvvioAzioni {
     $visti = @{}
     foreach ($v in @($Voci)) {
         if ($null -eq $v -or -not $v.attiva) { continue }
+        # I componenti di Windows e di Microsoft (per esempio l'icona della sicurezza) non si propongono mai.
+        $win = [System.Environment]::GetEnvironmentVariable('SystemRoot')
+        if ([string]$v.editore -match 'Microsoft') { continue }
+        if ($win -and [string]$v.percorso_file -like ($win + '\*')) { continue }
         $nota = Find-CCAvvioNota -Voce $v -Noti $Noti
         $livello = 'avanzata'
         if ($null -ne $nota -and [string]$nota.livello -eq 'sicura') { $livello = 'sicura' }

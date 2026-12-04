@@ -2,6 +2,8 @@ BeforeAll {
     $script:Root = Split-Path -Parent $PSScriptRoot
     $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
     Import-Module $script:Psm -Force -DisableNameChecking
+    # Questi test usano cataloghi di prova: le azioni generate dall'inventario del PC non c'entrano.
+    Unregister-CCPlanSource -Nome 'avvio'
     $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-cat-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Cartella -Force
 
