@@ -387,5 +387,309 @@
     ],
     "sintomi": [],
     "riavvio": true
+  },
+  {
+    "id": "servizio-diagtrack",
+    "modulo": "servizi",
+    "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+    "spiegazione": "Ferma il servizio che raccoglie e invia a Microsoft informazioni sull'uso del computer (telemetria). Meno traffico in uscita verso Microsoft; il resto di Windows funziona come prima.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "DiagTrack",
+      "avvio": "Disabled"
+    },
+    "bloccata_da": [
+      "aziendale"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-dmwappushservice",
+    "modulo": "servizi",
+    "titolo": "Disattiva il servizio dei messaggi di servizio (WAP)",
+    "spiegazione": "Ferma un servizio di Windows usato solo per inoltrare dati di diagnostica a Microsoft. Si può riattivare in qualsiasi momento.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "dmwappushservice",
+      "avvio": "Disabled"
+    },
+    "bloccata_da": [
+      "aziendale"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-remoteregistry",
+    "modulo": "servizi",
+    "titolo": "Impedisce la modifica a distanza delle impostazioni",
+    "spiegazione": "Disattiva il servizio che permette ad altri computer della rete di leggere o modificare le impostazioni di Windows. Meno porte aperte, nessun effetto sull'uso normale.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "RemoteRegistry",
+      "avvio": "Disabled"
+    },
+    "bloccata_da": [
+      "aziendale",
+      "remoto"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-retaildemo",
+    "modulo": "servizi",
+    "titolo": "Disattiva la modalità dimostrativa per i negozi",
+    "spiegazione": "Ferma un servizio pensato solo per i computer esposti nei negozi, che sul tuo non serve.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "RetailDemo",
+      "avvio": "Disabled"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-mapsbroker",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: mappe scaricate",
+    "spiegazione": "Il servizio delle mappe offline parte solo se un programma lo richiede, invece di restare sempre acceso.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "MapsBroker",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-lfsvc",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: posizione geografica",
+    "spiegazione": "Il servizio che indica la posizione del computer ai programmi parte solo se serve, invece di restare sempre acceso.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "lfsvc",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "aziendale"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-fax",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: fax",
+    "spiegazione": "Il servizio fax di Windows parte solo se lo usi, invece di restare sempre acceso.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "Fax",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "aziendale"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-wmpnetworksvc",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: condivisione multimediale",
+    "spiegazione": "Il servizio che condivide musica e video di Windows Media Player in rete parte solo se serve.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "WMPNetworkSvc",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "condivisione"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-xblauthmanager",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: accesso ai servizi Xbox",
+    "spiegazione": "Il servizio di accesso a Xbox parte solo se lo usa un gioco, invece di restare sempre acceso. Non toccato se usi il computer per giocare.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "XblAuthManager",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "gaming"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-xblgamesave",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: salvataggi Xbox nel cloud",
+    "spiegazione": "Il servizio dei salvataggi dei giochi Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "XblGameSave",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "gaming"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-xboxnetapisvc",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: rete Xbox",
+    "spiegazione": "Il servizio di rete di Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "XboxNetApiSvc",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "gaming"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-xboxgipsvc",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: accessori Xbox",
+    "spiegazione": "Il servizio per i controller e gli accessori Xbox parte solo se collegati. Non toccato se usi il computer per giocare.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "XboxGipSvc",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "gaming"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-ssdpsrv",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: ricerca dispositivi in rete",
+    "spiegazione": "Il servizio che cerca dispositivi nella rete (TV, stampanti di rete, ecc.) parte solo se serve. Non toccato se condividi file o dispositivi in rete.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "SSDPSrv",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "condivisione"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-spooler",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: coda di stampa",
+    "spiegazione": "Il servizio di stampa parte solo quando stampi, invece di restare sempre acceso. Non toccato se usi una stampante.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "Spooler",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "stampa"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-bthserv",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: supporto Bluetooth",
+    "spiegazione": "Il servizio Bluetooth parte solo se colleghi un dispositivo. Non toccato se usi dispositivi Bluetooth.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "bthserv",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "bluetooth"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-btagservice",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: audio Bluetooth",
+    "spiegazione": "Il servizio per le cuffie e gli altoparlanti Bluetooth parte solo se serve. Non toccato se usi dispositivi Bluetooth.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "BTAGService",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "bluetooth"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "servizio-tabletinput",
+    "modulo": "servizi",
+    "titolo": "Avvia solo quando serve: penna e tastiera su schermo",
+    "spiegazione": "Il servizio per penna e schermo tattile parte solo se serve. Non toccato se il computer ha uno schermo tattile.",
+    "livello": "sicura",
+    "tipo": "servizio",
+    "parametri": {
+      "nome": "TabletInputService",
+      "avvio": "Manual"
+    },
+    "bloccata_da": [
+      "touch"
+    ],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "scheda-energia-rete",
+    "modulo": "rete",
+    "titolo": "Non spegnere le schede di rete per risparmiare energia",
+    "spiegazione": "Impedisce a Windows di spegnere la scheda di rete per risparmiare corrente: le schede che vanno in risparmio possono causare interruzioni di collegamento dopo qualche minuto.",
+    "livello": "sicura",
+    "tipo": "scheda-energia",
+    "parametri": {
+      "tutte_fisiche": true
+    },
+    "bloccata_da": [
+      "aziendale"
+    ],
+    "sintomi": [
+      "internet"
+    ],
+    "riavvio": false
   }
 ]

@@ -23,7 +23,12 @@ BeforeAll {
             bloccata_da = @(); sintomi = @(); riavvio = $false
         }
     }
-    function Get-TestStato { (Get-CCExecutor -Tipo 'servizio').GetState (New-TestServizio) }
+    function Get-TestEsecutore { param([string]$Tipo, [string]$Fase, $Azione)
+        $ex = Get-CCExecutor -Tipo $Tipo
+        $sb = $ex.$Fase
+        & $sb $Azione
+    }
+    function Get-TestStato { Get-TestEsecutore -Tipo 'servizio' -Fase 'GetState' -Azione (New-TestServizio) }
     function Set-TestAvvio {
         param([string]$Modo)
         $null = & sc.exe config $script:Nome start= $Modo
@@ -78,14 +83,14 @@ Describe 'Servizi' {
 
     It 'servizio inesistente: GetState restituisce $null' {
         $a = New-TestServizio -Nome 'VMCCNonEsiste'
-        (Get-CCExecutor -Tipo 'servizio').GetState $a | Should -BeNullOrEmpty
-        (Get-CCExecutor -Tipo 'servizio').GetState $a | Should -Be $null
+        Get-TestEsecutore -Tipo 'servizio' -Fase 'GetState' -Azione $a | Should -BeNullOrEmpty
+        Get-TestEsecutore -Tipo 'servizio' -Fase 'GetState' -Azione $a | Should -Be $null
     }
 
     It 'scheda-energia senza istanza WMI: GetState $null' {
         $a = [pscustomobject]@{ id = 'x'; tipo = 'scheda-energia'; parametri = [pscustomobject]@{ scheda = 'VMCC-Scheda-Inesistente' } }
-        (Get-CCExecutor -Tipo 'scheda-energia').GetState $a | Should -Be $null
-        (Get-CCExecutor -Tipo 'scheda-energia').Esiste $a | Should -BeFalse
+        Get-TestEsecutore -Tipo 'scheda-energia' -Fase 'GetState' -Azione $a | Should -Be $null
+        Get-TestEsecutore -Tipo 'scheda-energia' -Fase 'Esiste' -Azione $a | Should -BeFalse
     }
 
     It 'tutte le azioni servizio del catalogo hanno nomi non protetti' {
