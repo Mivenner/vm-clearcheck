@@ -32,6 +32,7 @@ try {
         }
         'domande' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCQuestions) }
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
+        'programmi' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCInstalledApps) }
         'avvio' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCStartupItems) }
         'piano' {
             $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
