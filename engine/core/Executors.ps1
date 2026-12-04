@@ -8,7 +8,8 @@ function Register-CCExecutor {
         [Parameter(Mandatory)][scriptblock]$Apply,
         [Parameter(Mandatory)][scriptblock]$Restore,
         [Parameter(Mandatory)][bool]$Reversibile,
-        [scriptblock]$IsDone = $null
+        [scriptblock]$IsDone = $null,
+        [scriptblock]$Esiste = $null
     )
     $script:CCExecutors[$Tipo] = [pscustomobject]@{
         Tipo        = $Tipo
@@ -17,6 +18,7 @@ function Register-CCExecutor {
         Restore     = $Restore
         Reversibile = $Reversibile
         IsDone      = $IsDone
+        Esiste      = $Esiste
     }
 }
 
@@ -73,6 +75,7 @@ Register-CCExecutor -Tipo 'registro' -Reversibile $true `
         if ($p.tipo -eq 'String') { $val = [string]$Stato } else { $val = ConvertTo-CCDword $Stato }
         $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
     } `
+    -Esiste { param($Azione) $true } `
     -IsDone {
         param($Azione, $Stato)
         if ($null -eq $Stato) { return $false }

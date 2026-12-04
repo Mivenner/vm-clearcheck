@@ -30,6 +30,13 @@ try {
                     windows    = $win
                 })
         }
+        'domande' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCQuestions) }
+        'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
+        'piano' {
+            $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
+            if ($Profilo) { $prof = Read-CCJson -Percorso $Profilo | Select-Object -First 1 }
+            Write-CCEnvelope -Comando $Comando -Dati @(Get-CCPlan -Profilo $prof -Modalita $Modalita)
+        }
         default {
             Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Comando sconosciuto: $Comando")
             $codice = 3
