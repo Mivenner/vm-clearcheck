@@ -184,7 +184,7 @@ Describe 'Misura dopo il riavvio' {
         $acl = Get-Acl -LiteralPath $motore
         $acl.AreAccessRulesProtected | Should -BeTrue
         $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
-        $scrive = [System.Security.AccessControl.FileSystemRights]'Write, Modify, FullControl, CreateFiles, CreateDirectories'
+        $scrive = [System.Security.AccessControl.FileSystemRights]'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
         foreach ($r in @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))) {
             if ($r.IdentityReference.Value -eq 'S-1-5-32-545' -and $r.AccessControlType -eq 'Allow') {
                 (($r.FileSystemRights -band $scrive) -ne 0) | Should -BeFalse
