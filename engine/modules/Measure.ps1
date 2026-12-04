@@ -192,7 +192,7 @@ function Compare-CCMeasure {
         if ($null -eq $a -or $null -eq $b) { continue }
         $righe += (New-CCConfrontoRiga -Voce ('rete_' + $c) -A $a -B $b -Basso $true)
     }
-    , @($righe)
+    @($righe)
 }
 
 function New-CCConfrontoRiga {
@@ -267,7 +267,7 @@ function Get-CCOldPcAdvice {
     }
     catch { $null = $_ }
 
-    , @($ris)
+    @($ris)
 }
 
 function Register-CCAfterReboot {
