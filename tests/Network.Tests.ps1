@@ -218,7 +218,7 @@ Describe 'Azioni di rete nel piano' {
         @(Get-CCPlan -Modalita cliente | Where-Object { $_.id -eq 'rete-proxy-utente-off' }).Count | Should -Be 0
     }
     It 'dns-dhcp: lo stato salvato contiene i server precedenti' {
-        Mock -ModuleName VMClearCheck Get-CCNetNameServer { '9.9.9.9 1.2.3.4' }
+        Mock -ModuleName VMClearCheck Get-CCNetNameServer { if ($Ipv6) { '2001:4860:4860::8888' } else { '9.9.9.9 1.2.3.4' } }
         $az = New-CCNetAzione -Operazione 'dns-dhcp' -Parametri ([pscustomobject]@{ interfacce = @('{00000000-0000-0000-0000-000000000001}', 'globale') })
         $az.livello | Should -Be 'avanzata'
         $ex = Get-CCExecutor -Tipo 'rete'
@@ -227,6 +227,8 @@ Describe 'Azioni di rete nel piano' {
         @($stato.interfacce[0].server) | Should -Contain '9.9.9.9'
         @($stato.interfacce[0].server) | Should -Contain '1.2.3.4'
         $stato.interfacce[1].guid | Should -Be 'globale'
+        @($stato.interfacce[0].server6) | Should -Contain '2001:4860:4860::8888'
+        @($stato.interfacce[0].server) | Should -Not -Contain '2001:4860:4860::8888'
     }
     It 'dns sconosciuti: Get-CCNetFixes propone dns-dhcp' {
         $ctx = New-CCNetContext -Siti @('www.github.com') -SoloFix
@@ -237,6 +239,28 @@ Describe 'Azioni di rete nel piano' {
     }
     It 'Get-CCNetFixes senza contesto non fallisce' {
         { $null = @(Get-CCNetFixes) } | Should -Not -Throw
+    }
+}
+
+Describe 'Get-CCNetCertStato' {
+    It "errori '<e>' -> <atteso>" -ForEach @(
+        @{ e = ''; atteso = 'OK' },
+        @{ e = 'None'; atteso = 'OK' },
+        @{ e = 'RemoteCertificateNameMismatch'; atteso = 'CRIT' },
+        @{ e = 'RemoteCertificateChainErrors'; atteso = 'CRIT' },
+        @{ e = 'RemoteCertificateNameMismatch, RemoteCertificateChainErrors'; atteso = 'CRIT' }
+    ) {
+        Get-CCNetCertStato -Errori $e | Should -Be $atteso
+    }
+}
+
+Describe 'Test-CCNetSito' {
+    It 'un sito vero risponde via TLS senza errori di certificato (il contenitore degli errori funziona)' {
+        $r = Test-CCNetSito -Sito 'www.github.com' -Timeout 8000
+        $r.errore | Should -Be ''
+        $r.tls_ms | Should -BeGreaterOrEqual 0
+        $r.cert_errori | Should -Be ''
+        $r.emittente | Should -Not -BeNullOrEmpty
     }
 }
 

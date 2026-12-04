@@ -145,6 +145,13 @@ function Invoke-CCNetPing {
 }
 
 # Prova completa di un sito: DNS, connessione TCP, TLS (con emittente), risposta HTTP. Connessione diretta.
+# Classifica il testo di SslPolicyErrors: 'None' o vuoto = OK; qualsiasi altro errore (nome diverso, catena non valida) = CRIT.
+function Get-CCNetCertStato {
+    param([AllowEmptyString()][string]$Errori)
+    if ([string]::IsNullOrWhiteSpace($Errori) -or $Errori.Trim() -eq 'None') { return 'OK' }
+    'CRIT'
+}
+
 function Test-CCNetSito {
     param([string]$Sito, [int]$Porta = 443, [int]$Timeout = 6000)
     $o = [ordered]@{ sito = $Sito; ip = ''; dns_ms = -1; tcp_ms = -1; tls_ms = -1; http_ms = -1; http = ''; emittente = ''; cert_errori = ''; errore = '' }
@@ -166,8 +173,9 @@ function Test-CCNetSito {
         $o.tcp_ms = [int]$sw.ElapsedMilliseconds
         $tcp.ReceiveTimeout = $Timeout
         $tcp.SendTimeout = $Timeout
-        # Il certificato si accetta sempre durante la stretta di mano e si verifica dopo, a parte (nessuna variabile condivisa).
-        $cb = [System.Net.Security.RemoteCertificateValidationCallback] { $true }
+        # Gli errori del certificato finiscono in un contenitore locale (niente $script:, niente closure): la stretta di mano e' sincrona.
+        $esitoCert = @{ errori = '' }
+        $cb = [System.Net.Security.RemoteCertificateValidationCallback] { param($mittente, $certificato, $catenaCert, $erroriCert) $esitoCert.errori = [string]$erroriCert; $true }
         $ssl = New-Object System.Net.Security.SslStream($tcp.GetStream(), $false, $cb)
         try {
             $sw.Restart()
@@ -175,17 +183,7 @@ function Test-CCNetSito {
             $o.tls_ms = [int]$sw.ElapsedMilliseconds
             if ($ssl.RemoteCertificate) {
                 $o.emittente = $ssl.RemoteCertificate.Issuer
-                try {
-                    $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($ssl.RemoteCertificate)
-                    $catena = New-Object System.Security.Cryptography.X509Certificates.X509Chain
-                    $catena.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
-                    $catena.ChainPolicy.UrlRetrievalTimeout = New-Object TimeSpan(0, 0, 3)
-                    if (-not $catena.Build($cert)) {
-                        $o.cert_errori = (@($catena.ChainStatus | ForEach-Object { [string]$_.Status }) -join ',')
-                    }
-                    $catena.Reset()
-                }
-                catch { Write-Verbose 'catena del certificato non verificabile' }
+                if ($esitoCert.errori -and $esitoCert.errori -ne 'None') { $o.cert_errori = $esitoCert.errori }
             }
             $sw.Restart()
             $req = [Text.Encoding]::ASCII.GetBytes("HEAD / HTTP/1.1`r`nHost: $Sito`r`nUser-Agent: vm-clearcheck/0.1`r`nAccept: */*`r`nConnection: close`r`n`r`n")
@@ -809,7 +807,7 @@ function Test-CCNetConnettivita {
         if ($esito.errore) {
             Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'CRIT' -Msg "$($esito.errore) ($tm)" -Det $det -Act 'Se il TCP riesce ma il TLS no: filtro HTTPS, antivirus o MTU. Se fallisce il TCP: firewall o instradamento'
         }
-        elseif ($esito.cert_errori) {
+        elseif ((Get-CCNetCertStato -Errori ([string]$esito.cert_errori)) -eq 'CRIT') {
             Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'CRIT' -Msg "certificato non valido ($($esito.cert_errori)): la connessione HTTPS e' intercettata" -Det $det -Act 'Qualcosa tra PC e sito (proxy, antivirus, malware) sostituisce il certificato'
         }
         elseif ($esito.emittente -and $esito.emittente -notmatch $emittentiNoti) {
@@ -1244,14 +1242,17 @@ function Invoke-CCNetComando {
 }
 
 function Get-CCNetNameServer {
-    param([string]$Guid)
-    if ($Guid -eq 'globale') { return [string](Get-CCNetValoreReg $script:CCNetChiaveTcpip 'NameServer') }
-    [string](Get-CCNetValoreReg "$($script:CCNetChiaveTcpip)\Interfaces\$Guid" 'NameServer')
+    param([string]$Guid, [switch]$Ipv6)
+    $base = $script:CCNetChiaveTcpip
+    if ($Ipv6) { $base = $base -replace 'Tcpip\\Parameters$', 'Tcpip6\Parameters' }
+    if ($Guid -eq 'globale') { return [string](Get-CCNetValoreReg $base 'NameServer') }
+    [string](Get-CCNetValoreReg "$base\Interfaces\$Guid" 'NameServer')
 }
 
 function Set-CCNetNameServerReg {
-    param([string]$Guid, [string]$Valore)
+    param([string]$Guid, [string]$Valore, [switch]$Ipv6)
     $k = $script:CCNetChiaveTcpip
+    if ($Ipv6) { $k = $k -replace 'Tcpip\\Parameters$', 'Tcpip6\Parameters' }
     if ($Guid -ne 'globale') { $k = "$k\Interfaces\$Guid" }
     if (-not (Test-Path -LiteralPath $k)) { return }
     if ($Valore) { $null = Set-ItemProperty -LiteralPath $k -Name 'NameServer' -Value $Valore -ErrorAction Stop }
@@ -1298,7 +1299,7 @@ function Get-CCNetStatoOperazione {
         'dns-dhcp' {
             $voci = @()
             foreach ($guid in @(Get-CCNetParametro $Azione 'interfacce' @())) {
-                $voci += [pscustomobject][ordered]@{ guid = [string]$guid; server = @((Get-CCNetNameServer -Guid ([string]$guid)) -split '[ ,]+' | Where-Object { $_ }) }
+                $voci += [pscustomobject][ordered]@{ guid = [string]$guid; server = @((Get-CCNetNameServer -Guid ([string]$guid)) -split '[ ,]+' | Where-Object { $_ }); server6 = @((Get-CCNetNameServer -Guid ([string]$guid) -Ipv6) -split '[ ,]+' | Where-Object { $_ }) }
             }
             return [pscustomobject][ordered]@{ operazione = $op; interfacce = $voci }
         }
@@ -1336,10 +1337,10 @@ function Invoke-CCNetApplica {
         'dns-dhcp' {
             foreach ($guid in @(Get-CCNetParametro $Azione 'interfacce' @())) {
                 $g = [string]$guid
-                if ($g -eq 'globale') { Set-CCNetNameServerReg -Guid 'globale' -Valore ''; continue }
+                if ($g -eq 'globale') { Set-CCNetNameServerReg -Guid 'globale' -Valore ''; Set-CCNetNameServerReg -Guid 'globale' -Valore '' -Ipv6; continue }
                 $scheda = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceGuid -eq $g })[0]
                 if ($scheda) { Set-DnsClientServerAddress -InterfaceIndex $scheda.ifIndex -ResetServerAddresses -ErrorAction Stop }
-                else { Set-CCNetNameServerReg -Guid $g -Valore '' }
+                else { Set-CCNetNameServerReg -Guid $g -Valore ''; Set-CCNetNameServerReg -Guid $g -Valore '' -Ipv6 }
             }
         }
         default { throw "Operazione di rete sconosciuta: $op" }
@@ -1379,13 +1380,23 @@ function Restore-CCNetOperazione {
         }
         'dns-dhcp' {
             foreach ($voce in @($Stato.interfacce)) {
-                $server = @($voce.server | Where-Object { $_ } | ForEach-Object { [string]$_ })
+                $server4 = @($voce.server | Where-Object { $_ } | ForEach-Object { [string]$_ })
+                $server6 = @()
+                if ($voce.PSObject.Properties['server6']) { $server6 = @($voce.server6 | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
+                $server = @($server4) + @($server6)
                 if ($server.Count -eq 0) { continue }
                 $g = [string]$voce.guid
-                if ($g -eq 'globale') { Set-CCNetNameServerReg -Guid 'globale' -Valore ($server -join ','); continue }
+                if ($g -eq 'globale') {
+                    if ($server4.Count) { Set-CCNetNameServerReg -Guid 'globale' -Valore ($server4 -join ',') }
+                    if ($server6.Count) { Set-CCNetNameServerReg -Guid 'globale' -Valore ($server6 -join ',') -Ipv6 }
+                    continue
+                }
                 $scheda = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceGuid -eq $g })[0]
                 if ($scheda) { Set-DnsClientServerAddress -InterfaceIndex $scheda.ifIndex -ServerAddresses $server -ErrorAction Stop }
-                else { Set-CCNetNameServerReg -Guid $g -Valore ($server -join ',') }
+                else {
+                    if ($server4.Count) { Set-CCNetNameServerReg -Guid $g -Valore ($server4 -join ',') }
+                    if ($server6.Count) { Set-CCNetNameServerReg -Guid $g -Valore ($server6 -join ',') -Ipv6 }
+                }
             }
         }
         default { return }
