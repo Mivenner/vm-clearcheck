@@ -1,0 +1,270 @@
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
+    $script:Cli = Join-Path $script:Root 'engine\clearcheck.ps1'
+    if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
+    Import-Module $script:Psm -Force -DisableNameChecking
+    $script:VecchioData = $env:VMCC_DATA
+    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-rete-' + [guid]::NewGuid().ToString('N'))
+
+    $script:ChiaveProxy = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    $script:NomiProxy = @('ProxyEnable', 'ProxyServer', 'AutoConfigURL')
+    $script:ChiaveProva = 'HKCU:\Software\VMCCTest\Rete\Tcpip'
+
+    function Get-TestValoreReg {
+        param([string]$Chiave, [string]$Nome)
+        if (-not (Test-Path -LiteralPath $Chiave)) { return $null }
+        $p = (Get-ItemProperty -LiteralPath $Chiave -ErrorAction SilentlyContinue).PSObject.Properties[$Nome]
+        if ($null -eq $p) { return $null }
+        $p.Value
+    }
+    function Restore-TestProxy {
+        foreach ($n in $script:NomiProxy) {
+            $o = $script:ProxyOriginale[$n]
+            if ($o.esiste) { $null = Set-ItemProperty -LiteralPath $script:ChiaveProxy -Name $n -Value $o.valore -Type $o.tipo }
+            else { Remove-ItemProperty -LiteralPath $script:ChiaveProxy -Name $n -ErrorAction SilentlyContinue }
+        }
+    }
+    function Set-TestProxy {
+        param($Abilitato, $Server, $Pac)
+        $k = $script:ChiaveProxy
+        if ($null -eq $Abilitato) { Remove-ItemProperty -LiteralPath $k -Name 'ProxyEnable' -ErrorAction SilentlyContinue } else { $null = Set-ItemProperty -LiteralPath $k -Name 'ProxyEnable' -Value $Abilitato -Type DWord }
+        if ($null -eq $Server) { Remove-ItemProperty -LiteralPath $k -Name 'ProxyServer' -ErrorAction SilentlyContinue } else { $null = Set-ItemProperty -LiteralPath $k -Name 'ProxyServer' -Value $Server -Type String }
+        if ($null -eq $Pac) { Remove-ItemProperty -LiteralPath $k -Name 'AutoConfigURL' -ErrorAction SilentlyContinue } else { $null = Set-ItemProperty -LiteralPath $k -Name 'AutoConfigURL' -Value $Pac -Type String }
+    }
+
+    # Valori reali di HKCU: salvati ora, ripristinati esattamente in AfterAll (si toglie quello che prima non c'era).
+    $script:ProxyOriginale = @{}
+    foreach ($n in $script:NomiProxy) {
+        $v = Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome $n
+        if ($null -eq $v) { $script:ProxyOriginale[$n] = @{ esiste = $false } }
+        else { $script:ProxyOriginale[$n] = @{ esiste = $true; valore = $v; tipo = [string](Get-Item -LiteralPath $script:ChiaveProxy).GetValueKind($n) } }
+    }
+
+    function Get-TestHash { param([string]$Percorso) (Get-FileHash -LiteralPath $Percorso -Algorithm SHA256).Hash }
+}
+
+AfterAll {
+    try { Restore-TestProxy } catch { $null = $_ }
+    try { Remove-Item -LiteralPath 'HKCU:\Software\VMCCTest\Rete' -Recurse -Force -ErrorAction SilentlyContinue } catch { $null = $_ }
+    $env:VMCC_DATA = $script:VecchioData
+}
+
+Describe 'Invoke-CCNetDiagnosi rapida' {
+    BeforeAll {
+        $script:Diag = Invoke-CCNetDiagnosi -Siti 'www.github.com', 'www.microsoft.com'
+    }
+    It "nessun 'Controllo non completato'" {
+        $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
+        (($na | ForEach-Object { $_.categoria + ': ' + $_.messaggio }) -join ' | ') | Should -Be ''
+    }
+    It 'almeno 15 risultati con i campi attesi' {
+        @($script:Diag.risultati).Count | Should -BeGreaterOrEqual 15
+        foreach ($x in @($script:Diag.risultati)) {
+            ($x.PSObject.Properties.Name -join ',') | Should -Be 'categoria,titolo,stato,messaggio,dettagli,azione'
+            @('OK', 'INFO', 'WARN', 'CRIT', 'NA') | Should -Contain $x.stato
+        }
+    }
+    It 'categoria <_> presente' -ForEach @('Adattatori', 'Proxy', 'Registro', 'DNS', "Connettivita'") {
+        $nome = $_
+        @($script:Diag.risultati | Where-Object { $_.categoria -like "$nome*" }).Count | Should -BeGreaterThan 0
+    }
+    It 'senza -Completa niente IP pubblico, traceroute, MTU' {
+        $script:Diag.dati.PSObject.Properties['ip_pubblico'] | Should -BeNullOrEmpty
+        $script:Diag.dati.PSObject.Properties['percorsi'] | Should -BeNullOrEmpty
+        $script:Diag.dati.PSObject.Properties['mtu'] | Should -BeNullOrEmpty
+        @($script:Diag.risultati | Where-Object { $_.categoria -eq 'Percorso dei pacchetti' }).Count | Should -Be 0
+    }
+    It 'Invoke-CCNetQuick restituisce critici e avvisi interi' {
+        $q = Invoke-CCNetQuick
+        $q.critici | Should -BeOfType [int]
+        $q.avvisi | Should -BeOfType [int]
+        $q.critici | Should -BeGreaterOrEqual 0
+    }
+}
+
+Describe 'File hosts' {
+    BeforeAll {
+        $script:Hosts = Join-Path $TestDrive 'hosts'
+        $righe = @('# prova', '127.0.0.1 localhost', '1.2.3.4 www.paypal.com', '10.0.0.5 nas.locale')
+        [IO.File]::WriteAllText($script:Hosts, (($righe -join "`r`n") + "`r`n"), (New-Object System.Text.ASCIIEncoding))
+        $script:Pulito = Join-Path $TestDrive 'hosts-pulito'
+        [IO.File]::WriteAllText($script:Pulito, "# solo commenti`r`n", (New-Object System.Text.ASCIIEncoding))
+    }
+    It 'dirottamento finto: CRIT e proposta hosts-pulisci' {
+        $ctx = New-CCNetContext -HostsPath $script:Hosts -Siti @('www.github.com') -SoloFix
+        Test-CCNetHosts -Ctx $ctx
+        $voce = @($ctx.Risultati | Where-Object { $_.titolo -eq 'File hosts' })[0]
+        $voce.stato | Should -Be 'CRIT'
+        $fix = @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'hosts-pulisci' })
+        $fix.Count | Should -Be 1
+        $fix[0].parametri.percorso | Should -Be $script:Hosts
+        @($fix[0].parametri.righe) | Should -Contain '1.2.3.4 www.paypal.com'
+    }
+    It 'file hosts pulito: nessuna proposta' {
+        $ctx = New-CCNetContext -HostsPath $script:Pulito -Siti @('www.github.com') -SoloFix
+        Test-CCNetHosts -Ctx $ctx
+        @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'hosts-pulisci' }).Count | Should -Be 0
+    }
+    It 'applica e ripristina: il file torna identico (hash)' {
+        $ctx = New-CCNetContext -HostsPath $script:Hosts -Siti @('www.github.com') -SoloFix
+        Test-CCNetHosts -Ctx $ctx
+        $fix = @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'hosts-pulisci' })[0]
+        $az = New-CCNetAzione -Operazione $fix.operazione -Parametri $fix.parametri -Motivo $fix.motivo
+        { Assert-CCAzione -Azione $az } | Should -Not -Throw
+        $az.livello | Should -Be 'avanzata'
+        $prima = Get-TestHash $script:Hosts
+        $sess = Invoke-CCApply -Azioni @($az) -Descrizione 'prova hosts'
+        @($sess.voci)[0].esito | Should -Be 'fatto'
+        $testo = Get-Content -LiteralPath $script:Hosts -Raw
+        $testo | Should -Not -Match 'paypal'
+        $testo | Should -Match 'nas\.locale'
+        (Get-TestHash $script:Hosts) | Should -Not -Be $prima
+        $esiti = @(Invoke-CCRestore -Sessione $sess.id)
+        $esiti[0].esito | Should -Be 'ripristinata'
+        (Get-TestHash $script:Hosts) | Should -Be $prima
+    }
+    It 'percorso hosts non standard: CRIT, proposta e ripristino del valore' {
+        $null = New-Item -Path $script:ChiaveProva -Force
+        $null = Set-ItemProperty -LiteralPath $script:ChiaveProva -Name 'DataBasePath' -Value 'D:\evil' -Type String
+        $ctx = New-CCNetContext -HostsPath $script:Pulito -Siti @('www.github.com') -TcpipKey $script:ChiaveProva -SoloFix
+        Test-CCNetHosts -Ctx $ctx
+        @($ctx.Risultati | Where-Object { $_.titolo -eq 'Percorso del file hosts' })[0].stato | Should -Be 'CRIT'
+        $fix = @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'hosts-percorso' })
+        $fix.Count | Should -Be 1
+        $az = New-CCNetAzione -Operazione 'hosts-percorso' -Parametri ([pscustomobject]@{ chiave = $script:ChiaveProva }) -Motivo $fix[0].motivo
+        $sess = Invoke-CCApply -Azioni @($az) -Descrizione 'prova percorso'
+        @($sess.voci)[0].esito | Should -Be 'fatto'
+        $grezzo = (Get-Item -LiteralPath $script:ChiaveProva).GetValue('DataBasePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $grezzo | Should -Be '%SystemRoot%\System32\drivers\etc'
+        $null = Invoke-CCRestore -Sessione $sess.id
+        (Get-TestValoreReg -Chiave $script:ChiaveProva -Nome 'DataBasePath') | Should -Be 'D:\evil'
+    }
+}
+
+Describe 'proxy-utente-off' {
+    It 'rileva il proxy locale, lo disattiva e lo ripristina' {
+        try {
+            Set-TestProxy -Abilitato 1 -Server '127.0.0.1:8888' -Pac 'http://127.0.0.1:1/p.pac'
+            $ctx = New-CCNetContext -Siti @('www.github.com') -SoloFix
+            Test-CCNetProxy -Ctx $ctx
+            @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'proxy-utente-off' }).Count | Should -Be 1
+            $az = New-CCNetAzione -Operazione 'proxy-utente-off'
+            { Assert-CCAzione -Azione $az } | Should -Not -Throw
+            $sess = Invoke-CCApply -Azioni @($az) -Descrizione 'prova proxy'
+            @($sess.voci)[0].esito | Should -Be 'fatto'
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyEnable') | Should -Be 0
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyServer') | Should -BeNullOrEmpty
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'AutoConfigURL') | Should -BeNullOrEmpty
+            $esiti = @(Invoke-CCRestore -Sessione $sess.id)
+            $esiti[0].esito | Should -Be 'ripristinata'
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyEnable') | Should -Be 1
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyServer') | Should -Be '127.0.0.1:8888'
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'AutoConfigURL') | Should -Be 'http://127.0.0.1:1/p.pac'
+        }
+        finally { Restore-TestProxy }
+    }
+    It 'se prima i valori non esistevano, il ripristino li toglie' {
+        try {
+            Set-TestProxy -Abilitato $null -Server $null -Pac $null
+            $az = New-CCNetAzione -Operazione 'proxy-utente-off'
+            $sess = Invoke-CCApply -Azioni @($az) -Descrizione 'prova proxy assente'
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyEnable') | Should -Be 0
+            $null = Invoke-CCRestore -Sessione $sess.id
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyEnable') | Should -BeNullOrEmpty
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'ProxyServer') | Should -BeNullOrEmpty
+            (Get-TestValoreReg -Chiave $script:ChiaveProxy -Nome 'AutoConfigURL') | Should -BeNullOrEmpty
+        }
+        finally { Restore-TestProxy }
+    }
+}
+
+Describe 'Azioni di rete nel piano' {
+    It 'il cliente vede solo flush-dns e flush-arp' {
+        $ids = @(Get-CCPlan -Modalita cliente | Where-Object { $_.id -match '^rete-(flush|reset|proxy|hosts|dns)' } | ForEach-Object { $_.id } | Sort-Object)
+        ($ids -join ',') | Should -Be 'rete-flush-arp,rete-flush-dns'
+    }
+    It 'il tecnico vede anche i reset (avanzata)' {
+        $piano = @(Get-CCPlan -Modalita tecnico)
+        foreach ($id in 'rete-flush-dns', 'rete-flush-arp', 'rete-reset-winhttp', 'rete-reset-winsock', 'rete-reset-ip') {
+            @($piano | Where-Object { $_.id -eq $id }).Count | Should -Be 1
+        }
+        @($piano | Where-Object { $_.id -eq 'rete-reset-ip' })[0].livello | Should -Be 'avanzata'
+        @($piano | Where-Object { $_.id -eq 'rete-reset-winsock' })[0].riavvio | Should -BeTrue
+    }
+    It 'livello e reversibilita di <op>' -ForEach @(
+        @{ op = 'flush-dns'; livello = 'sicura'; tipo = 'rete'; rev = $true },
+        @{ op = 'flush-arp'; livello = 'sicura'; tipo = 'rete'; rev = $true },
+        @{ op = 'reset-winhttp'; livello = 'avanzata'; tipo = 'rete-reset'; rev = $false },
+        @{ op = 'reset-winsock'; livello = 'avanzata'; tipo = 'rete-reset'; rev = $false },
+        @{ op = 'reset-ip'; livello = 'avanzata'; tipo = 'rete-reset'; rev = $false },
+        @{ op = 'proxy-utente-off'; livello = 'avanzata'; tipo = 'rete'; rev = $true },
+        @{ op = 'hosts-pulisci'; livello = 'avanzata'; tipo = 'rete'; rev = $true },
+        @{ op = 'hosts-percorso'; livello = 'avanzata'; tipo = 'rete'; rev = $true },
+        @{ op = 'dns-dhcp'; livello = 'avanzata'; tipo = 'rete'; rev = $true }
+    ) {
+        $az = New-CCNetAzione -Operazione $op
+        { Assert-CCAzione -Azione $az } | Should -Not -Throw
+        $az.livello | Should -Be $livello
+        $az.tipo | Should -Be $tipo
+        $az.modulo | Should -Be 'rete'
+        (Get-CCExecutor -Tipo $az.tipo).Reversibile | Should -Be $rev
+    }
+    It 'le azioni generate entrano nel piano del tecnico, non in quello del cliente' {
+        Mock -ModuleName VMClearCheck Get-CCNetFixes {
+            [pscustomobject]@{ operazione = 'proxy-utente-off'; parametri = [pscustomobject]@{}; motivo = 'prova' }
+        }
+        @(Get-CCPlan -Modalita tecnico | Where-Object { $_.id -eq 'rete-proxy-utente-off' }).Count | Should -Be 1
+        @(Get-CCPlan -Modalita cliente | Where-Object { $_.id -eq 'rete-proxy-utente-off' }).Count | Should -Be 0
+    }
+    It 'dns-dhcp: lo stato salvato contiene i server precedenti' {
+        Mock -ModuleName VMClearCheck Get-CCNetNameServer { '9.9.9.9 1.2.3.4' }
+        $az = New-CCNetAzione -Operazione 'dns-dhcp' -Parametri ([pscustomobject]@{ interfacce = @('{00000000-0000-0000-0000-000000000001}', 'globale') })
+        $az.livello | Should -Be 'avanzata'
+        $ex = Get-CCExecutor -Tipo 'rete'
+        $stato = & $ex.GetState $az
+        @($stato.interfacce).Count | Should -Be 2
+        @($stato.interfacce[0].server) | Should -Contain '9.9.9.9'
+        @($stato.interfacce[0].server) | Should -Contain '1.2.3.4'
+        $stato.interfacce[1].guid | Should -Be 'globale'
+    }
+    It 'dns sconosciuti: Get-CCNetFixes propone dns-dhcp' {
+        $ctx = New-CCNetContext -Siti @('www.github.com') -SoloFix
+        $ctx.Fix.DnsIf = @('{00000000-0000-0000-0000-000000000001}')
+        $fix = @(Get-CCNetFixes -Ctx $ctx | Where-Object { $_.operazione -eq 'dns-dhcp' })
+        $fix.Count | Should -Be 1
+        @($fix[0].parametri.interfacce).Count | Should -Be 1
+    }
+    It 'Get-CCNetFixes senza contesto non fallisce' {
+        { $null = @(Get-CCNetFixes) } | Should -Not -Throw
+    }
+}
+
+Describe 'Invoke-CCNetMonitor' {
+    It 'almeno 2 campioni, CSV in report\ e il riepilogo non sovrascrive i risultati' {
+        $m = Invoke-CCNetMonitor -Minuti 1 -Intervallo 15 -Siti 'www.github.com'
+        $camp = @($m.dati.monitoraggio.campioni)
+        $camp.Count | Should -BeGreaterOrEqual 2
+        # regressione $r/$R: i risultati della diagnosi restano e il riepilogo e' un risultato vero
+        @($m.risultati).Count | Should -BeGreaterOrEqual 15
+        @($m.risultati | Where-Object { $_.categoria -eq 'Monitoraggio' -and $_.titolo -eq 'Andamento' }).Count | Should -Be 1
+        foreach ($x in @($m.risultati)) { $x.PSObject.Properties['categoria'] | Should -Not -BeNullOrEmpty }
+        $csv = [string]$m.dati.monitoraggio.csv
+        Test-Path -LiteralPath $csv | Should -BeTrue
+        $csv | Should -BeLike ((Join-Path (Get-CCDataDir -Sub 'report') '') + '*')
+        @(Get-Content -LiteralPath $csv).Count | Should -Be ($camp.Count + 1)
+        $camp[0].PSObject.Properties['esito'] | Should -Not -BeNullOrEmpty
+    }
+}
+
+Describe 'CLI rete' {
+    It 'rete esce con 0, 1 o 2 e produce la diagnosi' {
+        $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando rete 2>$null
+        $codice = $LASTEXITCODE
+        @(0, 1, 2) | Should -Contain $codice
+        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $j.ok | Should -BeTrue
+        $j.comando | Should -Be 'rete'
+        @($j.dati.risultati).Count | Should -BeGreaterOrEqual 15
+    }
+}
