@@ -4,11 +4,9 @@ $script:CCRadiciErrore = @{}
 # un utente normale che ha creato misure\ o sessioni\ senza diritti) ha WRITE_DAC implicito e va sostituito.
 $script:CCProprietariAmmessi = @('S-1-5-32-544', 'S-1-5-18')
 
-# Cartella accessibile in scrittura solo ad Amministratori e SYSTEM; gli utenti normali leggono soltanto.
-# Si usano i SID, mai i nomi (cambiano con la lingua di Windows).
-function Protect-CCPath {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+# Sicurezza della cartella dati: proprietario Amministratori, nessuna ereditarieta', Amministratori e SYSTEM
+# controllo completo, Utenti solo lettura. Si usano i SID, mai i nomi (cambiano con la lingua di Windows).
+function New-CCSicurezzaDati {
     $sid = { param($t) New-Object System.Security.Principal.SecurityIdentifier($t) }
     $sistema = & $sid 'S-1-5-18'
     $admin = & $sid 'S-1-5-32-544'
@@ -24,7 +22,66 @@ function Protect-CCPath {
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($sistema, $full, $ci, $np, $allow)))
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($admin, $full, $ci, $np, $allow)))
     $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($utenti, $rx, $ci, $np, $allow)))
-    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+    $acl
+}
+
+# Cartella accessibile in scrittura solo ad Amministratori e SYSTEM; gli utenti normali leggono soltanto.
+function Protect-CCPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    Set-Acl -LiteralPath $Path -AclObject (New-CCSicurezzaDati) -ErrorAction Stop
+}
+
+# Vero se qualcosa esiste al percorso, anche un collegamento rotto (GetAttributes non segue i collegamenti).
+function Test-CCEsisteVoce {
+    param([Parameter(Mandatory)][string]$Path)
+    try { $null = [System.IO.File]::GetAttributes($Path); $true } catch { $false }
+}
+
+# La cartella c'e', non e' un collegamento ed e' di Amministratori o SYSTEM; altrimenti throw.
+function Assert-CCRadiceAffidabile {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-CCEsisteVoce -Path $Path)) { throw "la cartella dati non esiste: $Path" }
+    if (Test-CCReparsePoint -Path $Path) { throw "la cartella dati e' un collegamento (junction o link): $Path" }
+    $proprietario = [string](Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    if ($script:CCProprietariAmmessi -notcontains $proprietario) { throw "la cartella dati non e' degli Amministratori: $Path" }
+}
+
+# Crea la cartella gia' protetta (la sicurezza e' applicata nello stesso momento della creazione, non dopo):
+# nessun momento in cui un altro utente possa sostituirla o scriverci. Si cerca l'API che esiste:
+# FileSystemAclExtensions.Create (PowerShell 7) o Directory.CreateDirectory(percorso, sicurezza) (5.1).
+function New-CCCartellaProtetta {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $sicurezza = New-CCSicurezzaDati
+    $tipoSicurezza = [System.Security.AccessControl.DirectorySecurity]
+    $metodo = $null
+    $estensioni = 'System.IO.FileSystemAclExtensions' -as [type]
+    if ($null -ne $estensioni) { $metodo = $estensioni.GetMethod('Create', [type[]]@([System.IO.DirectoryInfo], $tipoSicurezza)) }
+    if ($null -ne $metodo) {
+        $null = $metodo.Invoke($null, [object[]]@((New-Object System.IO.DirectoryInfo($Path)), $sicurezza))
+    }
+    else {
+        $metodo = [System.IO.Directory].GetMethod('CreateDirectory', [type[]]@([string], $tipoSicurezza))
+        if ($null -eq $metodo) { throw "nessuna funzione per creare una cartella gia' protetta" }
+        $null = $metodo.Invoke($null, [object[]]@($Path, $sicurezza))
+    }
+    # Se nel frattempo qualcuno l'aveva creata (o ci aveva messo un collegamento), la creazione non l'ha toccata:
+    # il controllo dopo lo scopre.
+    Assert-CCRadiceAffidabile -Path $Path
+}
+
+# Mette da parte (rinomina) una cartella predefinita non attendibile. Una rinomina sposta il collegamento stesso,
+# mai la sua destinazione; il contenuto non si legge piu'.
+function Move-CCRadiceNonAttendibile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $padre = [System.IO.Path]::GetDirectoryName($Path.TrimEnd('\'))
+    $nome = [System.IO.Path]::GetFileName($Path.TrimEnd('\'))
+    $destinazione = Join-Path $padre ($nome + '.non-attendibile-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    if (Test-CCEsisteVoce -Path $destinazione) { $destinazione = $destinazione + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6) }
+    [System.IO.Directory]::Move($Path, $destinazione)
+    $destinazione
 }
 
 # Cartelle dell'utente da non toccare mai: profilo e cartelle note (Desktop, Documenti, Download, Immagini,
@@ -111,18 +168,77 @@ function Get-CCMotivoPercorsoVietato {
 $script:CCVociDatiNote = @('sessioni', 'misure', 'report', 'motore')
 
 # Cartella dei dati predefinita (quella del programma in ProgramData).
+# Solo per i test (da InModuleScope): un'altra cartella al posto di quella in ProgramData.
+$script:CCDataDirPredefinitaTest = $null
+
 function Get-CCDataDirPredefinita {
+    if ($script:CCDataDirPredefinitaTest) { return [string]$script:CCDataDirPredefinitaTest }
     $pd = $env:ProgramData
     if (-not $pd) { $pd = [System.Environment]::GetFolderPath('CommonApplicationData') }
     Join-Path $pd 'VM ClearCheck'
 }
 
+# Numero di nomi (hard link) di un file, letto dal file system. L'apertura chiede solo FILE_READ_ATTRIBUTES,
+# che non entra in conflitto con chi tiene il file aperto in esclusiva; se non riesce, errore (mai "non e' un link").
+$script:CCSorgenteInfoFile = @'
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+namespace VMClearCheck
+{
+    public static class InfoFile
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct InformazioniFile
+        {
+            public uint Attributi;
+            public uint CreazioneBassa; public uint CreazioneAlta;
+            public uint AccessoBasso; public uint AccessoAlto;
+            public uint ScritturaBassa; public uint ScritturaAlta;
+            public uint SerialeVolume;
+            public uint DimensioneAlta; public uint DimensioneBassa;
+            public uint NumeroCollegamenti;
+            public uint IndiceAlto; public uint IndiceBasso;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern SafeFileHandle CreateFileW(string nome, uint accesso, uint condivisione, IntPtr sicurezza, uint creazione, uint flag, IntPtr modello);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out InformazioniFile info);
+
+        public static uint NumeroCollegamenti(string percorso)
+        {
+            // 0x80 FILE_READ_ATTRIBUTES; 7 condivisione lettura|scrittura|cancellazione; 3 OPEN_EXISTING;
+            // 0x00200000 FILE_FLAG_OPEN_REPARSE_POINT | 0x02000000 FILE_FLAG_BACKUP_SEMANTICS
+            using (SafeFileHandle h = CreateFileW(percorso, 0x80, 7, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero))
+            {
+                if (h.IsInvalid) { throw new InvalidOperationException("apertura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+                InformazioniFile info;
+                if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException("lettura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+                return info.NumeroCollegamenti;
+            }
+        }
+    }
+}
+'@
+
+function Initialize-CCInfoFile {
+    if (-not ('VMClearCheck.InfoFile' -as [type])) { Add-Type -TypeDefinition $script:CCSorgenteInfoFile -Language CSharp }
+}
+
 # Hard link: un file con piu' nomi. Cambiarne i permessi cambierebbe anche quelli dell'altro nome, fuori dalla
-# cartella dati. LinkType vale 'HardLink' sia in PowerShell 5.1 sia in 7.
+# cartella dati. Se il numero di nomi non si puo' leggere: throw (fail closed).
 function Test-CCHardLink {
     param($Elemento)
-    if ($null -eq $Elemento -or $Elemento.PSIsContainer) { return $false }
-    [string]$Elemento.LinkType -eq 'HardLink'
+    if ($null -eq $Elemento) { return $false }
+    if ($Elemento -is [string]) { $percorso = $Elemento; $cartella = [System.IO.Directory]::Exists($percorso) }
+    else { $percorso = [string]$Elemento.FullName; $cartella = [bool]$Elemento.PSIsContainer }
+    if ($cartella) { return $false }
+    Initialize-CCInfoFile
+    try { $n = [VMClearCheck.InfoFile]::NumeroCollegamenti($percorso) }
+    catch { throw "impossibile controllare se e' un hard link ($($_.Exception.Message))" }
+    $n -gt 1
 }
 
 function Test-CCReparsePoint {
@@ -170,24 +286,18 @@ function Invoke-CCIcacls {
     }
 }
 
-# La cartella dati si sistema in profondita' solo se e' davvero nostra: vuota, oppure con dentro solo le
-# sottocartelle del motore e gia' degli Amministratori (o di SYSTEM). Fa eccezione la cartella predefinita in
-# ProgramData, che un utente normale puo' aver creato prima (la sua prima misura): li' basta il contenuto noto.
-# Una VMCC_DATA sbagliata (un disco, Programmi, una cartella dell'utente) non si tocca mai.
+# La cartella dati si sistema in profondita' solo se e' davvero nostra: degli Amministratori (o di SYSTEM),
+# non un collegamento, e con dentro al massimo le sottocartelle del motore. Una VMCC_DATA sbagliata (un disco,
+# Programmi, una cartella dell'utente) non si tocca mai.
 function Assert-CCRadiceDatiNostra {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
+    param([Parameter(Mandatory)][string]$Path)
     $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
-    if ($motivo) { throw "cartella dati non ammessa ($motivo): $Path" }
+    if ($motivo -and -not ($Path -ieq (Get-CCDataDirPredefinita))) { throw "cartella dati non ammessa ($motivo): $Path" }
+    Assert-CCRadiceAffidabile -Path $Path
     $figli = @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)
-    if ($figli.Count -eq 0) { return }
     $estranei = @($figli | Where-Object { $script:CCVociDatiNote -notcontains $_.Name } | ForEach-Object { $_.Name })
     if ($estranei.Count -gt 0) { throw ("la cartella dati contiene elementi che non sono del programma (" + ($estranei -join ', ') + "): non si tocca. Path: $Path") }
-    if ($Predefinita) { return }
-    $proprietario = [string](Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
-    if ($script:CCProprietariAmmessi -notcontains $proprietario) {
-        throw "la cartella dati non e' degli Amministratori e non e' vuota: non si tocca. Path: $Path"
-    }
 }
 
 # Protegge la cartella dati e tutto quello che contiene (solo da amministratore).
@@ -197,9 +307,8 @@ function Assert-CCRadiceDatiNostra {
 # il proprietario utente: chi l'aveva creata non puo' piu' piantarci dentro collegamenti nel frattempo.
 function Protect-CCDataRoot {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
-    if (Test-CCReparsePoint -Path $Path) { throw "la cartella dati e' un collegamento (junction o link): $Path" }
-    Assert-CCRadiceDatiNostra -Path $Path -Predefinita:$Predefinita
+    param([Parameter(Mandatory)][string]$Path)
+    Assert-CCRadiceDatiNostra -Path $Path
     $collegamenti = @(Find-CCReparsePoint -Path $Path -ConHardLink)
     if ($collegamenti.Count -gt 0) { throw ('la cartella dati contiene collegamenti (junction, link o hard link) non ammessi: ' + ($collegamenti -join ', ')) }
     Protect-CCPath -Path $Path
@@ -216,7 +325,7 @@ function Protect-CCDataRoot {
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/setowner', '*S-1-5-32-544', '/L', '/C', '/Q')
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/reset', '/L', '/C', '/Q')
                 if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
-                if (Test-CCHardLink (Get-Item -LiteralPath $elemento -Force -ErrorAction Stop)) { throw "hard link non ammesso nella cartella dati: $elemento" }
+                if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
                 if (Test-CCVoceDaSistemare -Path $elemento) { throw "permessi non sistemati nella cartella dati: $elemento" }
             }
             if ($figlio.PSIsContainer) { $pila.Push($elemento) }
@@ -235,6 +344,32 @@ function Assert-CCDataDirProtetta {
     throw ("Impossibile proteggere la cartella dati '" + $base + "': " + $motivo + '. Nessuna modifica fatta.')
 }
 
+# Da amministratore: prepara la cartella dati e la protegge, oppure throw (applica e ripristina si fermano).
+# - Cartella predefinita (ProgramData): se c'e' ma e' un collegamento o non e' degli Amministratori, si mette da
+#   parte senza leggerla e se ne crea una nuova gia' protetta.
+# - Cartella scelta con VMCC_DATA: mai spostata; se non va bene si rifiuta e basta.
+function Initialize-CCRadiceDati {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
+    if (-not $Predefinita) {
+        $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
+        if ($motivo) { throw "cartella dati non ammessa ($motivo): $Path" }
+    }
+    if ($Predefinita -and (Test-CCEsisteVoce -Path $Path)) {
+        $attendibile = $true
+        try { Assert-CCRadiceAffidabile -Path $Path } catch { $attendibile = $false; $perche = $_.Exception.Message }
+        if (-not $attendibile) {
+            $messa = Move-CCRadiceNonAttendibile -Path $Path
+            Write-CCAvviso ("La cartella dati non era attendibile (" + $perche + "): spostata in '" + $messa + "' senza leggerla; se ne usa una nuova.")
+        }
+    }
+    if (-not (Test-CCEsisteVoce -Path $Path)) {
+        New-CCCartellaProtetta -Path $Path
+        return
+    }
+    Protect-CCDataRoot -Path $Path
+}
+
 function Get-CCDataDir {
     [CmdletBinding()]
     param([string]$Sub = '')
@@ -245,12 +380,9 @@ function Get-CCDataDir {
     else {
         $base = $predefinita
     }
-    if (-not (Test-Path -LiteralPath $base)) {
-        $null = New-Item -ItemType Directory -Path $base -Force
-    }
     if ((Test-CCAdmin) -and -not $script:CCRadiciProtette.ContainsKey($base)) {
         try {
-            Protect-CCDataRoot -Path $base -Predefinita:($base -ieq $predefinita)
+            Initialize-CCRadiceDati -Path $base -Predefinita:($base -ieq $predefinita)
             $script:CCRadiciProtette[$base] = $true
             $script:CCRadiciErrore.Remove($base)
         }
@@ -260,6 +392,9 @@ function Get-CCDataDir {
             $script:CCRadiciErrore[$base] = [string]$_.Exception.Message
             Write-CCAvviso "Impossibile proteggere la cartella dati: $($_.Exception.Message)"
         }
+    }
+    if (-not (Test-Path -LiteralPath $base)) {
+        $null = New-Item -ItemType Directory -Path $base -Force
     }
     $percorso = $base
     if ($Sub) { $percorso = Join-Path $base $Sub }

@@ -476,9 +476,11 @@ Describe 'Cartella dati protetta' {
     }
 
     It 'cartella dati con un elemento estraneo o di un altro proprietario: non si tocca' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $radice = Join-Path $TestDrive ('estranea-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path (Join-Path $radice 'sessioni'), (Join-Path $radice 'Fatture') -Force
         [System.IO.File]::WriteAllText((Join-Path $radice 'Fatture\f1.txt'), 'x')
+        Set-TestProprietario -Percorso $radice -Sid 'S-1-5-32-544'
         $prima = Get-TestProprietario (Join-Path $radice 'Fatture\f1.txt')
         $vecchio = $env:VMCC_DATA
         try {
@@ -492,12 +494,87 @@ Describe 'Cartella dati protetta' {
         # Solo sottocartelle note ma proprietario non amministratore: rifiutata lo stesso.
         $altra = Join-Path $TestDrive ('altrui-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path (Join-Path $altra 'misure') -Force
-        Set-TestProprietario -Percorso $altra -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
-        if ((Get-TestProprietario $altra) -notin @('S-1-5-32-544', 'S-1-5-18')) {
-            { Protect-CCDataRoot -Path $altra } | Should -Throw '*non e'' degli Amministratori*'
+        $f = Join-Path $altra 'misure\m.json'
+        [System.IO.File]::WriteAllText($f, '{}')
+        $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        Set-TestProprietario -Percorso $f -Sid $io
+        Set-TestProprietario -Percorso $altra -Sid $io
+        { Protect-CCDataRoot -Path $altra } | Should -Throw '*non e'' degli Amministratori*'
+        Get-TestProprietario $f | Should -Be $io
+    }
+
+    It 'cartella predefinita di un utente normale: messa da parte senza leggerla, nuova cartella gia protetta' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $padre = Join-Path $TestDrive ('pd-' + [guid]::NewGuid().ToString('N'))
+        $pred = Join-Path $padre 'VM ClearCheck'
+        $piantata = Join-Path $pred 'sessioni\20261204-090000-qq01'
+        $null = New-Item -ItemType Directory -Path $piantata -Force
+        $sessione = [pscustomobject]@{ id = '20261204-090000-qq01'; creata = '2026-12-04T09:00:00.000'; voci = @() }
+        [System.IO.File]::WriteAllText((Join-Path $piantata 'sessione.json'), (ConvertTo-Json -InputObject $sessione -Depth 5))
+        $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        Set-TestProprietario -Percorso $pred -Sid $io
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $null
+            & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $pred
+            Clear-TestCacheRadici
+            Clear-CCAvvisiRaccolti
+            $d = Get-CCDataDir
+            $d | Should -Be $pred
+            { Assert-CCDataDirProtetta } | Should -Not -Throw
+            $messe = @(Get-ChildItem -LiteralPath $padre -Directory -Force | Where-Object { $_.Name -like 'VM ClearCheck.non-attendibile-*' })
+            $messe.Count | Should -Be 1
+            Test-Path -LiteralPath (Join-Path $messe[0].FullName 'sessioni\20261204-090000-qq01\sessione.json') | Should -BeTrue
+            $acl = Get-Acl -LiteralPath $pred
+            $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
+            $acl.AreAccessRulesProtected | Should -BeTrue
+            $regole = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+            @($regole | ForEach-Object { $_.IdentityReference.Value } | Sort-Object) | Should -Be @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
+            @($regole | Where-Object { $_.IdentityReference.Value -eq 'S-1-5-32-545' -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write) }).Count | Should -Be 0
+            @(Get-CCSessions | Where-Object { $_.id -eq '20261204-090000-qq01' }).Count | Should -Be 0
+            (@(Get-CCAvvisiRaccolti) -join ' ') | Should -Match 'non era attendibile'
+            # Le sottocartelle nascono dentro la cartella protetta e ne ereditano la sicurezza.
+            (Get-Acl -LiteralPath (Join-Path $pred 'sessioni')).GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -BeIn @('S-1-5-32-544', 'S-1-5-18', $io)
+            (Get-Acl -LiteralPath (Join-Path $pred 'sessioni')).AreAccessRulesProtected | Should -BeFalse
         }
-        # La cartella predefinita creata da un utente normale si sistema comunque (contenuto noto).
-        { Assert-CCRadiceDatiNostra -Path $altra -Predefinita } | Should -Not -Throw
+        finally {
+            $env:VMCC_DATA = $vecchio
+            & (Get-Module VMClearCheck) { $script:CCDataDirPredefinitaTest = $null }
+            Clear-TestCacheRadici
+        }
+    }
+
+    It 'junction al posto della cartella predefinita: rinominata, la destinazione non cambia' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $padre = Join-Path $TestDrive ('pdj-' + [guid]::NewGuid().ToString('N'))
+        $pred = Join-Path $padre 'VM ClearCheck'
+        $fuori = Join-Path $TestDrive ('pdj-fuori-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $padre, (Join-Path $fuori 'misure') -Force
+        [System.IO.File]::WriteAllText((Join-Path $fuori 'misure\importante.txt'), 'x')
+        $sddlPrima = @($fuori, (Join-Path $fuori 'misure'), (Join-Path $fuori 'misure\importante.txt') | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl })
+        $null = New-Item -ItemType Junction -Path $pred -Target $fuori
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $null
+            & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $pred
+            Clear-TestCacheRadici
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Not -Throw
+            Test-CCReparsePoint -Path $pred | Should -BeFalse
+            $messe = @(Get-ChildItem -LiteralPath $padre -Force | Where-Object { $_.Name -like 'VM ClearCheck.non-attendibile-*' })
+            $messe.Count | Should -Be 1
+            Test-CCReparsePoint -Path $messe[0].FullName | Should -BeTrue
+            $sddlDopo = @($fuori, (Join-Path $fuori 'misure'), (Join-Path $fuori 'misure\importante.txt') | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl })
+            $sddlDopo | Should -Be $sddlPrima
+            Test-Path -LiteralPath (Join-Path $fuori 'misure\importante.txt') | Should -BeTrue
+            (Get-Acl -LiteralPath $pred).GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            & (Get-Module VMClearCheck) { $script:CCDataDirPredefinitaTest = $null }
+            Clear-TestCacheRadici
+            foreach ($l in @(Get-ChildItem -LiteralPath $padre -Force -ErrorAction SilentlyContinue | Where-Object { $_.Attributes -band [System.IO.FileAttributes]::ReparsePoint })) { [System.IO.Directory]::Delete($l.FullName, $false) }
+        }
     }
 
     It 'un hard link nella cartella dati la rende non protetta e il file collegato non cambia' {
@@ -519,6 +596,16 @@ Describe 'Cartella dati protetta' {
             { Assert-CCDataDirProtetta } | Should -Throw '*hard link*'
             { Protect-CCDataRoot -Path $radice } | Should -Throw '*hard link*'
             Get-TestProprietario $bersaglio | Should -Be $io
+            # Anche con il file aperto in esclusiva da un altro programma il link si riconosce (mai "non e' un link").
+            $aperto = [System.IO.File]::Open($bersaglio, 'Open', 'ReadWrite', 'None')
+            try {
+                Test-CCHardLink (Join-Path $radice 'sessioni\collegato.txt') | Should -BeTrue
+                { Protect-CCDataRoot -Path $radice } | Should -Throw '*hard link*'
+            }
+            finally { $aperto.Dispose() }
+            Get-TestProprietario $bersaglio | Should -Be $io
+            # Un file che non c'e' non si puo' controllare: errore, non "falso".
+            { Test-CCHardLink (Join-Path $radice 'sessioni\non-esiste.txt') } | Should -Throw '*hard link*'
         }
         finally {
             $env:VMCC_DATA = $vecchio
