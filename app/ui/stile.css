@@ -168,6 +168,34 @@ button.risposta[aria-pressed="true"] .nota { color: var(--notte); }
 .nota-riavvio { color: var(--ciano); }
 .percorso { font-family: Consolas, monospace; font-size: 0.85rem; color: var(--testo-tenue); word-break: break-all; }
 
+/* Menu, avviso della licenza e modalita' Tecnico */
+.menu { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 24px; background: var(--notte-chiaro); }
+.menu:empty { display: none; }
+.avviso-licenza { margin: 0; padding: 8px 24px; color: var(--notte); background: var(--ambra); font-size: 0.95rem; }
+.schermata.tecnico { max-width: 1200px; }
+.tessere { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.tessera { padding: 16px; border: 1px solid var(--ciano); border-radius: 10px; }
+.tessera button { width: 100%; }
+.tessera .nota { margin-bottom: 0; }
+.tabella-contenitore { overflow-x: auto; margin: 12px 0; }
+.tabella { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.tabella th, .tabella td { padding: 6px 10px; border-bottom: 1px solid var(--notte-chiaro); text-align: left; vertical-align: top; word-break: break-word; }
+.tabella th { background: var(--notte-chiaro); }
+.tabella th button.ordina { min-height: 0; padding: 0; border: 0; background: none; color: var(--ciano); font: inherit; font-weight: 700; text-align: left; }
+.tabella th[aria-sort="ascending"] button.ordina::after { content: " \25B2"; }
+.tabella th[aria-sort="descending"] button.ordina::after { content: " \25BC"; }
+.modulo { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; max-width: 640px; }
+.modulo input, .modulo select, .scheda input { font: inherit; padding: 6px 10px; color: var(--testo); background: var(--notte-chiaro); border: 1px solid var(--testo-tenue); border-radius: 6px; }
+.modulo input[readonly] { color: var(--testo-tenue); }
+.scheda input[type="number"] { width: 7em; }
+.profilo { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; border: 1px solid var(--testo-tenue); border-radius: 10px; }
+.casella { display: flex; gap: 6px; align-items: center; }
+.punteggio-riga strong { font-size: 2rem; color: var(--ciano); }
+.sessione .voci-storico { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.voce-storico { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.voce-storico > div { flex-basis: 100%; }
+.esiti-ripristino { margin: 12px 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;

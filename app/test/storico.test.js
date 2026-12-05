@@ -1,0 +1,148 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { el } from '../ui/js/dom.js';
+import { creaFlusso } from '../ui/js/flusso.js';
+import { vaiA } from '../ui/js/schermate-cliente.js';
+import '../ui/js/storico.js';
+
+const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const fx = (nome) => JSON.parse(readFileSync(join(CARTELLA, `${nome}.json`), 'utf8'));
+const busta = (dati, extra = {}) => ({
+  strumento: 'VM ClearCheck', versione: '0.2.0', comando: 'x', ok: true, dati, errori: [], avvisi: [], ...extra,
+});
+
+let invoke;
+let risposte;
+
+function rispondi(cmd, args) {
+  const r = risposte[args.richiesta.tipo];
+  if (typeof r === 'function') return r(args.richiesta);
+  return Promise.resolve(r);
+}
+
+const chiamate = (tipo) => invoke.mock.calls
+  .filter(([c, a]) => c === 'motore' && a.richiesta.tipo === tipo).map(([, a]) => a.richiesta);
+const schermo = () => document.getElementById('schermo');
+const bottone = (testo, radice = schermo()) => [...radice.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(testo));
+const sessioni = () => [...schermo().querySelectorAll('.sessione')];
+const voce = (titolo) => [...schermo().querySelectorAll('.voce-storico')].find((v) => v.textContent.includes(titolo));
+
+async function apriStorico() {
+  const ctx = { flusso: creaFlusso(), stato: { modalita: 'cliente' }, dati: {} };
+  vaiA(ctx, 'storico');
+  await vi.waitFor(() => expect(sessioni()).toHaveLength(2));
+  return ctx;
+}
+
+beforeEach(() => {
+  document.body.replaceChildren(el('main', { id: 'schermo' }));
+  // Il motore le restituisce in ordine qualsiasi: la piu' vecchia per prima.
+  const dati = fx('sessioni');
+  dati.sessioni.reverse();
+  risposte = {
+    sessioni: busta(dati),
+    ripristina: busta([{ id_azione: 'popup-suggerimenti-start', titolo: 'Niente suggerimenti nel menu Start', esito: 'ripristinata', errore: null }]),
+  };
+  invoke = vi.fn(rispondi);
+  window.__TAURI__ = { core: { invoke }, dialog: {} };
+});
+
+describe('storico', () => {
+  it('storico_elenca_sessioni_dalla_piu_recente', async () => {
+    await apriStorico();
+    const [prima, seconda] = sessioni();
+    expect(prima.textContent).toContain('05/12/2026 10:20');
+    expect(prima.textContent).toContain('applica: pulizia-temp-utente');
+    expect(prima.textContent).toContain('4 voci');
+    expect(seconda.textContent).toContain('01/12/2026 09:15');
+    expect(seconda.textContent).toContain('2 voci');
+  });
+
+  it('storico_marca_non_annullabili', async () => {
+    await apriStorico();
+    const pulizia = voce("Svuota i file temporanei dell'utente");
+    expect(pulizia.textContent).toContain('non annullabile');
+    expect(bottone('Annulla', pulizia)).toBeUndefined();
+    const popup = voce('Niente suggerimenti nel menu Start');
+    expect(popup.textContent).not.toContain('non annullabile');
+    expect(bottone('Annulla', popup)).toBeTruthy();
+    // Non applicata: niente bottone per la voce.
+    expect(bottone('Annulla', voce('Svuota la memoria dei nomi di siti (DNS)'))).toBeUndefined();
+    // Gia' annullata: niente bottone.
+    expect(bottone('Annulla', voce("Non avviare OneDrive all'accensione"))).toBeUndefined();
+    expect(schermo().textContent).toContain('<b>x</b>');
+    expect(schermo().querySelector('b')).toBeNull();
+  });
+
+  it('storico_annulla_voce_chiede_conferma', async () => {
+    await apriStorico();
+    bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
+    expect(schermo().textContent).toContain(
+      'Vuoi annullare "Niente suggerimenti nel menu Start"? Il PC torna come prima per queste voci.',
+    );
+    expect(chiamate('ripristina')).toHaveLength(0);
+    bottone('No').click();
+    expect(schermo().textContent).not.toContain('Vuoi annullare');
+    expect(chiamate('ripristina')).toHaveLength(0);
+    bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
+    bottone("Si'").click();
+    await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
+    expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
+    await vi.waitFor(() => expect(chiamate('sessioni')).toHaveLength(2));
+    await vi.waitFor(() => expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('annullata'));
+    expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('Niente suggerimenti nel menu Start');
+  });
+
+  it('storico_annulla_sessione_senza_voce', async () => {
+    await apriStorico();
+    bottone('Annulla tutta la sessione', sessioni()[0]).click();
+    expect(schermo().textContent).toContain('Vuoi annullare tutta la sessione del 05/12/2026 10:20? Il PC torna come prima per queste voci.');
+    expect(chiamate('ripristina')).toHaveLength(0);
+    bottone("Si'").click();
+    await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
+    const r = chiamate('ripristina')[0];
+    expect(r).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2' });
+    expect('voce' in r).toBe(false);
+  });
+
+  it('storico_ripristina_errori_in_allarme', async () => {
+    risposte.ripristina = busta(null, { ok: false, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
+    await apriStorico();
+    bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
+    bottone("Si'").click();
+    await vi.waitFor(() => expect(schermo().querySelector('[role="alert"]')).toBeTruthy());
+    expect(schermo().querySelector('[role="alert"]').textContent).toContain('Serve il permesso di amministratore');
+  });
+
+  it('storico_dopo_riavvio_apre_confronto', async () => {
+    await apriStorico();
+    const [recente, vecchia] = sessioni();
+    expect(recente.textContent).not.toContain('Confronto dopo il riavvio disponibile');
+    expect(vecchia.textContent).toContain('Confronto dopo il riavvio disponibile');
+    bottone('Confronto dopo il riavvio disponibile', vecchia).click();
+    const grafico = schermo().querySelector('svg.grafico-confronto');
+    expect(grafico).toBeTruthy();
+    expect(grafico.getAttribute('aria-label')).toContain('RAM usata: prima 78,2 %, dopo 61 %');
+    bottone('Torna allo storico').click();
+    expect(sessioni()).toHaveLength(2);
+  });
+
+  it('storico_vuoto_e_errori', async () => {
+    risposte.sessioni = busta({ sessioni: [], avvisi: [] });
+    const ctx = { flusso: creaFlusso(), stato: { modalita: 'cliente' }, dati: {} };
+    vaiA(ctx, 'storico');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna modifica fatta finora.'));
+    risposte.sessioni = busta(null, { ok: false, errori: ['<b>x</b>'] });
+    vaiA(ctx, 'storico');
+    await vi.waitFor(() => expect(schermo().querySelector('[role="alert"]')).toBeTruthy());
+    expect(schermo().querySelector('b')).toBeNull();
+  });
+
+  it('storico_indietro_torna_da_dove_si_veniva', async () => {
+    const ctx = await apriStorico();
+    bottone('Indietro').click();
+    expect(ctx.flusso.stato.passo).toBe('benvenuto');
+  });
+});

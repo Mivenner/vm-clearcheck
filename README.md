@@ -8,10 +8,66 @@ VM ClearCheck guarda come va il PC (avvio, memoria, spazio, programmi che parton
 interventi sicuri, li applica solo dopo conferma e permette di tornare indietro. Alla fine produce un report (HTML e JSON)
 con il punteggio prima e dopo, quello che e' stato fatto e come annullarlo.
 
-Questo repository contiene il motore: una riga di comando PowerShell che risponde sempre con una busta JSON. Compatibile
+Questo repository contiene l'app (vedi [App](#app)) e il motore: una riga di comando PowerShell che risponde sempre con una busta JSON. Compatibile
 con Windows 10 1809 e Windows 11 (x64), Windows PowerShell 5.1 e PowerShell 7. Nessun dato esce dal PC: le uniche
 connessioni sono le prove di rete, complete nei comandi `rete` e `monitora` e una prova rapida (due siti noti) dentro
 `misura`, `punteggio`, `applica` e `misura-dopo`.
+
+## App
+
+L'app (Windows, 64 bit) e' l'interfaccia grafica del motore: chi la usa non vede mai la riga di comando.
+
+### Come averla
+
+Per ora non c'e' un installatore. L'app si prende dalla build automatica:
+
+1. su GitHub apri **Actions**, workflow **App**, l'ultima esecuzione riuscita del ramo che ti interessa;
+2. in fondo alla pagina, in **Artifacts**, scarica `vm-clearcheck-app` (uno zip);
+3. estrai lo zip in una cartella (anche su una chiavetta). Dentro ci sono `vm-clearcheck.exe` e la cartella `motore\`:
+   **devono restare insieme**, nella stessa cartella. Senza `motore\` accanto l'app non funziona;
+4. avvia `vm-clearcheck.exe`. Serve WebView2, gia' presente in Windows 11 e nei Windows 10 aggiornati.
+
+### Cliente e Tecnico
+
+- **Cliente** (sempre all'avvio, se non c'e' una licenza valida): un percorso guidato per chi non e' esperto. Mike
+  misura il PC, fa qualche domanda, propone solo azioni sicure e le applica dopo una conferma (una seconda conferma per
+  quelle che non si possono annullare). Alla fine mostra prima/dopo con i numeri e prepara il report.
+- **Tecnico** (solo con una licenza valida): una home con un riquadro per ogni modulo (misura e punteggio, piano completo
+  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico). I dati sono in
+  tabelle: un clic sull'intestazione ordina, un secondo clic inverte. Nel report il nome del tecnico viene dalla
+  licenza e non si puo' scrivere a mano; si scrive solo il nome del cliente (massimo 80 caratteri). Resta disponibile
+  anche il percorso guidato.
+- **Storico** (in tutte e due le modalita'): le sessioni di modifiche dalla piu' recente, con **Annulla tutta la
+  sessione** o **Annulla** sulla singola voce, sempre dopo una conferma. Le voci che non si possono annullare (per
+  esempio i file cancellati dalla pulizia) sono segnate "non annullabile". Quando la misura "dopo" e' stata fatta dopo il
+  riavvio, lo storico mostra il confronto prima/dopo di quella sessione.
+
+### Sbloccare la modalita' Tecnico
+
+In alto c'e' il badge della modalita': `Cliente` oppure `Tecnico: <nome> (fino al <scadenza>)`. Per passare a Tecnico:
+
+- metti il file `tecnico.lic` **accanto a `vm-clearcheck.exe`** (per esempio sulla chiavetta) e riapri l'app; oppure
+- in modalita' Cliente premi **Sblocca modalita' Tecnico...** accanto al badge e scegli il file `.lic`: l'app lo
+  importa in `%ProgramData%\VM ClearCheck\licenze\` (chiede il permesso di amministratore) e passa subito a Tecnico.
+
+L'app cerca la licenza prima accanto all'eseguibile, poi in `%ProgramData%\VM ClearCheck\licenze\`. Una licenza
+scaduta o non valida lascia l'app in modalita' Cliente e il motivo compare in un avviso sotto la barra. Come si
+emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
+
+### Dati e permessi
+
+- Sessioni, misure, report e licenze importate stanno in `%ProgramData%\VM ClearCheck\` (vedi [Dati e test](#dati-e-test)).
+  Nessun dato esce dal PC.
+- L'app parte **senza** diritti di amministratore. Windows chiede il permesso (UAC) solo quando serve davvero:
+  applicare le modifiche, annullarle (ripristino), creare il report e importare la licenza. Se il permesso viene
+  negato non cambia nulla e l'app lo dice.
+
+### Non ancora pronto
+
+Arrivano con il prossimo piano di lavoro: l'installatore, lo zip portatile ufficiale, gli aggiornamenti automatici e la
+firma digitale dell'eseguibile (fino ad allora Windows SmartScreen puo' mostrare un avviso all'avvio). Dopo un
+riavvio l'app non si riapre da sola: la misura "dopo" la fa il motore all'accesso e l'app la mostra la volta dopo che
+la si apre.
 
 ## La riga di comando
 

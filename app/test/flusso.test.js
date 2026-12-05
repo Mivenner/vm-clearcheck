@@ -55,5 +55,17 @@ describe('flusso', () => {
 
   it('passo_sconosciuto_lancia', () => {
     expect(() => creaFlusso().vai('boh')).toThrow();
+    expect(() => creaFlusso().vai('tecnico-')).toThrow();
+  });
+
+  it('passi_tecnico_tornano_alla_home_tecnico', () => {
+    const f = creaFlusso();
+    f.vai('tecnico');
+    f.vai('tecnico-programmi');
+    f.indietro();
+    expect(f.stato.passo).toBe('tecnico');
+    f.vai('storico');
+    f.indietro();
+    expect(f.stato.passo).toBe('tecnico');
   });
 });

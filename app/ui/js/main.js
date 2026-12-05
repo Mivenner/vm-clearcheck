@@ -1,10 +1,60 @@
-// Avvio dell'interfaccia: stato dell'app (modalita' e licenza), flusso, benvenuto.
-// Task 8 aggiunge qui il badge della modalita' e il menu (Tecnico, Storico).
-import { statoApp } from './api.js';
+// Avvio dell'interfaccia: stato dell'app (modalita' e licenza), badge della modalita', menu e prima schermata.
+import { statoApp, importaLicenza, scegliFile } from './api.js';
+import { el } from './dom.js';
 import { creaFlusso } from './flusso.js';
+import { giorno } from './formato.js';
 import { vaiA } from './schermate-cliente.js';
+import './storico.js';
+import './schermate-tecnico.js';
 
 const STATO_PREDEFINITO = { modalita: 'cliente', tecnico: null, motivo_licenza: null };
+// Il motivo che Rust da' quando non c'e' nessuna licenza: non e' un problema, quindi niente avviso.
+const NESSUNA_LICENZA = 'Nessuna licenza tecnico trovata.';
+
+const tecnico = (stato) => (stato?.modalita === 'tecnico' && stato.tecnico) || null;
+const casa = (stato) => (tecnico(stato) ? 'tecnico' : 'benvenuto');
+const pulsante = (testo, onclick) => el('button', { type: 'button', class: 'secondario piccolo', onclick }, testo);
+
+function avviso(testo) {
+  const nodo = document.getElementById('avviso-licenza');
+  if (!nodo) return;
+  nodo.replaceChildren(...(testo ? [testo] : []));
+  nodo.hidden = !testo;
+}
+
+async function sblocca(ctx) {
+  try {
+    const percorso = await scegliFile({ filters: [{ name: 'Licenza', extensions: ['lic'] }] });
+    if (!percorso) return;
+    ctx.stato = await importaLicenza(percorso);
+  } catch (e) {
+    avviso(e.message);
+    return;
+  }
+  disegnaBarra(ctx);
+  if (tecnico(ctx.stato)) vaiA(ctx, 'tecnico');
+  else avviso(ctx.stato?.motivo_licenza || 'Licenza non valida.');
+}
+
+// Badge in alto (Cliente o Tecnico con nome e scadenza), sblocco della licenza e menu.
+export function disegnaBarra(ctx) {
+  const stato = ctx.stato;
+  const t = tecnico(stato);
+  const badge = document.getElementById('modalita');
+  if (badge) badge.textContent = t ? `Tecnico: ${t.nome} (fino al ${giorno(t.scadenza)})` : 'Cliente';
+  document.getElementById('licenza')?.replaceChildren(
+    ...(t ? [] : [pulsante("Sblocca modalita' Tecnico...", () => sblocca(ctx))]));
+  document.getElementById('menu')?.replaceChildren(...(t
+    ? [
+      pulsante('Home tecnico', () => vaiA(ctx, 'tecnico')),
+      pulsante('Percorso guidato', () => { ctx.dati = {}; vaiA(ctx, 'benvenuto'); }),
+      pulsante('Storico', () => vaiA(ctx, 'storico')),
+    ]
+    : [pulsante('Storico', () => vaiA(ctx, 'storico'))]));
+  // Una licenza scaduta o non valida (es. accanto all'exe) si segnala; la sua assenza no.
+  const motivo = stato?.motivo_licenza;
+  avviso(!t && motivo && motivo !== NESSUNA_LICENZA ? motivo : null);
+}
 
 export async function avvia() {
   let stato;
@@ -15,8 +65,10 @@ export async function avvia() {
     stato = { ...STATO_PREDEFINITO, motivo_licenza: e.message };
   }
   const ctx = { flusso: creaFlusso(), stato, dati: {} };
-  vaiA(ctx, 'benvenuto');
+  disegnaBarra(ctx);
+  vaiA(ctx, casa(stato));
   return ctx;
 }
 
-avvia();
+// Parte da sola solo nella pagina dell'app (index.html), non quando un test importa il modulo.
+if (document.getElementById('schermo')?.dataset.avvio === 'auto') avvia();

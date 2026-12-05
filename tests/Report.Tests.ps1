@@ -160,6 +160,24 @@ Describe 'Storico' {
         $reg = @($x.voci | Where-Object { $_.id_azione -eq 'popup-x' })[0]
         $reg.annullabile | Should -BeTrue
     }
+    It 'Get-CCStorico porta le misure prima e dopo e segna la misura fatta dopo il riavvio' {
+        $s = Save-TestSessioneRep -Id '20261204-123000-gh78'
+        $x = @(Get-CCStorico | Where-Object { $_.id -eq '20261204-123000-gh78' })[0]
+        $x.misura_dopo | Should -BeTrue
+        $x.misura_dopo_riavvio | Should -BeFalse
+        $x.misura_prima_valori.ram_usata_pct | Should -Be 80
+        $x.misura_dopo_valori.ram_usata_pct | Should -Be 60
+        $s | Add-Member -NotePropertyName misura_dopo_programmata -NotePropertyValue $true -Force
+        Save-CCSession -Sessione $s
+        $y = @(Get-CCStorico | Where-Object { $_.id -eq '20261204-123000-gh78' })[0]
+        $y.misura_dopo_riavvio | Should -BeTrue
+        $s.PSObject.Properties.Remove('misura_dopo')
+        Save-CCSession -Sessione $s
+        $z = @(Get-CCStorico | Where-Object { $_.id -eq '20261204-123000-gh78' })[0]
+        $z.misura_dopo | Should -BeFalse
+        $z.misura_dopo_riavvio | Should -BeFalse
+        $z.misura_dopo_valori | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Misura dopo il riavvio dopo applica' {

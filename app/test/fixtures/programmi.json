@@ -1,0 +1,59 @@
+[
+  {
+    "id": "app-desktop-hklm-7-zip",
+    "nome": "7-Zip 23.01 (x64)",
+    "versione": "23.01",
+    "editore": "Igor Pavlov",
+    "installato_il": "2024-03-10",
+    "dimensione_mb": 5.4,
+    "tipo": "desktop",
+    "pacchetto": null,
+    "disinstalla": "\"C:\\Program Files\\7-Zip\\Uninstall.exe\"",
+    "disinstalla_silenziosa": null,
+    "segnali": []
+  },
+  {
+    "id": "app-desktop-hklm-b-x-b",
+    "nome": "<b>x</b>",
+    "versione": "1.0",
+    "editore": "Sconosciuto",
+    "installato_il": "2026-11-30",
+    "dimensione_mb": 120,
+    "tipo": "desktop",
+    "pacchetto": null,
+    "disinstalla": "MsiExec.exe /X{11111111-2222-3333-4444-555555555555}",
+    "disinstalla_silenziosa": null,
+    "segnali": [
+      "da-evitare",
+      "antivirus-doppio"
+    ]
+  },
+  {
+    "id": "app-store-microsoft-bingnews",
+    "nome": "Microsoft.BingNews",
+    "versione": "4.55.62231.0",
+    "editore": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+    "installato_il": null,
+    "dimensione_mb": null,
+    "tipo": "store",
+    "pacchetto": "Microsoft.BingNews",
+    "disinstalla": null,
+    "disinstalla_silenziosa": null,
+    "segnali": [
+      "bloatware"
+    ]
+  },
+  {
+    "id": "app-desktop-hklm-zoom",
+    "nome": "Zoom Workplace",
+    "versione": "6.2.0",
+    "editore": "Zoom Video Communications, Inc.",
+    "installato_il": "2025-06-01",
+    "dimensione_mb": 9.8,
+    "tipo": "desktop",
+    "pacchetto": null,
+    "disinstalla": "\"C:\\Program Files\\Zoom\\uninstall\\Installer.exe\" /uninstall",
+    "disinstalla_silenziosa": null,
+    "segnali": []
+  }
+]

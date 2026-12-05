@@ -1,7 +1,7 @@
 // Percorso Cliente: benvenuto, misura, colloquio, piano, applico, prima/dopo, report.
 // ctx = { flusso, stato, dati } dove dati e' lo stato della sessione: misuraPrima, punteggioPrima, domande,
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
-// La logica condivisa con la modalita' Tecnico (Task 8) e' esportata.
+// La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
 import { el, svg, mostra } from './dom.js';
 import { byte } from './formato.js';
 import { barreConfronto } from './grafici.js';
@@ -53,13 +53,13 @@ export function vaiA(ctx, passo) {
   apri(passo, ctx);
 }
 
-function torna(ctx) {
+export function torna(ctx) {
   ctx.flusso.indietro();
   apri(ctx.flusso.stato.passo, ctx);
 }
 
 // Dopo un'attesa si cambia schermata solo se l'utente e' ancora sul passo che l'ha avviata.
-const ancoraSu = (ctx, passo) => ctx.flusso.stato.passo === passo;
+export const ancoraSu = (ctx, passo) => ctx.flusso.stato.passo === passo;
 
 // ---------------------------------------------------------------- pezzi comuni ----------------------------------
 
@@ -107,11 +107,11 @@ export function barraAvanzamento({ indeterminata = false, etichetta = 'Avanzamen
 }
 
 // replaceChildren() trasformerebbe null in testo "null": qui i figli vuoti si saltano, come in el().
-function sostituisci(nodo, ...figli) {
+export function sostituisci(nodo, ...figli) {
   nodo.replaceChildren(...figli.flat().filter((f) => f != null && f !== false));
 }
 
-const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'button', onclick, ...attrs }, testo);
+export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'button', onclick, ...attrs }, testo);
 
 // ---------------------------------------------------------------- benvenuto -------------------------------------
 
@@ -520,12 +520,9 @@ function schermataPrimaDopo(ctx) {
 
 const nomeFile = (percorso) => String(percorso).split(/[\\/]/).pop();
 
-function schermataReport(ctx) {
-  const d = ctx.dati;
-  const sezione = el('section', { class: 'schermata report' }, el('h1', {}, 'Il report'));
-  const corpo = el('div', {});
+// Il report pronto con i bottoni Apri e Salva una copia: anche la modalita' Tecnico lo usa.
+export function pannelloReport(html) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
-  sezione.append(corpo, esito);
 
   async function prova(operazione, fatto) {
     sostituisci(esito);
@@ -536,22 +533,30 @@ function schermataReport(ctx) {
     }
   }
 
+  return el('div', { class: 'pannello-report' },
+    el('p', {}, 'Il report e\' pronto: lo puoi aprire, stampare o conservare.'),
+    el('p', { class: 'percorso' }, html),
+    el('div', { class: 'azioni' },
+      bottone('Apri il report', () => prova(async () => { await apriPercorso(html); return false; })),
+      bottone('Salva una copia...', () => prova(async () => {
+        const destinazione = await scegliDestinazione({
+          defaultPath: nomeFile(html),
+          filters: [{ name: 'Report', extensions: ['html'] }],
+        });
+        if (!destinazione) return false;
+        await salvaCopia(html, destinazione);
+        return true;
+      }, 'Copia salvata.'), { class: 'secondario' })),
+    esito);
+}
+
+function schermataReport(ctx) {
+  const d = ctx.dati;
+  const corpo = el('div', {});
+  const sezione = el('section', { class: 'schermata report' }, el('h1', {}, 'Il report'), corpo);
+
   function disegna() {
-    const html = d.report.html;
-    sostituisci(corpo,
-      el('p', {}, 'Il report e\' pronto: lo puoi aprire, stampare o conservare.'),
-      el('p', { class: 'percorso' }, html),
-      el('div', { class: 'azioni' },
-        bottone('Apri il report', () => prova(async () => { await apriPercorso(html); return false; })),
-        bottone('Salva una copia...', () => prova(async () => {
-          const destinazione = await scegliDestinazione({
-            defaultPath: nomeFile(html),
-            filters: [{ name: 'Report', extensions: ['html'] }],
-          });
-          if (!destinazione) return false;
-          await salvaCopia(html, destinazione);
-          return true;
-        }, 'Copia salvata.'), { class: 'secondario' })));
+    sostituisci(corpo, pannelloReport(d.report.html));
   }
 
   async function carica() {

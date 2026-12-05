@@ -1,0 +1,47 @@
+[
+  {
+    "id": "avvio-run-utente-onedrive",
+    "origine": "run-utente",
+    "nome": "OneDrive",
+    "comando": "\"C:\\Users\\Mario\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe\" /background",
+    "percorso_file": "C:\\Users\\Mario\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe",
+    "editore": "Microsoft Corporation",
+    "firma": "Valid",
+    "attiva": true,
+    "nota": "Sincronizza i file con OneDrive.",
+    "sospetta": false,
+    "approvato": "Run",
+    "radice": "HKCU",
+    "percorso_task": ""
+  },
+  {
+    "id": "avvio-run-macchina-b-x-b",
+    "origine": "run-macchina",
+    "nome": "<b>x</b>",
+    "comando": "C:\\Temp\\agg.exe",
+    "percorso_file": "C:\\Temp\\agg.exe",
+    "editore": "",
+    "firma": "NotSigned",
+    "attiva": true,
+    "nota": "",
+    "sospetta": true,
+    "approvato": "Run",
+    "radice": "HKLM",
+    "percorso_task": ""
+  },
+  {
+    "id": "avvio-attivita-adobe-acrobat-update-task",
+    "origine": "attivita",
+    "nome": "Adobe Acrobat Update Task",
+    "comando": "C:\\Program Files (x86)\\Common Files\\Adobe\\ARM\\1.0\\AdobeARM.exe",
+    "percorso_file": "C:\\Program Files (x86)\\Common Files\\Adobe\\ARM\\1.0\\AdobeARM.exe",
+    "editore": "Adobe Inc.",
+    "firma": "Valid",
+    "attiva": false,
+    "nota": "",
+    "sospetta": false,
+    "approvato": "",
+    "radice": "",
+    "percorso_task": "\\Adobe Acrobat Update Task"
+  }
+]

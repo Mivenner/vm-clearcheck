@@ -29,3 +29,10 @@ export function data(iso) {
   if (iso == null || Number.isNaN(d.getTime())) return '-';
   return `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} ${due(d.getHours())}:${due(d.getMinutes())}`;
 }
+
+// Solo la data di un testo ISO (es. la scadenza della licenza), senza passare dal fuso orario.
+export function giorno(iso) {
+  if (iso == null || iso === '') return '-';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}

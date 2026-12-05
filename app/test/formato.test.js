@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { byte, durata, data } from '../ui/js/formato.js';
+import { byte, durata, data, giorno } from '../ui/js/formato.js';
 
 describe('formato', () => {
   it('byte', () => {
@@ -32,5 +32,14 @@ describe('formato', () => {
   it('data_non_valida', () => {
     expect(data('boh')).toBe('-');
     expect(data(null)).toBe('-');
+  });
+});
+
+describe('giorno', () => {
+  it('giorno_da_iso_a_italiano', () => {
+    expect(giorno('2027-12-31')).toBe('31/12/2027');
+    expect(giorno('2024-03-10T00:00:00')).toBe('10/03/2024');
+    expect(giorno(null)).toBe('-');
+    expect(giorno('boh')).toBe('boh');
   });
 });
