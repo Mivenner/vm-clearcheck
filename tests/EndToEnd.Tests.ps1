@@ -83,6 +83,9 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
         @($sess.voci).Count | Should -Be $ids.Count
         foreach ($v in @($sess.voci)) { $v.esito | Should -Be 'fatto' }
         $sess.misura_prima | Should -Not -BeNullOrEmpty
+        $sess.profilo | Should -Not -BeNullOrEmpty
+        # Misura dopo: subito, oppure in attesa del riavvio (mai nessuna delle due).
+        (($null -ne $sess.misura_dopo) -or [bool]$sess.misura_dopo_attesa) | Should -BeTrue
         $script:IdE2E = [string]$sess.id
 
         # 4. lo storico contiene la sessione

@@ -25,6 +25,9 @@ function Test-CCAzioneHkcu {
     switch ([string]$Azione.tipo) {
         'registro' { return [bool]([string]$par.chiave -match '(?i)^(HKCU|HKEY_CURRENT_USER)(:|\\|$)') }
         'avvio-run' { return ([string]$par.radice -eq 'HKCU') }
+        # Anche le app dello Store e la pulizia dei file dell'utente valgono per chi esegue.
+        'appx' { return $true }
+        'pulizia' { return (@('temp-utente', 'miniature', 'dump', 'cestino') -contains [string]$par.bersaglio) }
         default { return $false }
     }
 }
@@ -58,7 +61,7 @@ function Get-CCAvvisoUtente {
     if ([string]::IsNullOrWhiteSpace([string]$attivo)) { return $null }
     $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     if ([string]$attivo -ieq $io) { return $null }
-    "Attenzione: il programma e' eseguito dall'utente '$io' ma sul PC e' collegato '$attivo'. Le impostazioni dell'utente (azioni con hkcu) verrebbero cambiate per '$io' e non per '$attivo': per applicarle all'utente giusto, avviare il programma come amministratore da quell'utente."
+    "Attenzione: il programma e' eseguito dall'utente '$io' ma sul PC e' collegato '$attivo'. Le impostazioni, le app e i file dell'utente (azioni con hkcu) verrebbero cambiati per '$io' e non per '$attivo': per applicarle all'utente giusto, avviare il programma come amministratore da quell'utente."
 }
 
 # Punto di ripristino di Windows. Checkpoint-Computer non esiste in PowerShell 7: si passa sempre da Windows PowerShell.

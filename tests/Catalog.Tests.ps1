@@ -49,6 +49,8 @@ Describe 'Catalogo' {
     It "il catalogo reale e' valido" {
         $c = @(Get-CCCatalog)
         $c.Count | Should -BeGreaterOrEqual 15
+        # Cambia il modo in cui Windows scarica gli aggiornamenti: solo per il tecnico.
+        @($c | Where-Object { $_.id -eq 'rete-recapito-aggiornamenti' })[0].livello | Should -Be 'avanzata'
         foreach ($a in $c | Where-Object { $_.livello -eq 'sicura' -and @('appx', 'pulizia') -notcontains $_.tipo }) {
             (Get-CCExecutor -Tipo $a.tipo).Reversibile | Should -BeTrue -Because $a.id
         }

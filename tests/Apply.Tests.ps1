@@ -322,6 +322,10 @@ Describe 'Azioni sull hive dell utente' {
         Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'avvio-run'; parametri = [pscustomobject]@{ radice = 'HKCU' } }) | Should -BeTrue
         Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'avvio-run'; parametri = [pscustomobject]@{ radice = 'HKLM' } }) | Should -BeFalse
         Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'servizio'; parametri = [pscustomobject]@{ nome = 'Spooler' } }) | Should -BeFalse
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'appx'; parametri = [pscustomobject]@{ pacchetto = 'X.Y' } }) | Should -BeTrue
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'pulizia'; parametri = [pscustomobject]@{ bersaglio = 'temp-utente' } }) | Should -BeTrue
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'pulizia'; parametri = [pscustomobject]@{ bersaglio = 'cestino' } }) | Should -BeTrue
+        Test-CCAzioneHkcu -Azione ([pscustomobject]@{ tipo = 'pulizia'; parametri = [pscustomobject]@{ bersaglio = 'temp-sistema' } }) | Should -BeFalse
     }
     It 'avvisa se l utente interattivo e'' diverso da chi esegue' {
         Mock -ModuleName VMClearCheck Get-CCUtenteInterattivo { 'PC-ALTRO\maria' }

@@ -4,7 +4,7 @@
     "modulo": "rete",
     "titolo": "Aggiornamenti condivisi solo nella rete locale",
     "spiegazione": "Limita la condivisione degli aggiornamenti di Windows ai computer della tua rete locale, senza inviarli ad altri computer su Internet.",
-    "livello": "sicura",
+    "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
       "chiave": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization",

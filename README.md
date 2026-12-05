@@ -10,7 +10,8 @@ con il punteggio prima e dopo, quello che e' stato fatto e come annullarlo.
 
 Questo repository contiene il motore: una riga di comando PowerShell che risponde sempre con una busta JSON. Compatibile
 con Windows 10 1809 e Windows 11 (x64), Windows PowerShell 5.1 e PowerShell 7. Nessun dato esce dal PC: le uniche
-connessioni sono le prove di rete del comando `rete` e `monitora`.
+connessioni sono le prove di rete, complete nei comandi `rete` e `monitora` e una prova rapida (due siti noti) dentro
+`misura`, `punteggio`, `applica` e `misura-dopo`.
 
 ## La riga di comando
 
@@ -23,12 +24,12 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `versione` | versione del motore, di PowerShell e di Windows | no |
 | `domande` | le domande per capire il PC (con risposta suggerita dal rilevamento automatico) | no |
 | `profilo-auto` | rileva da solo stampanti, Bluetooth, dominio, VPN, touch, condivisioni, desktop remoto | no |
-| `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure) o `tecnico`; `-Profilo file.json` | no |
+| `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure) o `tecnico`; `-Profilo file.json`. Ogni voce dice se e' `annullabile`; la pulizia anche `file` e `byte` | no |
 | `applica` | applica le azioni indicate con `-Azioni id1,id2` | si' |
 | `ripristina` | annulla una sessione (`-Sessione`) o una sola azione (`-Voce`) | si' |
 | `sessioni` | storico delle sessioni, con le azioni "non annullabili" segnate | no |
 | `misura` | misura del PC (`-Secondi 30`) | no |
-| `misura-dopo` | misura dopo il riavvio, salvata nella sessione (la lancia da sola l'attivita' programmata) | no |
+| `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
 | `punteggio` | misura e punteggio da 0 a 100 con le penalita' | no |
 | `consigli` | consigli per PC vecchi (disco lento, poca memoria, batteria) | no |
 | `avvio` | programmi e attivita' che partono con il PC | no |
@@ -36,7 +37,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `pulizia` | cosa si puo' pulire e quanto spazio si libera (non cancella nulla) | no |
 | `rete` | diagnosi della rete (`-Completa` per le prove lunghe) | no |
 | `monitora` | monitoraggio della rete nel tempo (`-Minuti 5 -Intervallo 30`) | no |
-| `report` | report HTML e JSON di una sessione; `-Cliente`, `-Tecnico`, `-Semplice` | no |
+| `report` | report HTML e JSON di una sessione; `-Cliente`, `-Tecnico`, `-Semplice` (scrive nella cartella dati protetta) | si' |
 
 Esempi:
 
@@ -62,42 +63,65 @@ hanno il formato `AAAAMMGG-OOMMSS-xxxx`; un id diverso viene rifiutato.
 - `1` ci sono avvisi (nei comandi di diagnosi: almeno un avviso; in `applica` e `ripristina`: qualche azione non riuscita)
 - `2` ci sono problemi (nei comandi di diagnosi: almeno un problema grave)
 - `3` errore dello strumento: parametro mancante o sbagliato, id non valido, mancano i diritti di amministratore, comando
-  sconosciuto. Anche in questo caso c'e' sempre la busta JSON, con `ok: false` e il motivo in `errori`.
+  sconosciuto, oppure (in `applica` e `ripristina`) la cartella dati non si puo' proteggere. Anche in questo caso c'e'
+  sempre la busta JSON, con `ok: false` e il motivo in `errori`.
+
+Gli avvisi del motore (per esempio una misura non salvata, una fonte del piano non disponibile) non finiscono mai su
+stdout fuori dal JSON: sono nel campo `avvisi` della busta.
 
 ## Le garanzie
 
 **Cosa si annulla.** Ogni azione reversibile (impostazioni di registro, servizi, programmi all'avvio, attivita'
 pianificate, scheda di rete) salva lo stato di partenza su disco *prima* di toccare il sistema. `ripristina` riporta
-tutto com'era. Prima della prima azione `applica` crea anche un punto di ripristino di Windows; se la protezione del
+tutto com'era; anche un'azione fallita a meta' torna allo stato di partenza, se era stato salvato. Il ripristino non si
+fida del file di sessione: le azioni del catalogo si rileggono dal catalogo e le altre si controllano (niente servizi
+protetti, solo il file hosts di Windows, solo chiavi di registro del catalogo). Prima della prima azione `applica` crea anche un punto di ripristino di Windows; se la protezione del
 sistema e' disattivata o Windows rifiuta (uno ogni 24 ore), la sessione registra `punto_ripristino: false` con il
 motivo e si prosegue: il ripristino di VM ClearCheck resta valido.
 
 **Cosa non si annulla.** Le app dello Store rimosse (`appx`), i programmi disinstallati (`disinstalla`), la pulizia dei
 file (`pulizia`) e gli azzeramenti di rete (`rete-reset`). Sono segnati "non annullabile" nel report e nello storico.
 Le prime due categorie sicure, app e pulizia, sono permesse solo con la regola **mostrato prima e confermato**: il
-piano le elenca con il loro effetto (quali app, quanti file e quanto spazio) e si applicano solo se indicate
-esplicitamente in `-Azioni`.
+piano le elenca con il loro effetto (quale app con il suo nome; per la pulizia `file` e `byte`, cioe' quanti file e
+quanto spazio) con `annullabile: false`, e si applicano solo se indicate esplicitamente in `-Azioni`. Un'app dello Store
+e' sicura solo se e' arrivata con Windows (pacchetto predisposto); le altre, che il cliente puo' aver installato
+apposta, sono solo per il tecnico.
 
-**Applicare e ripristinare richiedono amministratore.** Senza, codice 3 e nessuna modifica.
+**Applicare e ripristinare richiedono amministratore.** Senza, codice 3 e nessuna modifica. Codice 3 anche se, da
+amministratore, la cartella dati non si puo' proteggere.
 
 **Utente diverso.** Se chi esegue come amministratore non e' l'utente collegato al PC, le azioni sull'utente (segnate
-`hkcu: true` nel piano) cambierebbero l'utente sbagliato: `piano` e `applica` lo segnalano negli `avvisi` della busta.
+`hkcu: true` nel piano: impostazioni dell'utente, app dello Store, pulizia dei file dell'utente e del Cestino)
+cambierebbero l'utente sbagliato: `piano` e `applica` lo segnalano negli `avvisi` della busta. `applica` senza
+`-Profilo` lo segnala negli avvisi e salva comunque nella sessione il profilo usato.
 
-**Misura dopo il riavvio.** Se un'azione richiede il riavvio, o e' cambiato un servizio o l'avvio, `applica` programma
-un'attivita' che al prossimo accesso misura il PC e la cancella da sola.
+**Misura dopo.** Se un'azione richiede il riavvio, o e' cambiato un servizio o l'avvio, `applica` lascia la sessione
+in attesa (`misura_dopo_attesa: true`) e programma un'attivita' che al prossimo accesso misura il PC, salva la misura in
+tutte le sessioni in attesa e si cancella da sola. Altrimenti `applica` prende subito una misura breve. Il report dice
+quale delle due cose e' successa.
 
 ### Cosa non viene mai toccato
 
-- Nessun servizio viene eliminato. Mai toccati: `WinDefend`, `wscsvc`, `mpssvc`, `BFE`, `wuauserv`, `UsoSvc`, `Audiosrv`,
-  `AudioEndpointBuilder`, `Dhcp`, `Dnscache`, `NlaSvc`, `nsi`, `LanmanWorkstation`, `Wcmsvc`, `WlanSvc`, `CryptSvc`,
-  `EventLog`, `RpcSs`, `Schedule`, `Winmgmt` (il catalogo viene controllato contro questo elenco).
-- La pulizia non tocca Download, Documenti, Desktop e le cache dei browser.
-- Le azioni "sicure" (le uniche visibili al cliente) non toccano rete, sicurezza, aggiornamenti o dati.
+- Nessun servizio viene eliminato. Mai disattivati ne' cambiati nell'avvio: `WinDefend`, `wscsvc`, `mpssvc`, `BFE`,
+  `wuauserv`, `UsoSvc`, `Audiosrv`, `AudioEndpointBuilder`, `Dhcp`, `Dnscache`, `NlaSvc`, `nsi`, `LanmanWorkstation`,
+  `Wcmsvc`, `WlanSvc`, `CryptSvc`, `EventLog`, `RpcSs`, `Schedule`, `Winmgmt` (il catalogo e il ripristino vengono
+  controllati contro questo elenco). Unica eccezione temporanea: la pulizia degli aggiornamenti gia' scaricati
+  (`wu-cache`) ferma per un momento `wuauserv` e `bits`, se erano in funzione, e li riavvia subito dopo.
+- La pulizia non tocca Download, Documenti, Desktop e le cache dei browser. Rifiuta anche una cartella di partenza
+  pericolosa (la radice di un disco, il profilo, una cartella dell'utente come Documenti o OneDrive, o un `TEMP` che non
+  si chiama Temp/Tmp): quel bersaglio non viene proposto e non si applica.
+- Le azioni "sicure" (le uniche visibili al cliente) non cambiano impostazioni di rete, sicurezza o aggiornamenti: sulla
+  rete svuotano solo le memorie DNS e ARP, che si ricostruiscono da sole. Toccano dati in due casi, entrambi mostrati
+  prima e confermati come dice la specifica (par. 9): la pulizia dei file (temporanei e cache) e lo svuotamento del
+  Cestino.
 - Nessun dato viene inviato in rete.
 
 ## Dati e test
 
 I dati stanno in `%ProgramData%\VM ClearCheck\` (`sessioni\`, `misure\`, `report\`, `motore\`), cartella scrivibile solo
-dagli amministratori; si sposta con la variabile d'ambiente `VMCC_DATA` (la usano i test). Il test dei diritti di
-amministratore si simula con `VMCC_FORCE_NONADMIN=1`. I test (Pester 5) girano su Windows con GitHub Actions
+dagli amministratori: da amministratore il motore la sistema tutta, elemento per elemento (proprietario Amministratori,
+nessuna regola aggiunta, anche per quello che un utente normale aveva creato prima) e rifiuta junction e collegamenti al
+suo interno. Si sposta con la variabile d'ambiente `VMCC_DATA` (la usano i test). Il test dei diritti di
+amministratore si simula con `VMCC_FORCE_NONADMIN=1`; `VMCC_HOSTS` e `VMCC_TCPIP` indicano ai test un file hosts e una
+chiave Tcpip di prova (anche il ripristino accetta solo quelli configurati). I test (Pester 5) girano su Windows con GitHub Actions
 (`.github/workflows/motore.yml`).

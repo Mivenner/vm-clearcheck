@@ -175,6 +175,9 @@ try {
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
             $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis
+            # Il profilo usato per il piano resta nella sessione; senza -Profilo lo si dice.
+            $sess | Add-Member -NotePropertyName profilo -NotePropertyValue $prof -Force
+            if (-not $Profilo) { $avvisi += "Nessun profilo indicato (-Profilo): il piano non ha tenuto conto delle risposte del cliente (stampanti, Bluetooth, gioco, lavoro...)." }
             # Misura "dopo": al prossimo accesso se serve il riavvio (o e' cambiato un servizio o l'avvio), altrimenti subito.
             $avvisi += @(Complete-CCMisuraDopo -Sessione $sess -Secondi ([math]::Min($nSecondi, 5)))
             Write-CCEnvelope -Comando $Comando -Dati $sess -Avvisi $avvisi
