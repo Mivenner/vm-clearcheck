@@ -20,6 +20,7 @@ describe('formato', () => {
     expect(durata(42000)).toBe('42 s');
     expect(durata(0)).toBe('0 s');
     expect(durata(600000)).toBe('10 min 00 s');
+    for (const v of [null, undefined, 'x', NaN, -5]) expect(durata(v)).toBe('-');
   });
 
   it('data_usa_ora_locale', () => {

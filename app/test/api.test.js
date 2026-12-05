@@ -50,6 +50,13 @@ describe('api', () => {
     expect(await api.scegliDestinazione({})).toBe('b');
   });
 
+  it('dialoghi_errori_diventano_Error', async () => {
+    dialog.open.mockRejectedValue('no');
+    await expect(api.scegliFile({})).rejects.toThrow('no');
+    delete window.__TAURI__;
+    await expect(api.scegliDestinazione({})).rejects.toBeInstanceOf(Error);
+  });
+
   it('senza_tauri_errore_italiano', async () => {
     delete window.__TAURI__;
     await expect(api.statoApp()).rejects.toThrow(/Tauri|applicazione/i);

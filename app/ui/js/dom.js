@@ -1,14 +1,35 @@
 // Costruzione sicura del DOM: il testo resta sempre testo, mai markup.
 
+const TAG_VIETATI = new Set(['script', 'iframe', 'object', 'embed']);
+const ATTR_VIETATI = new Set(['style', 'srcdoc', 'formaction']);
+const NOME_ATTR = /^[a-z][a-z0-9-]*$/i;
+
+function urlSicuro(valore) {
+  // Toglie spazi e caratteri di controllo che i browser ignorano prima dello schema.
+  const v = String(valore).replace(/[\u0000-\u0020]/g, '');
+  if (/^data:image\//i.test(v)) return true;
+  return !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('//');
+}
+
 export function el(tag, attrs = {}, ...figli) {
+  if (TAG_VIETATI.has(String(tag).toLowerCase())) {
+    throw new Error(`Elemento non consentito: ${tag}`);
+  }
   const nodo = document.createElement(tag);
   for (const [chiave, valore] of Object.entries(attrs ?? {})) {
-    if (chiave.startsWith('on')) {
+    const k = chiave.toLowerCase();
+    if (!NOME_ATTR.test(chiave) || ATTR_VIETATI.has(k)) {
+      throw new Error(`Attributo non consentito: ${chiave}`);
+    }
+    if (k.startsWith('on')) {
       if (typeof valore !== 'function') {
         throw new TypeError(`L'attributo ${chiave} richiede una funzione`);
       }
-      nodo.addEventListener(chiave.slice(2).toLowerCase(), valore);
+      nodo.addEventListener(k.slice(2), valore);
     } else if (valore !== false && valore != null) {
+      if ((k === 'href' || k === 'src') && !urlSicuro(valore)) {
+        throw new Error(`Indirizzo non consentito in ${chiave}`);
+      }
       nodo.setAttribute(chiave, valore === true ? '' : String(valore));
     }
   }

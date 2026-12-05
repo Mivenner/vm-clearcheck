@@ -6,13 +6,15 @@ function tauri() {
   return t;
 }
 
-async function chiama(comando, args = {}) {
+async function esegui(operazione) {
   try {
-    return await tauri().core.invoke(comando, args);
+    return await operazione(tauri());
   } catch (e) {
     throw e instanceof Error ? e : new Error(typeof e === 'string' ? e : String(e?.message ?? e));
   }
 }
+
+const chiama = (comando, args = {}) => esegui((t) => t.core.invoke(comando, args));
 
 export const statoApp = () => chiama('stato_app');
 export const ricaricaLicenza = () => chiama('ricarica_licenza');
@@ -22,5 +24,5 @@ export const importaLicenza = (percorso) => chiama('importa_licenza', { percorso
 export const apriPercorso = (percorso) => chiama('apri_percorso', { percorso });
 export const salvaCopia = (origine, destinazione) => chiama('salva_copia', { origine, destinazione });
 
-export const scegliFile = (opzioni = {}) => tauri().dialog.open(opzioni);
-export const scegliDestinazione = (opzioni = {}) => tauri().dialog.save(opzioni);
+export const scegliFile = (opzioni = {}) => esegui((t) => t.dialog.open(opzioni));
+export const scegliDestinazione = (opzioni = {}) => esegui((t) => t.dialog.save(opzioni));

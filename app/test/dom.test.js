@@ -16,6 +16,35 @@ describe('dom', () => {
     expect(() => el('button', { onclick: 'x' })).toThrow();
   });
 
+  it('el_on_maiuscolo_richiede_funzione', () => {
+    expect(() => el('a', { ONCLICK: 'alert(1)' })).toThrow();
+    expect(() => el('a', { OnClick: 'alert(1)' })).toThrow();
+    let n = 0;
+    el('a', { ONCLICK: () => n++ }).click();
+    expect(n).toBe(1);
+  });
+
+  it('el_rifiuta_attributi_e_tag_pericolosi', () => {
+    expect(() => el('div', { style: 'x' })).toThrow();
+    expect(() => el('div', { SRCDOC: 'x' })).toThrow();
+    expect(() => el('button', { formaction: 'x' })).toThrow();
+    expect(() => el('div', { 'a b': 'x' })).toThrow();
+    expect(() => el('div', { '1a': 'x' })).toThrow();
+    for (const t of ['script', 'iframe', 'object', 'embed', 'SCRIPT']) {
+      expect(() => el(t)).toThrow();
+    }
+  });
+
+  it('el_filtra_url_di_href_e_src', () => {
+    for (const v of ['javascript:alert(1)', ' JaVaScript:x', 'java\tscript:x', 'http://x', '//x', 'data:text/html,x']) {
+      expect(() => el('a', { href: v }), v).toThrow();
+      expect(() => el('img', { src: v }), v).toThrow();
+    }
+    expect(el('img', { src: 'img/avatar.png' }).getAttribute('src')).toBe('img/avatar.png');
+    expect(el('img', { src: 'data:image/png;base64,AAAA' }).getAttribute('src')).toBe('data:image/png;base64,AAAA');
+    expect(el('a', { href: '#x' }).getAttribute('href')).toBe('#x');
+  });
+
   it('el_lega_eventi_attributi_e_figli', () => {
     let n = 0;
     const b = el('button', { class: 'a', onclick: () => n++ }, 'Ok', el('span', {}, '!'));

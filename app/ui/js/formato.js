@@ -18,8 +18,8 @@ export function byte(n) {
 const due = (n) => String(n).padStart(2, '0');
 
 export function durata(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '-';
   const secondi = Math.round(ms / 1000);
-  if (!Number.isFinite(secondi) || secondi < 0) return '-';
   if (secondi < 60) return `${secondi} s`;
   return `${Math.floor(secondi / 60)} min ${due(secondi % 60)} s`;
 }
