@@ -58,13 +58,15 @@ function New-CCCartellaProtetta {
     $metodo = $null
     $estensioni = 'System.IO.FileSystemAclExtensions' -as [type]
     if ($null -ne $estensioni) { $metodo = $estensioni.GetMethod('Create', [type[]]@([System.IO.DirectoryInfo], $tipoSicurezza)) }
+    # Chiamata attraverso il binder di PowerShell (non MethodInfo.Invoke): gli argomenti arrivano come oggetti .NET.
+    $cartella = New-Object System.IO.DirectoryInfo($Path)
     if ($null -ne $metodo) {
-        $null = $metodo.Invoke($null, [object[]]@((New-Object System.IO.DirectoryInfo($Path)), $sicurezza))
+        $null = $estensioni::Create($cartella, $sicurezza)
     }
     else {
         $metodo = [System.IO.Directory].GetMethod('CreateDirectory', [type[]]@([string], $tipoSicurezza))
         if ($null -eq $metodo) { throw "nessuna funzione per creare una cartella gia' protetta" }
-        $null = $metodo.Invoke($null, [object[]]@($Path, $sicurezza))
+        $null = [System.IO.Directory]::CreateDirectory($Path, $sicurezza)
     }
     # Se nel frattempo qualcuno l'aveva creata (o ci aveva messo un collegamento), la creazione non l'ha toccata:
     # il controllo dopo lo scopre.
