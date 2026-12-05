@@ -11,74 +11,13 @@ function Get-CCCleanupWinDir {
     'C:\Windows'
 }
 
-# Cartelle dell'utente che la pulizia non deve mai toccare: profilo e cartelle note (Desktop, Documenti,
-# Download, Immagini, Musica, Video, OneDrive). Si usano sia le cartelle di Windows sia le variabili d'ambiente.
-function Get-CCCartelleUtente {
-    $profilo = New-Object System.Collections.ArrayList
-    foreach ($p in @([string]$env:USERPROFILE, [System.Environment]::GetFolderPath('UserProfile'))) { if ($p) { $null = $profilo.Add($p) } }
-    $note = New-Object System.Collections.ArrayList
-    foreach ($nome in 'Desktop', 'DesktopDirectory', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos', 'CommonDesktopDirectory', 'CommonDocuments') {
-        try { $p = [System.Environment]::GetFolderPath($nome) } catch { $p = '' }
-        if ($p) { $null = $note.Add($p) }
-    }
-    foreach ($base in @($profilo)) {
-        foreach ($nome in 'Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive') { $null = $note.Add((Join-Path $base $nome)) }
-    }
-    try {
-        # Download non ha una voce in GetFolderPath: si legge la cartella nota dal registro dell'utente.
-        $v = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop
-        $d = $v.PSObject.Properties['{374DE290-123F-4565-9164-39C4925E467B}']
-        if ($null -ne $d -and $d.Value) { $null = $note.Add([System.Environment]::ExpandEnvironmentVariables([string]$d.Value)) }
-    }
-    catch { $null = $_ }
-    foreach ($p in @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial)) { if ($p) { $null = $note.Add([string]$p) } }
-    [pscustomobject]@{ Profilo = @($profilo); Note = @($note) }
-}
-
-# Percorso completo, senza barra finale e con i nomi corti 8.3 (RUNNER~1) espansi: il confronto con il profilo
-# e le cartelle note deve valere anche se qualcuno scrive il percorso in un altro modo.
-function ConvertTo-CCPercorsoPieno {
-    param([AllowEmptyString()][string]$Percorso)
-    if ([string]::IsNullOrWhiteSpace($Percorso)) { return $null }
-    try {
-        if (-not [System.IO.Path]::IsPathRooted($Percorso)) { return $null }
-        $pieno = [System.IO.Path]::GetFullPath($Percorso)
-        $radice = [System.IO.Path]::GetPathRoot($pieno)
-        $corrente = $radice
-        foreach ($parte in $pieno.Substring($radice.Length).Split([char[]]@('\'), [System.StringSplitOptions]::RemoveEmptyEntries)) {
-            if ($parte -match '[*?]') { return $null }
-            $lungo = @()
-            if ($parte.Contains('~') -and [System.IO.Directory]::Exists($corrente)) {
-                try { $lungo = @([System.IO.Directory]::GetFileSystemEntries($corrente, $parte)) } catch { $lungo = @() }
-            }
-            if ($lungo.Count -eq 1) { $corrente = [string]$lungo[0] } else { $corrente = [System.IO.Path]::Combine($corrente, $parte) }
-        }
-    }
-    catch { return $null }
-    $corrente.TrimEnd('\')
-}
-
 # $true se una radice di pulizia e' accettabile. Rifiuta la radice di un disco, il profilo o una cartella che lo
 # contiene, e qualsiasi cartella nota dell'utente o che ne contiene / e' contenuta in una. Per temp-utente
-# la cartella deve anche chiamarsi Temp o Tmp.
+# la cartella deve anche chiamarsi Temp o Tmp. Le regole comuni sono in Get-CCMotivoPercorsoVietato (Store.ps1).
 function Test-CCRadicePulizia {
     param([AllowEmptyString()][string]$Percorso, [string]$Bersaglio = '')
+    if (Get-CCMotivoPercorsoVietato -Percorso $Percorso) { return $false }
     $pieno = ConvertTo-CCPercorsoPieno $Percorso
-    if (-not $pieno) { return $false }
-    $disco = ([string][System.IO.Path]::GetPathRoot($pieno + '\')).TrimEnd('\')
-    if (-not $disco -or $pieno -ieq $disco) { return $false }
-    $sotto = { param($a, $b) $a.StartsWith($b + '\', [System.StringComparison]::OrdinalIgnoreCase) }
-    $utente = Get-CCCartelleUtente
-    foreach ($p in @($utente.Profilo)) {
-        $pp = ConvertTo-CCPercorsoPieno $p
-        if (-not $pp) { continue }
-        if ($pieno -ieq $pp -or (& $sotto $pp $pieno)) { return $false }
-    }
-    foreach ($n in @($utente.Note)) {
-        $nn = ConvertTo-CCPercorsoPieno $n
-        if (-not $nn) { continue }
-        if ($pieno -ieq $nn -or (& $sotto $nn $pieno) -or (& $sotto $pieno $nn)) { return $false }
-    }
     if ($Bersaglio -eq 'temp-utente') {
         $foglia = [System.IO.Path]::GetFileName($pieno)
         if (@('Temp', 'Tmp') -notcontains $foglia) { return $false }

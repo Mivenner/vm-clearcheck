@@ -27,6 +27,104 @@ function Protect-CCPath {
     Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
 }
 
+# Cartelle dell'utente da non toccare mai: profilo e cartelle note (Desktop, Documenti, Download, Immagini,
+# Musica, Video, OneDrive). Si usano sia le cartelle di Windows sia le variabili d'ambiente.
+function Get-CCCartelleUtente {
+    $profilo = New-Object System.Collections.ArrayList
+    foreach ($p in @([string]$env:USERPROFILE, [System.Environment]::GetFolderPath('UserProfile'))) { if ($p) { $null = $profilo.Add($p) } }
+    $note = New-Object System.Collections.ArrayList
+    foreach ($nome in 'Desktop', 'DesktopDirectory', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos', 'CommonDesktopDirectory', 'CommonDocuments') {
+        try { $p = [System.Environment]::GetFolderPath($nome) } catch { $p = '' }
+        if ($p) { $null = $note.Add($p) }
+    }
+    foreach ($base in @($profilo)) {
+        foreach ($nome in 'Desktop', 'Documents', 'Downloads', 'Pictures', 'Music', 'Videos', 'OneDrive') { $null = $note.Add((Join-Path $base $nome)) }
+    }
+    try {
+        # Download non ha una voce in GetFolderPath: si legge la cartella nota dal registro dell'utente.
+        $v = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop
+        $d = $v.PSObject.Properties['{374DE290-123F-4565-9164-39C4925E467B}']
+        if ($null -ne $d -and $d.Value) { $null = $note.Add([System.Environment]::ExpandEnvironmentVariables([string]$d.Value)) }
+    }
+    catch { $null = $_ }
+    foreach ($p in @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial)) { if ($p) { $null = $note.Add([string]$p) } }
+    [pscustomobject]@{ Profilo = @($profilo); Note = @($note) }
+}
+
+# Percorso completo, senza barra finale e con i nomi corti 8.3 (RUNNER~1) espansi: il confronto con il profilo
+# e le cartelle note deve valere anche se qualcuno scrive il percorso in un altro modo.
+function ConvertTo-CCPercorsoPieno {
+    param([AllowEmptyString()][string]$Percorso)
+    if ([string]::IsNullOrWhiteSpace($Percorso)) { return $null }
+    try {
+        if (-not [System.IO.Path]::IsPathRooted($Percorso)) { return $null }
+        $pieno = [System.IO.Path]::GetFullPath($Percorso)
+        $radice = [System.IO.Path]::GetPathRoot($pieno)
+        $corrente = $radice
+        foreach ($parte in $pieno.Substring($radice.Length).Split([char[]]@('\'), [System.StringSplitOptions]::RemoveEmptyEntries)) {
+            if ($parte -match '[*?]') { return $null }
+            $lungo = @()
+            if ($parte.Contains('~') -and [System.IO.Directory]::Exists($corrente)) {
+                try { $lungo = @([System.IO.Directory]::GetFileSystemEntries($corrente, $parte)) } catch { $lungo = @() }
+            }
+            if ($lungo.Count -eq 1) { $corrente = [string]$lungo[0] } else { $corrente = [System.IO.Path]::Combine($corrente, $parte) }
+        }
+    }
+    catch { return $null }
+    $corrente.TrimEnd('\')
+}
+
+# Motivo per cui un percorso non si puo' usare come radice (pulizia o cartella dati), oppure '' se va bene.
+# Vietati: radice di un disco o di una condivisione UNC, il profilo o una cartella che lo contiene, una cartella
+# nota dell'utente, una che ne contiene una o una al suo interno. Con -Sistema anche Windows e Programmi
+# (uguale, dentro o sopra).
+function Get-CCMotivoPercorsoVietato {
+    param([AllowEmptyString()][string]$Percorso, [switch]$Sistema)
+    $pieno = ConvertTo-CCPercorsoPieno $Percorso
+    if (-not $pieno) { return 'percorso non valido o non assoluto' }
+    $disco = ([string][System.IO.Path]::GetPathRoot($pieno + '\')).TrimEnd('\')
+    if (-not $disco -or $pieno -ieq $disco) { return "e' la radice di un disco o di una condivisione" }
+    $sotto = { param($a, $b) $a.StartsWith($b + '\', [System.StringComparison]::OrdinalIgnoreCase) }
+    $utente = Get-CCCartelleUtente
+    foreach ($p in @($utente.Profilo)) {
+        $pp = ConvertTo-CCPercorsoPieno $p
+        if (-not $pp) { continue }
+        if ($pieno -ieq $pp -or (& $sotto $pp $pieno)) { return "e' il profilo dell'utente o lo contiene" }
+    }
+    foreach ($n in @($utente.Note)) {
+        $nn = ConvertTo-CCPercorsoPieno $n
+        if (-not $nn) { continue }
+        if ($pieno -ieq $nn -or (& $sotto $nn $pieno) -or (& $sotto $pieno $nn)) { return "tocca una cartella personale dell'utente ($nn)" }
+    }
+    if ($Sistema) {
+        $diSistema = @($env:SystemRoot, $env:windir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)
+        foreach ($x in $diSistema) {
+            $xx = ConvertTo-CCPercorsoPieno ([string]$x)
+            if (-not $xx) { continue }
+            if ($pieno -ieq $xx -or (& $sotto $xx $pieno) -or (& $sotto $pieno $xx)) { return "tocca una cartella di sistema ($xx)" }
+        }
+    }
+    ''
+}
+
+# Nomi che il motore crea nella cartella dati: solo queste sottocartelle (nessun file in cima).
+$script:CCVociDatiNote = @('sessioni', 'misure', 'report', 'motore')
+
+# Cartella dei dati predefinita (quella del programma in ProgramData).
+function Get-CCDataDirPredefinita {
+    $pd = $env:ProgramData
+    if (-not $pd) { $pd = [System.Environment]::GetFolderPath('CommonApplicationData') }
+    Join-Path $pd 'VM ClearCheck'
+}
+
+# Hard link: un file con piu' nomi. Cambiarne i permessi cambierebbe anche quelli dell'altro nome, fuori dalla
+# cartella dati. LinkType vale 'HardLink' sia in PowerShell 5.1 sia in 7.
+function Test-CCHardLink {
+    param($Elemento)
+    if ($null -eq $Elemento -or $Elemento.PSIsContainer) { return $false }
+    [string]$Elemento.LinkType -eq 'HardLink'
+}
+
 function Test-CCReparsePoint {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -34,10 +132,10 @@ function Test-CCReparsePoint {
     [bool]($attributi -band [System.IO.FileAttributes]::ReparsePoint)
 }
 
-# Collegamenti (junction, link simbolici) sotto una cartella, senza mai seguirli.
+# Collegamenti (junction, link simbolici; con -ConHardLink anche hard link) sotto una cartella, senza mai seguirli.
 function Find-CCReparsePoint {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [switch]$ConHardLink)
     $trovati = New-Object System.Collections.ArrayList
     $pila = New-Object System.Collections.Generic.Stack[string]
     $pila.Push($Path)
@@ -45,6 +143,7 @@ function Find-CCReparsePoint {
         $corrente = $pila.Pop()
         foreach ($figlio in @(Get-ChildItem -LiteralPath $corrente -Force -ErrorAction SilentlyContinue)) {
             if ($figlio.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $null = $trovati.Add($figlio.FullName); continue }
+            if ($ConHardLink -and (Test-CCHardLink $figlio)) { $null = $trovati.Add($figlio.FullName); continue }
             if ($figlio.PSIsContainer) { $pila.Push($figlio.FullName) }
         }
     }
@@ -71,16 +170,38 @@ function Invoke-CCIcacls {
     }
 }
 
+# La cartella dati si sistema in profondita' solo se e' davvero nostra: vuota, oppure con dentro solo le
+# sottocartelle del motore e gia' degli Amministratori (o di SYSTEM). Fa eccezione la cartella predefinita in
+# ProgramData, che un utente normale puo' aver creato prima (la sua prima misura): li' basta il contenuto noto.
+# Una VMCC_DATA sbagliata (un disco, Programmi, una cartella dell'utente) non si tocca mai.
+function Assert-CCRadiceDatiNostra {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
+    $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
+    if ($motivo) { throw "cartella dati non ammessa ($motivo): $Path" }
+    $figli = @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)
+    if ($figli.Count -eq 0) { return }
+    $estranei = @($figli | Where-Object { $script:CCVociDatiNote -notcontains $_.Name } | ForEach-Object { $_.Name })
+    if ($estranei.Count -gt 0) { throw ("la cartella dati contiene elementi che non sono del programma (" + ($estranei -join ', ') + "): non si tocca. Path: $Path") }
+    if ($Predefinita) { return }
+    $proprietario = [string](Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    if ($script:CCProprietariAmmessi -notcontains $proprietario) {
+        throw "la cartella dati non e' degli Amministratori e non e' vuota: non si tocca. Path: $Path"
+    }
+}
+
 # Protegge la cartella dati e tutto quello che contiene (solo da amministratore).
-# Rifiuta (throw) se la cartella o un elemento al suo interno e' un collegamento: non si segue mai.
+# Rifiuta (throw) se la cartella non e' nostra (Assert-CCRadiceDatiNostra) o se contiene collegamenti
+# (junction, link, hard link): non si seguono mai.
 # Gli elementi vengono sistemati dall'alto verso il basso e una cartella si apre solo dopo averle tolto
 # il proprietario utente: chi l'aveva creata non puo' piu' piantarci dentro collegamenti nel frattempo.
 function Protect-CCDataRoot {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
     if (Test-CCReparsePoint -Path $Path) { throw "la cartella dati e' un collegamento (junction o link): $Path" }
-    $collegamenti = @(Find-CCReparsePoint -Path $Path)
-    if ($collegamenti.Count -gt 0) { throw ('la cartella dati contiene collegamenti (junction o link) non ammessi: ' + ($collegamenti -join ', ')) }
+    Assert-CCRadiceDatiNostra -Path $Path -Predefinita:$Predefinita
+    $collegamenti = @(Find-CCReparsePoint -Path $Path -ConHardLink)
+    if ($collegamenti.Count -gt 0) { throw ('la cartella dati contiene collegamenti (junction, link o hard link) non ammessi: ' + ($collegamenti -join ', ')) }
     Protect-CCPath -Path $Path
     $pila = New-Object System.Collections.Generic.Stack[string]
     $pila.Push($Path)
@@ -89,11 +210,14 @@ function Protect-CCDataRoot {
         foreach ($figlio in @(Get-ChildItem -LiteralPath $corrente -Force -ErrorAction Stop)) {
             $elemento = $figlio.FullName
             if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
+            if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
             if (Test-CCVoceDaSistemare -Path $elemento) {
                 # /L agisce sull'elemento stesso e mai sulla destinazione di un collegamento; niente /T.
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/setowner', '*S-1-5-32-544', '/L', '/C', '/Q')
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/reset', '/L', '/C', '/Q')
                 if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
+                if (Test-CCHardLink (Get-Item -LiteralPath $elemento -Force -ErrorAction Stop)) { throw "hard link non ammesso nella cartella dati: $elemento" }
+                if (Test-CCVoceDaSistemare -Path $elemento) { throw "permessi non sistemati nella cartella dati: $elemento" }
             }
             if ($figlio.PSIsContainer) { $pila.Push($elemento) }
         }
@@ -114,20 +238,19 @@ function Assert-CCDataDirProtetta {
 function Get-CCDataDir {
     [CmdletBinding()]
     param([string]$Sub = '')
+    $predefinita = Get-CCDataDirPredefinita
     if ($env:VMCC_DATA) {
         $base = $env:VMCC_DATA
     }
     else {
-        $pd = $env:ProgramData
-        if (-not $pd) { $pd = [System.Environment]::GetFolderPath('CommonApplicationData') }
-        $base = Join-Path $pd 'VM ClearCheck'
+        $base = $predefinita
     }
     if (-not (Test-Path -LiteralPath $base)) {
         $null = New-Item -ItemType Directory -Path $base -Force
     }
     if ((Test-CCAdmin) -and -not $script:CCRadiciProtette.ContainsKey($base)) {
         try {
-            Protect-CCDataRoot -Path $base
+            Protect-CCDataRoot -Path $base -Predefinita:($base -ieq $predefinita)
             $script:CCRadiciProtette[$base] = $true
             $script:CCRadiciErrore.Remove($base)
         }

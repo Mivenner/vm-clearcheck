@@ -121,7 +121,11 @@ quale delle due cose e' successa.
 I dati stanno in `%ProgramData%\VM ClearCheck\` (`sessioni\`, `misure\`, `report\`, `motore\`), cartella scrivibile solo
 dagli amministratori: da amministratore il motore la sistema tutta, elemento per elemento (proprietario Amministratori,
 nessuna regola aggiunta, anche per quello che un utente normale aveva creato prima) e rifiuta junction e collegamenti al
-suo interno. Si sposta con la variabile d'ambiente `VMCC_DATA` (la usano i test). Il test dei diritti di
+suo interno, hard link compresi. Si sposta con la variabile d'ambiente `VMCC_DATA` (la usano i test), ma da
+amministratore il motore sistema i permessi solo di una cartella che e' davvero sua: vuota, oppure con dentro solo
+`sessioni\`, `misure\`, `report\`, `motore\` e gia' degli Amministratori. Non accetta mai la radice di un disco o di
+una condivisione, `Windows`, `Programmi`, il profilo dell'utente o le sue cartelle (Desktop, Documenti, Download...):
+in questi casi la cartella non viene toccata, le letture avvisano e `applica`/`ripristina` escono con 3. Il test dei diritti di
 amministratore si simula con `VMCC_FORCE_NONADMIN=1`; `VMCC_HOSTS` e `VMCC_TCPIP` indicano ai test un file hosts e una
 chiave Tcpip di prova (anche il ripristino accetta solo quelli configurati). I test (Pester 5) girano su Windows con GitHub Actions
 (`.github/workflows/motore.yml`).

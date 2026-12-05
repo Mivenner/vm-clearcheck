@@ -404,6 +404,128 @@ Describe 'Ripristino da una sessione manomessa' {
 }
 
 Describe 'Cartella dati protetta' {
+    BeforeAll {
+        function Set-TestProprietario {
+            param([string]$Percorso, [string]$Sid)
+            $acl = Get-Acl -LiteralPath $Percorso
+            $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier($Sid)))
+            Set-Acl -LiteralPath $Percorso -AclObject $acl
+        }
+        function Get-TestProprietario {
+            param([string]$Percorso)
+            (Get-Acl -LiteralPath $Percorso).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+        }
+        function Clear-TestCacheRadici {
+            & (Get-Module VMClearCheck) { $script:CCRadiciProtette.Clear(); $script:CCRadiciErrore.Clear() }
+        }
+        $script:VecchioProgramFiles = $env:ProgramFiles
+    }
+    AfterAll {
+        $env:ProgramFiles = $script:VecchioProgramFiles
+        Clear-TestCacheRadici
+    }
+
+    It 'VMCC_DATA sulla radice di un disco: rifiutata, nessun permesso cambiato, applica si ferma' {
+        $finta = Join-Path $TestDrive ('disco-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path (Join-Path $finta 'Progetti') -Force
+        [System.IO.File]::WriteAllText((Join-Path $finta 'Progetti\dato.txt'), 'x')
+        $prima = Get-TestProprietario (Join-Path $finta 'Progetti\dato.txt')
+        $regolePrima = @((Get-Acl -LiteralPath (Join-Path $finta 'Progetti')).Access).Count
+        $lettera = $null
+        foreach ($l in 'Z', 'Y', 'X', 'W', 'V', 'U', 'T', 'S', 'R', 'Q') { if (-not (Test-Path -LiteralPath ($l + ':\'))) { $lettera = $l; break } }
+        if (-not $lettera) { Set-ItResult -Skipped -Because 'nessuna lettera di unita'' libera'; return }
+        $vecchio = $env:VMCC_DATA
+        $null = & subst.exe ($lettera + ':') $finta
+        try {
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+            Clear-TestCacheRadici
+            $env:VMCC_DATA = $lettera + ':\'
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*non ammessa*'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            $null = & subst.exe ($lettera + ':') /D
+            Clear-TestCacheRadici
+        }
+        Get-TestProprietario (Join-Path $finta 'Progetti\dato.txt') | Should -Be $prima
+        @((Get-Acl -LiteralPath (Join-Path $finta 'Progetti')).Access).Count | Should -Be $regolePrima
+    }
+
+    It 'VMCC_DATA dentro Programmi: rifiutata e nessun permesso cambiato' {
+        $pf = Join-Path $TestDrive ('PF-' + [guid]::NewGuid().ToString('N'))
+        $app = Join-Path $pf 'Contoso'
+        $null = New-Item -ItemType Directory -Path (Join-Path $app 'sessioni') -Force
+        [System.IO.File]::WriteAllText((Join-Path $app 'sessioni\licenza.txt'), 'x')
+        $prima = Get-TestProprietario (Join-Path $app 'sessioni\licenza.txt')
+        $vecchio = $env:VMCC_DATA
+        try {
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+            $env:ProgramFiles = $pf
+            $env:VMCC_DATA = $app
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*non ammessa*'
+            { Protect-CCDataRoot -Path $app } | Should -Throw '*cartella di sistema*'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            $env:ProgramFiles = $script:VecchioProgramFiles
+        }
+        Get-TestProprietario (Join-Path $app 'sessioni\licenza.txt') | Should -Be $prima
+        Get-CCMotivoPercorsoVietato -Percorso $app | Should -BeNullOrEmpty
+    }
+
+    It 'cartella dati con un elemento estraneo o di un altro proprietario: non si tocca' {
+        $radice = Join-Path $TestDrive ('estranea-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path (Join-Path $radice 'sessioni'), (Join-Path $radice 'Fatture') -Force
+        [System.IO.File]::WriteAllText((Join-Path $radice 'Fatture\f1.txt'), 'x')
+        $prima = Get-TestProprietario (Join-Path $radice 'Fatture\f1.txt')
+        $vecchio = $env:VMCC_DATA
+        try {
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*non sono del programma*'
+        }
+        finally { $env:VMCC_DATA = $vecchio }
+        Get-TestProprietario (Join-Path $radice 'Fatture\f1.txt') | Should -Be $prima
+        # Solo sottocartelle note ma proprietario non amministratore: rifiutata lo stesso.
+        $altra = Join-Path $TestDrive ('altrui-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path (Join-Path $altra 'misure') -Force
+        Set-TestProprietario -Percorso $altra -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        if ((Get-TestProprietario $altra) -notin @('S-1-5-32-544', 'S-1-5-18')) {
+            { Protect-CCDataRoot -Path $altra } | Should -Throw '*non e'' degli Amministratori*'
+        }
+        # La cartella predefinita creata da un utente normale si sistema comunque (contenuto noto).
+        { Assert-CCRadiceDatiNostra -Path $altra -Predefinita } | Should -Not -Throw
+    }
+
+    It 'un hard link nella cartella dati la rende non protetta e il file collegato non cambia' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $vecchio = $env:VMCC_DATA
+        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-hl-' + [guid]::NewGuid().ToString('N'))
+        $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-hlfuori-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $null = New-Item -ItemType Directory -Path (Join-Path $radice 'sessioni'), $fuori -Force
+            $bersaglio = Join-Path $fuori 'importante.txt'
+            [System.IO.File]::WriteAllText($bersaglio, 'x')
+            $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            Set-TestProprietario -Percorso $bersaglio -Sid $io
+            $null = New-Item -ItemType HardLink -Path (Join-Path $radice 'sessioni\collegato.txt') -Target $bersaglio
+            Set-TestProprietario -Percorso $radice -Sid 'S-1-5-32-544'
+            Test-CCHardLink (Get-Item -LiteralPath (Join-Path $radice 'sessioni\collegato.txt') -Force) | Should -BeTrue
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*hard link*'
+            { Protect-CCDataRoot -Path $radice } | Should -Throw '*hard link*'
+            Get-TestProprietario $bersaglio | Should -Be $io
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
+        }
+    }
+
     It 'una sottocartella di un altro proprietario torna agli Amministratori, senza regole proprie' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA
@@ -412,6 +534,8 @@ Describe 'Cartella dati protetta' {
             $figlia = Join-Path $radice 'sessioni'
             $null = New-Item -ItemType Directory -Path $figlia -Force
             [System.IO.File]::WriteAllText((Join-Path $figlia 'dentro.txt'), 'x')
+            # La radice e' gia' degli Amministratori (come dopo una prima esecuzione): si sistema in profondita'.
+            Set-TestProprietario -Percorso $radice -Sid 'S-1-5-32-544'
             $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
             $tutti = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')
             $acl = Get-Acl -LiteralPath $figlia
@@ -445,6 +569,8 @@ Describe 'Cartella dati protetta' {
         try {
             $null = New-Item -ItemType Directory -Path $radice, $fuori -Force
             [System.IO.File]::WriteAllText((Join-Path $fuori 'importante.txt'), 'x')
+            # Radice gia' degli Amministratori: si arriva al controllo dei collegamenti.
+            Set-TestProprietario -Percorso $radice -Sid 'S-1-5-32-544'
             $null = New-Item -ItemType Junction -Path $link -Target $fuori
             $env:VMCC_DATA = $radice
             $null = Get-CCDataDir -WarningAction SilentlyContinue
