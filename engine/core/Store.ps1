@@ -253,7 +253,7 @@ function Get-CCMotivoPercorsoVietato {
 }
 
 # Nomi che il motore crea nella cartella dati: solo queste sottocartelle (nessun file in cima).
-$script:CCVociDatiNote = @('sessioni', 'misure', 'report', 'motore')
+$script:CCVociDatiNote = @('sessioni', 'misure', 'report', 'motore', 'uscite', 'licenze')
 
 # Cartella dei dati predefinita (quella del programma in ProgramData).
 # Solo per i test (da InModuleScope): un'altra cartella al posto di quella in ProgramData.
