@@ -2215,9 +2215,12 @@ dependencies = [
 name = "motore-client"
 version = "0.2.0"
 dependencies = [
+ "ed25519-dalek",
+ "licenza",
  "serde",
  "serde_json",
  "tempfile",
+ "time",
  "uuid",
  "windows-sys 0.61.2",
 ]

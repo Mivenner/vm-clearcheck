@@ -43,6 +43,12 @@ jobs:
         run: cargo test --workspace
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Prove con il vero powershell.exe
+        timeout-minutes: 15
+        env:
+          VMCC_PROVE_CARTELLA_DATI: '1'
+          VMCC_PROVA_UAC: '1'
+        run: cargo test -p motore-client --test motore_windows -- --ignored --test-threads=1
       - name: Build dell'app
         working-directory: app
         run: |
