@@ -1,0 +1,65 @@
+{
+  "sessioni": [
+    {
+      "id": "20261205-102030-a1b2",
+      "creata": "2026-12-05T10:20:30.123",
+      "descrizione": "applica: pulizia-temp-utente, popup-suggerimenti-start, servizio-diagtrack, rete-flush-dns",
+      "azioni": 4,
+      "fatte": 3,
+      "errori": 1,
+      "non_annullabili": 1,
+      "liberati_byte": 701235200,
+      "punto_ripristino": true,
+      "punto_ripristino_motivo": "",
+      "misura_dopo": false,
+      "misura_dopo_attesa": true,
+      "voci": [
+        {
+          "id_azione": "pulizia-temp-utente",
+          "titolo": "Svuota i file temporanei dell'utente",
+          "tipo": "pulizia",
+          "esito": "fatto",
+          "annullabile": false,
+          "ripristinata": false,
+          "etichetta": "non annullabile",
+          "errore": null,
+          "liberati_byte": 701235200
+        },
+        {
+          "id_azione": "popup-suggerimenti-start",
+          "titolo": "Niente suggerimenti nel menu Start",
+          "tipo": "registro",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "annullabile",
+          "errore": null,
+          "liberati_byte": 0
+        },
+        {
+          "id_azione": "servizio-diagtrack",
+          "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+          "tipo": "servizio",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "annullabile",
+          "errore": null,
+          "liberati_byte": 0
+        },
+        {
+          "id_azione": "rete-flush-dns",
+          "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+          "tipo": "rete",
+          "esito": "errore",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "non applicata",
+          "errore": "<b>x</b>",
+          "liberati_byte": 0
+        }
+      ]
+    }
+  ],
+  "avvisi": []
+}

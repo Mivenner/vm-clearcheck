@@ -1,0 +1,161 @@
+{
+  "id": "20261205-102030-a1b2",
+  "creata": "2026-12-05T10:20:30.123",
+  "descrizione": "applica: pulizia-temp-utente, popup-suggerimenti-start, servizio-diagtrack, rete-flush-dns",
+  "voci": [
+    {
+      "id_azione": "pulizia-temp-utente",
+      "titolo": "Svuota i file temporanei dell'utente",
+      "tipo": "pulizia",
+      "reversibile": false,
+      "azione": {
+        "id": "pulizia-temp-utente",
+        "modulo": "pulizia",
+        "titolo": "Svuota i file temporanei dell'utente",
+        "spiegazione": "Cancella i file temporanei creati dai programmi nella tua cartella Temp, solo quelli più vecchi di 24 ore. Non tocca Download, Documenti e Desktop. L'operazione non si può annullare, ma sono file che i programmi ricreano da soli.",
+        "livello": "sicura",
+        "tipo": "pulizia",
+        "parametri": {
+          "bersaglio": "temp-utente"
+        },
+        "bloccata_da": [],
+        "sintomi": [
+          "spazio"
+        ],
+        "riavvio": false
+      },
+      "stato_prima": {
+        "file": 1834,
+        "byte": 734003200
+      },
+      "esito": "fatto",
+      "errore": null,
+      "ripristinata": false,
+      "riavvio": false,
+      "dettaglio": {
+        "liberati_byte": 701235200,
+        "saltati": 12
+      }
+    },
+    {
+      "id_azione": "popup-suggerimenti-start",
+      "titolo": "Niente suggerimenti nel menu Start",
+      "tipo": "registro",
+      "reversibile": true,
+      "azione": {
+        "id": "popup-suggerimenti-start",
+        "modulo": "impostazioni",
+        "titolo": "Niente suggerimenti nel menu Start",
+        "spiegazione": "Il menu Start mostra solo i tuoi programmi, senza proposte.",
+        "livello": "sicura",
+        "tipo": "registro",
+        "parametri": {
+          "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "nome": "SystemPaneSuggestionsEnabled",
+          "valore": 0,
+          "tipo": "DWord"
+        },
+        "bloccata_da": [],
+        "sintomi": [
+          "popup"
+        ],
+        "riavvio": false
+      },
+      "stato_prima": 1,
+      "esito": "fatto",
+      "errore": null,
+      "ripristinata": false,
+      "riavvio": false,
+      "dettaglio": null
+    },
+    {
+      "id_azione": "servizio-diagtrack",
+      "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+      "tipo": "servizio",
+      "reversibile": true,
+      "azione": {
+        "id": "servizio-diagtrack",
+        "modulo": "servizi",
+        "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+        "spiegazione": "Ferma il servizio che raccoglie e invia a Microsoft informazioni sull'uso del computer (telemetria). Meno traffico in uscita verso Microsoft; il resto di Windows funziona come prima.",
+        "livello": "sicura",
+        "tipo": "servizio",
+        "parametri": {
+          "nome": "DiagTrack",
+          "avvio": "Disabled"
+        },
+        "bloccata_da": [
+          "aziendale"
+        ],
+        "sintomi": [],
+        "riavvio": false
+      },
+      "stato_prima": {
+        "avvio": "Auto",
+        "ritardato": false
+      },
+      "esito": "fatto",
+      "errore": null,
+      "ripristinata": false,
+      "riavvio": false,
+      "dettaglio": null
+    },
+    {
+      "id_azione": "rete-flush-dns",
+      "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+      "tipo": "rete",
+      "reversibile": true,
+      "azione": {
+        "id": "rete-flush-dns",
+        "modulo": "rete",
+        "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+        "spiegazione": "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo.",
+        "livello": "sicura",
+        "tipo": "rete",
+        "parametri": {
+          "operazione": "flush-dns"
+        },
+        "bloccata_da": [],
+        "sintomi": [
+          "internet"
+        ],
+        "riavvio": false
+      },
+      "stato_prima": null,
+      "esito": "errore",
+      "errore": "<b>x</b>",
+      "ripristinata": false,
+      "riavvio": false,
+      "dettaglio": null
+    }
+  ],
+  "punto_ripristino": true,
+  "punto_ripristino_motivo": "",
+  "misura_prima": {
+    "data": "2026-12-05T10:15:00",
+    "avvio_s": 48.3,
+    "avvio_principale_s": 31.2,
+    "ram_usata_pct": 71.4,
+    "ram_totale_gb": 7.9,
+    "processi": 212,
+    "avvio_attivi": 14,
+    "servizi_automatici_attivi": 96,
+    "spazio_libero_gb": 18.6,
+    "spazio_libero_pct": 7.8,
+    "rete": {
+      "critici": 0,
+      "avvisi": 1
+    },
+    "salvata": true
+  },
+  "profilo": {
+    "etichette": [
+      "stampa"
+    ],
+    "sintomi": [
+      "internet"
+    ]
+  },
+  "misura_dopo_programmata": true,
+  "misura_dopo_attesa": true
+}

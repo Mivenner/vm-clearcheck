@@ -1,0 +1,78 @@
+[
+  {
+    "id": "pulizia-temp-utente",
+    "modulo": "pulizia",
+    "titolo": "Svuota i file temporanei dell'utente",
+    "spiegazione": "Cancella i file temporanei creati dai programmi nella tua cartella Temp, solo quelli più vecchi di 24 ore. Non tocca Download, Documenti e Desktop. L'operazione non si può annullare, ma sono file che i programmi ricreano da soli.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": true,
+    "tipo": "pulizia",
+    "hkcu": true,
+    "annullabile": false,
+    "file": 1834,
+    "byte": 734003200
+  },
+  {
+    "id": "pulizia-cestino",
+    "modulo": "pulizia",
+    "titolo": "Svuota il Cestino",
+    "spiegazione": "Svuota il Cestino del tuo utente. Attenzione: i file nel Cestino vengono eliminati definitivamente e non si possono più recuperare. Controlla che dentro non ci sia nulla che ti serve.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": true,
+    "tipo": "pulizia",
+    "hkcu": true,
+    "annullabile": false,
+    "file": 57,
+    "byte": 212860928
+  },
+  {
+    "id": "popup-suggerimenti-start",
+    "modulo": "impostazioni",
+    "titolo": "Niente suggerimenti nel menu Start",
+    "spiegazione": "Il menu Start mostra solo i tuoi programmi, senza proposte.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": false,
+    "tipo": "registro",
+    "hkcu": true,
+    "annullabile": true
+  },
+  {
+    "id": "avvio-ritardo-programmi",
+    "modulo": "avvio",
+    "titolo": "<b>x</b>",
+    "spiegazione": "I programmi dell'avvio partono subito dopo l'accesso invece di aspettare qualche secondo.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": false,
+    "tipo": "registro",
+    "hkcu": true,
+    "annullabile": true
+  },
+  {
+    "id": "servizio-diagtrack",
+    "modulo": "servizi",
+    "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+    "spiegazione": "Ferma il servizio che raccoglie e invia a Microsoft informazioni sull'uso del computer (telemetria). Meno traffico in uscita verso Microsoft; il resto di Windows funziona come prima.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": false,
+    "tipo": "servizio",
+    "hkcu": false,
+    "annullabile": true
+  },
+  {
+    "id": "rete-flush-dns",
+    "modulo": "rete",
+    "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+    "spiegazione": "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo.",
+    "livello": "sicura",
+    "riavvio": false,
+    "in_evidenza": false,
+    "tipo": "rete",
+    "hkcu": false,
+    "annullabile": true
+  }
+]

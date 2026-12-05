@@ -1,0 +1,113 @@
+[
+  {
+    "id": "stampa",
+    "testo": "Usi una stampante con questo computer?",
+    "aiuto": "Serve per non toccare nulla che riguardi la stampa.",
+    "tipo": "si-no",
+    "etichetta_se_si": "stampa",
+    "opzioni": [],
+    "rileva": "stampanti",
+    "suggerimento": true
+  },
+  {
+    "id": "bluetooth",
+    "testo": "Usi dispositivi Bluetooth (cuffie, mouse, tastiera senza filo)?",
+    "aiuto": "Il Bluetooth è il collegamento senza fili con cuffie, mouse e altri dispositivi.",
+    "tipo": "si-no",
+    "etichetta_se_si": "bluetooth",
+    "opzioni": [],
+    "rileva": "bluetooth",
+    "suggerimento": false
+  },
+  {
+    "id": "gioco",
+    "testo": "Usi questo computer per giocare?",
+    "aiuto": "Se giochi, lasciamo le impostazioni che servono ai giochi.",
+    "tipo": "si-no",
+    "etichetta_se_si": "gaming",
+    "opzioni": [],
+    "rileva": null,
+    "suggerimento": null
+  },
+  {
+    "id": "aziendale",
+    "testo": "È un computer di lavoro gestito dalla tua azienda?",
+    "aiuto": "I computer aziendali hanno regole decise dal reparto informatico: non le modifichiamo.",
+    "tipo": "si-no",
+    "etichetta_se_si": "aziendale",
+    "opzioni": [],
+    "rileva": "dominio",
+    "suggerimento": false
+  },
+  {
+    "id": "remoto",
+    "testo": "Qualcuno si collega a questo computer a distanza (assistenza, lavoro da casa)?",
+    "aiuto": "Il collegamento a distanza permette a un tecnico o a te di usare il computer da un altro luogo.",
+    "tipo": "si-no",
+    "etichetta_se_si": "remoto",
+    "opzioni": [],
+    "rileva": "remoto",
+    "suggerimento": false
+  },
+  {
+    "id": "condivisione",
+    "testo": "Condividi cartelle o file con altri computer di casa o dell'ufficio?",
+    "aiuto": "Se condividi cartelle in rete, non tocchiamo le impostazioni che le fanno funzionare.",
+    "tipo": "si-no",
+    "etichetta_se_si": "condivisione",
+    "opzioni": [],
+    "rileva": "condivisione",
+    "suggerimento": false
+  },
+  {
+    "id": "touch",
+    "testo": "Il computer ha uno schermo che si usa con le dita?",
+    "aiuto": "<b>x</b>",
+    "tipo": "si-no",
+    "etichetta_se_si": "touch",
+    "opzioni": [],
+    "rileva": "touch",
+    "suggerimento": false
+  },
+  {
+    "id": "fastidi",
+    "testo": "Quali problemi noti di più?",
+    "aiuto": "Scegli tutto ciò che ti dà fastidio: partiremo da quello.",
+    "tipo": "scelta-multipla",
+    "etichetta_se_si": null,
+    "opzioni": [
+      {
+        "id": "avvio",
+        "testo": "Il computer è lento ad accendersi",
+        "sintomo": "avvio"
+      },
+      {
+        "id": "lentezza",
+        "testo": "Il computer è lento mentre lo uso",
+        "sintomo": "lentezza"
+      },
+      {
+        "id": "internet",
+        "testo": "Internet è lento o si interrompe",
+        "sintomo": "internet"
+      },
+      {
+        "id": "rumore",
+        "testo": "La ventola è rumorosa o il computer scalda",
+        "sintomo": "rumore"
+      },
+      {
+        "id": "spazio",
+        "testo": "Lo spazio sul disco è quasi finito",
+        "sintomo": "spazio"
+      },
+      {
+        "id": "popup",
+        "testo": "Compaiono messaggi e pubblicità continuamente",
+        "sintomo": "popup"
+      }
+    ],
+    "rileva": null,
+    "suggerimento": null
+  }
+]

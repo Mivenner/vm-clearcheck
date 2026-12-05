@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { el, mostra } from '../ui/js/dom.js';
+import { el, mostra, svg } from '../ui/js/dom.js';
 
 describe('dom', () => {
   it('el_non_interpreta_markup', () => {
@@ -60,6 +60,34 @@ describe('dom', () => {
     const s = document.getElementById('schermo');
     expect(s.children).toHaveLength(1);
     expect(s.textContent).toBe('nuovo');
+  });
+
+  it('svg_crea_elementi_nel_namespace_svg', () => {
+    const r = svg('rect', { width: 10, viewBox: '0 0 1 1', class: 'a' });
+    expect(r.namespaceURI).toBe('http://www.w3.org/2000/svg');
+    expect(r.getAttribute('viewBox')).toBe('0 0 1 1');
+    expect(r.getAttribute('class')).toBe('a');
+  });
+
+  it('svg_non_interpreta_markup', () => {
+    const input = '<img src=x onerror=alert(1)>';
+    const t = svg('text', {}, input);
+    expect(t.textContent).toBe(input);
+    expect(t.querySelector('img')).toBeNull();
+    expect(t.childNodes[0].nodeType).toBe(Node.TEXT_NODE);
+  });
+
+  it('svg_stesse_regole_di_el', () => {
+    expect(() => svg('rect', { style: 'x' })).toThrow();
+    expect(() => svg('rect', { onclick: 'x' })).toThrow();
+    expect(() => svg('rect', { 'xlink:href': '#a' })).toThrow();
+    expect(() => svg('a', { href: 'javascript:alert(1)' })).toThrow();
+    for (const t of ['script', 'foreignObject', 'animate', 'set', 'animateMotion', 'animateTransform', 'iframe']) {
+      expect(() => svg(t), t).toThrow();
+    }
+    let n = 0;
+    svg('rect', { onclick: () => n++ }).dispatchEvent(new Event('click'));
+    expect(n).toBe(1);
   });
 
   it('nessun_innerHTML_nel_codice', () => {

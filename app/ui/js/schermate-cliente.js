@@ -1,0 +1,577 @@
+// Percorso Cliente: benvenuto, misura, colloquio, piano, applico, prima/dopo, report.
+// ctx = { flusso, stato, dati } dove dati e' lo stato della sessione: misuraPrima, punteggioPrima, domande,
+// risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
+// La logica condivisa con la modalita' Tecnico (Task 8) e' esportata.
+import { el, svg, mostra } from './dom.js';
+import { byte } from './formato.js';
+import { barreConfronto } from './grafici.js';
+import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
+
+// Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
+export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
+// L'opzione "Internet e' lento o si interrompe" di engine/catalog/domande.json.
+export const SINTOMO_INTERNET = 'internet';
+
+const DURATA_MISURA_MS = 70000;
+const ATTESA_DOPO_MISURA_MS = 400;
+const PROFILO_VUOTO = Object.freeze({ etichette: [], sintomi: [] });
+
+// ---------------------------------------------------------------- navigazione -----------------------------------
+
+const SCHERMATE = {
+  benvenuto: schermataBenvenuto,
+  misura: schermataMisura,
+  colloquio: schermataColloquio,
+  piano: (ctx) => schermataPiano(ctx),
+  applico: schermataApplico,
+  'prima-dopo': schermataPrimaDopo,
+  report: schermataReport,
+};
+
+// Per Task 8 (storico, varianti Tecnico): sostituisce o aggiunge la schermata di un passo.
+export function registraSchermata(passo, costruttore) {
+  SCHERMATE[passo] = costruttore;
+}
+
+export function schermata(passo, ctx) {
+  const costruttore = SCHERMATE[passo];
+  if (!costruttore) {
+    return el('section', { class: 'schermata' },
+      el('p', {}, 'Questa sezione non e\' ancora disponibile.'),
+      el('button', { type: 'button', class: 'secondario', onclick: () => torna(ctx) }, 'Indietro'));
+  }
+  return costruttore(ctx);
+}
+
+// Ogni schermata nuova parte dall'alto.
+function apri(passo, ctx) {
+  mostra(schermata(passo, ctx)).scrollTop = 0;
+}
+
+export function vaiA(ctx, passo) {
+  ctx.flusso.vai(passo);
+  apri(passo, ctx);
+}
+
+function torna(ctx) {
+  ctx.flusso.indietro();
+  apri(ctx.flusso.stato.passo, ctx);
+}
+
+// Dopo un'attesa si cambia schermata solo se l'utente e' ancora sul passo che l'ha avviata.
+const ancoraSu = (ctx, passo) => ctx.flusso.stato.passo === passo;
+
+// ---------------------------------------------------------------- pezzi comuni ----------------------------------
+
+export function erroriDi(busta) {
+  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
+  return errori.length ? errori : ['Il motore ha risposto in modo inatteso.'];
+}
+
+// Chiama il motore e restituisce { ok, dati, avvisi } oppure { ok:false, errori } senza mai lanciare.
+export async function chiedi(richiesta) {
+  try {
+    const b = await motore(richiesta);
+    if (b?.ok) return { ok: true, dati: b.dati, avvisi: Array.isArray(b.avvisi) ? b.avvisi.map(String) : [] };
+    return { ok: false, errori: erroriDi(b) };
+  } catch (e) {
+    return { ok: false, errori: [e.message] };
+  }
+}
+
+export function riquadroErrore(messaggi) {
+  const elenco = [messaggi].flat().filter(Boolean);
+  return el('div', { role: 'alert', class: 'riquadro-errore' },
+    elenco.length === 1 ? el('p', {}, elenco[0]) : el('ul', {}, elenco.map((m) => el('li', {}, m))));
+}
+
+export function riquadroAvvisi(avvisi) {
+  if (!avvisi?.length) return null;
+  return el('div', { class: 'riquadro-avvisi' }, el('ul', {}, avvisi.map((a) => el('li', {}, a))));
+}
+
+// Barra di avanzamento in SVG (niente attributi style). Senza valore e' indeterminata.
+export function barraAvanzamento({ indeterminata = false, etichetta = 'Avanzamento' } = {}) {
+  const riempimento = svg('rect', { class: 'barra-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
+  const attributi = { class: indeterminata ? 'barra indeterminata' : 'barra', role: 'progressbar', 'aria-label': etichetta };
+  if (!indeterminata) Object.assign(attributi, { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 });
+  const nodo = el('div', attributi,
+    svg('svg', { viewBox: '0 0 100 4', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      svg('rect', { class: 'barra-fondo', x: 0, y: 0, width: 100, height: 4 }), riempimento));
+  function imposta(percento) {
+    const p = Math.max(0, Math.min(100, Math.round(percento)));
+    riempimento.setAttribute('width', String(p));
+    nodo.setAttribute('aria-valuenow', String(p));
+  }
+  return { nodo, imposta };
+}
+
+// replaceChildren() trasformerebbe null in testo "null": qui i figli vuoti si saltano, come in el().
+function sostituisci(nodo, ...figli) {
+  nodo.replaceChildren(...figli.flat().filter((f) => f != null && f !== false));
+}
+
+const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'button', onclick, ...attrs }, testo);
+
+// ---------------------------------------------------------------- benvenuto -------------------------------------
+
+function schermataBenvenuto(ctx) {
+  return el('section', { class: 'schermata benvenuto' },
+    el('div', { class: 'mike' },
+      el('img', { class: 'avatar', src: 'img/avatar.png', alt: 'Mike', width: 220 }),
+      el('div', { class: 'fumetto' },
+        el('p', {}, 'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.'))),
+    el('div', { class: 'azioni' },
+      bottone('Iniziamo', () => {
+        ctx.dati = {};
+        vaiA(ctx, 'misura');
+      }),
+      bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario piccolo' })));
+}
+
+// ---------------------------------------------------------------- misura ----------------------------------------
+
+function schermataMisura(ctx) {
+  const barra = barraAvanzamento({ etichetta: 'Misura del PC' });
+  const esito = el('div', { class: 'esito' });
+  const sezione = el('section', { class: 'schermata misura' },
+    el('h1', {}, 'Misuro il PC'),
+    el('p', {}, 'Sto misurando il PC (circa un minuto)...'),
+    barra.nodo, esito);
+
+  const inizio = Date.now();
+  // Fino al 95% in 70 secondi; il 100% arriva solo con la risposta del motore.
+  const timer = setInterval(() => {
+    if (!ancoraSu(ctx, 'misura')) clearInterval(timer);
+    else barra.imposta(Math.min(95, ((Date.now() - inizio) / DURATA_MISURA_MS) * 95));
+  }, 250);
+
+  chiedi({ tipo: 'punteggio' }).then((r) => {
+    clearInterval(timer);
+    if (!ancoraSu(ctx, 'misura')) return;
+    if (!r.ok) {
+      sostituisci(esito, riquadroErrore(r.errori),
+        el('div', { class: 'azioni' },
+          bottone('Riprova', () => vaiA(ctx, 'misura')),
+          bottone('Continua senza misura', () => vaiA(ctx, 'colloquio'), { class: 'secondario' })));
+      return;
+    }
+    barra.imposta(100);
+    ctx.dati.punteggioPrima = r.dati;
+    ctx.dati.misuraPrima = r.dati?.misura ?? null;
+    setTimeout(() => { if (ancoraSu(ctx, 'misura')) vaiA(ctx, 'colloquio'); }, ATTESA_DOPO_MISURA_MS);
+  });
+  return sezione;
+}
+
+// ---------------------------------------------------------------- colloquio -------------------------------------
+
+// Il profilo come lo legge Read-CCProfiloCli: { etichette: [...], sintomi: [...] }.
+// risposte: { [id domanda]: true | false } per si-no, { [id]: [id opzioni] } per le scelte.
+export function costruisciProfilo(domande, risposte) {
+  const etichette = [];
+  const sintomi = [];
+  const aggiungi = (lista, v) => { if (v && !lista.includes(v)) lista.push(v); };
+  for (const d of domande ?? []) {
+    const r = risposte?.[d.id];
+    if (r === true && d.etichetta_se_si) aggiungi(etichette, d.etichetta_se_si);
+    if (Array.isArray(r)) {
+      for (const o of d.opzioni ?? []) if (r.includes(o.id)) aggiungi(sintomi, o.sintomo);
+    }
+  }
+  return { etichette, sintomi };
+}
+
+const siNo = (d) => d.tipo === 'si-no' || !(d.opzioni?.length);
+
+function schermataColloquio(ctx) {
+  const sezione = el('section', { class: 'schermata colloquio' });
+  const d = ctx.dati;
+  d.risposte ??= {};
+  d.indice ??= 0;
+
+  function finisci() {
+    d.profilo = costruisciProfilo(d.domande, d.risposte);
+    // Risposte nuove, piano nuovo.
+    delete d.piano;
+    delete d.scelte;
+    vaiA(ctx, 'piano');
+  }
+
+  function rispondi(valore) {
+    d.risposte[d.domande[d.indice].id] = valore;
+    if (d.indice + 1 >= d.domande.length) finisci();
+    else {
+      d.indice += 1;
+      disegna();
+    }
+  }
+
+  function bottoniSiNo(domanda) {
+    const nota = el('span', { class: 'nota' }, ' (rilevato automaticamente)');
+    const risposta = (testo, valore) => {
+      const suggerita = domanda.suggerimento === valore;
+      return el('button', {
+        type: 'button',
+        class: suggerita ? 'risposta suggerita' : 'risposta',
+        'aria-pressed': d.risposte[domanda.id] === valore ? 'true' : 'false',
+        onclick: () => rispondi(valore),
+      }, testo, suggerita ? nota : null);
+    };
+    return [risposta("Si'", true), risposta('No', false)];
+  }
+
+  function bottoniOpzioni(domanda) {
+    const scelte = new Set(d.risposte[domanda.id] ?? []);
+    const bottoni = domanda.opzioni.map((o) => el('button', {
+      type: 'button',
+      class: 'risposta opzione',
+      'aria-pressed': scelte.has(o.id) ? 'true' : 'false',
+      onclick: (ev) => {
+        if (scelte.has(o.id)) scelte.delete(o.id);
+        else scelte.add(o.id);
+        ev.currentTarget.setAttribute('aria-pressed', scelte.has(o.id) ? 'true' : 'false');
+      },
+    }, o.testo));
+    // Le risposte nell'ordine delle opzioni.
+    const avanti = bottone('Avanti', () => rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id)));
+    return [el('div', { class: 'opzioni' }, bottoni), avanti];
+  }
+
+  function disegna() {
+    const domanda = d.domande[d.indice];
+    sostituisci(sezione,
+      el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
+      el('h1', {}, domanda.testo),
+      domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
+      el('div', { class: 'risposte' }, siNo(domanda) ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
+      d.indice > 0
+        ? el('div', { class: 'azioni' }, bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' }))
+        : null);
+  }
+
+  async function carica() {
+    sostituisci(sezione, el('p', {}, 'Preparo le domande...'));
+    const r = await chiedi({ tipo: 'domande' });
+    if (!ancoraSu(ctx, 'colloquio')) return;
+    if (!r.ok) {
+      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      return;
+    }
+    d.domande = Array.isArray(r.dati) ? r.dati : [];
+    d.indice = 0;
+    if (d.domande.length === 0) finisci();
+    else disegna();
+  }
+
+  if (Array.isArray(d.domande) && d.domande.length) disegna();
+  else carica();
+  return sezione;
+}
+
+// ---------------------------------------------------------------- piano -----------------------------------------
+
+// Le voci scelte che non si possono annullare (servono la seconda conferma).
+export function scelteNonAnnullabili(piano, scelte) {
+  return (piano ?? []).filter((v) => scelte.has(v.id) && v.annullabile === false);
+}
+
+// Gli id scelti nell'ordine del piano.
+export function idScelti(piano, scelte) {
+  return (piano ?? []).filter((v) => scelte.has(v.id)).map((v) => v.id);
+}
+
+// Il pannello "non annullabile": Task 8 lo riusa con le sue azioni.
+export function pannelloNonAnnullabili(voci, { procedi, annulla }) {
+  return el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
+    el('p', { class: 'titolo-conferma' }, 'Queste azioni non si possono annullare:'),
+    el('ul', {}, voci.map((v) => el('li', {}, v.titolo))),
+    el('div', { class: 'azioni' },
+      bottone('Ho capito, procedi', procedi),
+      bottone('Torna alle scelte', annulla, { class: 'secondario' })));
+}
+
+function rigaPiano(voce, scelte, modalita, cambia) {
+  const id = `voce-${voce.id}`;
+  const dettagli = [];
+  if (voce.tipo === 'pulizia' && typeof voce.byte === 'number') {
+    dettagli.push(`${byte(voce.byte)} da liberare`, `${voce.file ?? 0} file`);
+  }
+  if (voce.annullabile === false) dettagli.push('non si puo\' annullare');
+  if (voce.riavvio) dettagli.push('richiede il riavvio');
+  return el('li', { class: voce.in_evidenza ? 'voce-piano in-evidenza' : 'voce-piano' },
+    el('input', {
+      type: 'checkbox', id, class: 'interruttore', checked: scelte.has(voce.id),
+      onchange: (ev) => cambia(voce.id, ev.currentTarget.checked),
+    }),
+    el('label', { for: id },
+      el('span', { class: 'voce-titolo' }, voce.titolo),
+      el('span', { class: 'voce-spiegazione' }, voce.spiegazione),
+      dettagli.length ? el('span', { class: 'voce-dettagli' }, dettagli.join(' - ')) : null),
+    modalita === 'tecnico' ? el('span', { class: 'livello' }, voce.livello) : null);
+}
+
+function schedaRete() {
+  const stato = el('div', { class: 'stato-rete', 'aria-live': 'polite' });
+  const bottoni = [];
+  async function esegui(richiesta, attesa) {
+    for (const b of bottoni) b.disabled = true;
+    sostituisci(stato, el('p', {}, attesa));
+    const r = await chiedi(richiesta);
+    for (const b of bottoni) b.disabled = false;
+    if (!r.ok) {
+      sostituisci(stato, riquadroErrore(r.errori));
+      return;
+    }
+    const risultati = Array.isArray(r.dati?.risultati) ? r.dati.risultati : [];
+    sostituisci(stato,
+      el('ul', { class: 'risultati-rete' }, risultati.map((x) => {
+        const s = String(x.stato ?? '');
+        return el('li', {},
+          el('span', { class: `stato stato-${s.toLowerCase()}` }, s),
+          el('strong', {}, x.titolo ?? ''), ' ', x.messaggio ?? '');
+      })),
+      riquadroAvvisi(r.avvisi));
+  }
+  bottoni.push(
+    bottone('Diagnosi completa', () => esegui({ tipo: 'rete', completa: true }, 'Controllo la connessione...')),
+    bottone('Controlla per 5 minuti', () => esegui({ tipo: 'monitora', minuti: 5, intervallo: 30 }, 'Controllo la connessione per 5 minuti...'), { class: 'secondario' }));
+  return el('div', { class: 'scheda scheda-rete' },
+    el('h2', {}, 'Controllo approfondito di internet'),
+    el('p', {}, 'Hai detto che internet si blocca: posso controllarlo meglio.'),
+    el('div', { class: 'azioni' }, bottoni),
+    stato);
+}
+
+// La schermata del piano, anche per la modalita' Tecnico (colonna livello): Task 8 passa { modalita }.
+// Riusa ctx.dati.piano e ctx.dati.scelte se ci sono (es. dopo un UAC rifiutato).
+export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ctx, 'applico') } = {}) {
+  const d = ctx.dati;
+  const sezione = el('section', { class: `schermata piano piano-${modalita}` });
+
+  function disegna() {
+    const piano = d.piano;
+    const errore = d.erroreApplica;
+    delete d.erroreApplica;
+    const conferma = el('div', { class: 'conferma' });
+    const applica = el('button', { type: 'button' });
+    const aggiorna = () => {
+      const n = idScelti(piano, d.scelte).length;
+      applica.textContent = `Applica le modifiche scelte (${n})`;
+      applica.disabled = n === 0;
+    };
+    const cambia = (id, acceso) => {
+      if (acceso) d.scelte.add(id);
+      else d.scelte.delete(id);
+      sostituisci(conferma);
+      aggiorna();
+    };
+    applica.addEventListener('click', () => {
+      const nonAnnullabili = scelteNonAnnullabili(piano, d.scelte);
+      if (nonAnnullabili.length === 0) {
+        dopo();
+        return;
+      }
+      sostituisci(conferma, pannelloNonAnnullabili(nonAnnullabili, {
+        procedi: () => dopo(),
+        annulla: () => sostituisci(conferma),
+      }));
+    });
+    aggiorna();
+    const internet = (d.profilo?.sintomi ?? []).includes(SINTOMO_INTERNET);
+    sostituisci(sezione,
+      el('h1', {}, 'Ecco cosa posso sistemare'),
+      errore ? riquadroErrore(errore) : null,
+      piano.length
+        ? el('p', {}, 'Le modifiche sono tutte attive: togli quelle che non vuoi.')
+        : el('p', {}, 'Non ho trovato niente da sistemare: questo PC e\' gia\' in ordine.'),
+      riquadroAvvisi(d.avvisiPiano),
+      el('ul', { class: 'elenco-piano' }, piano.map((v) => rigaPiano(v, d.scelte, modalita, cambia))),
+      internet ? schedaRete() : null,
+      el('div', { class: 'azioni' }, applica),
+      conferma);
+  }
+
+  async function carica() {
+    sostituisci(sezione, el('p', {}, 'Preparo il piano...'));
+    const passo = ctx.flusso.stato.passo;
+    const r = await chiedi({ tipo: 'piano', profilo: d.profilo ?? PROFILO_VUOTO });
+    if (!ancoraSu(ctx, passo)) return;
+    if (!r.ok) {
+      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      return;
+    }
+    d.piano = Array.isArray(r.dati) ? r.dati : [];
+    d.avvisiPiano = r.avvisi;
+    d.scelte = new Set(d.piano.map((v) => v.id));
+    disegna();
+  }
+
+  if (Array.isArray(d.piano)) {
+    d.scelte ??= new Set(d.piano.map((v) => v.id));
+    disegna();
+  } else {
+    carica();
+  }
+  return sezione;
+}
+
+// ---------------------------------------------------------------- applico ---------------------------------------
+
+// Applica le scelte del piano (o le azioni indicate) e poi rifa' il punteggio per il "dopo".
+// Restituisce { ok:true, sessione, avvisi } oppure { ok:false, uac, errori }; non lancia mai.
+export async function applicaScelte(ctx, { azioni, profilo, punteggioDopo = true } = {}) {
+  const d = ctx.dati;
+  const richiesta = {
+    tipo: 'applica',
+    azioni: azioni ?? idScelti(d.piano, d.scelte ?? new Set()),
+    profilo: profilo ?? d.profilo ?? PROFILO_VUOTO,
+  };
+  const r = await chiedi(richiesta);
+  if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
+  d.sessione = r.dati;
+  d.avvisiApplica = r.avvisi;
+  if (punteggioDopo) {
+    const p = await chiedi({ tipo: 'punteggio' });
+    if (p.ok) d.punteggioDopo = p.dati;
+    else d.avvisiApplica = [...d.avvisiApplica, ...p.errori];
+  }
+  return { ok: true, sessione: d.sessione, avvisi: d.avvisiApplica };
+}
+
+function schermataApplico(ctx) {
+  const barra = barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' });
+  const sezione = el('section', { class: 'schermata applico' },
+    el('h1', {}, 'Ci siamo quasi'),
+    el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
+    barra.nodo);
+  applicaScelte(ctx).then((esito) => {
+    if (!ancoraSu(ctx, 'applico')) return;
+    if (esito.ok) {
+      vaiA(ctx, 'prima-dopo');
+      return;
+    }
+    // Il piano torna con le scelte di prima e il messaggio.
+    ctx.dati.erroreApplica = esito.errori;
+    vaiA(ctx, 'piano');
+  });
+  return sezione;
+}
+
+// ---------------------------------------------------------------- prima / dopo ----------------------------------
+
+const VOCI_CONFRONTO = [
+  { campo: 'ram_usata_pct', etichetta: 'RAM usata', unita: '%', meglio: 'meno' },
+  { campo: 'processi', etichetta: 'Processi', unita: '', meglio: 'meno' },
+  { campo: 'avvio_attivi', etichetta: "Programmi all'avvio", unita: '', meglio: 'meno' },
+  { campo: 'servizi_automatici_attivi', etichetta: 'Servizi automatici', unita: '', meglio: 'meno' },
+  { campo: 'spazio_libero_gb', etichetta: 'Spazio libero', unita: 'GB', meglio: 'piu' },
+];
+
+const numerico = (v) => typeof v === 'number' && Number.isFinite(v);
+
+// Le righe per grafici.barreConfronto da due misure (Get-CCMeasure); salta i valori che mancano.
+export function righeConfronto(prima, dopo) {
+  if (!prima || !dopo) return [];
+  return VOCI_CONFRONTO
+    .filter((v) => numerico(prima[v.campo]) && numerico(dopo[v.campo]))
+    .map((v) => ({ etichetta: v.etichetta, prima: prima[v.campo], dopo: dopo[v.campo], unita: v.unita, meglio: v.meglio }));
+}
+
+function blocchiPunteggio(prima, dopo) {
+  const blocco = (valore, nome) => el('div', { class: 'punteggio' },
+    el('span', { class: 'punteggio-numero' }, numerico(valore) ? String(valore) : '-'),
+    el('span', { class: 'punteggio-nome' }, nome));
+  return el('div', { class: 'punteggi', 'aria-label': 'Punteggio su 100' },
+    blocco(prima, 'prima'), el('span', { class: 'freccia', 'aria-hidden': 'true' }, '→'), blocco(dopo, 'dopo'));
+}
+
+function schermataPrimaDopo(ctx) {
+  const d = ctx.dati;
+  const sessione = d.sessione ?? {};
+  const prima = d.misuraPrima ?? d.punteggioPrima?.misura ?? sessione.misura_prima;
+  const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
+  const righe = righeConfronto(prima, dopo);
+  const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto');
+  const liberati = (sessione.voci ?? [])
+    .filter((v) => v.esito === 'fatto' && numerico(v.dettaglio?.liberati_byte))
+    .reduce((t, v) => t + v.dettaglio.liberati_byte, 0);
+
+  return el('section', { class: 'schermata prima-dopo' },
+    el('h1', {}, 'Prima e dopo'),
+    blocchiPunteggio(d.punteggioPrima?.punteggio, d.punteggioDopo?.punteggio),
+    el('p', { class: 'sotto-punteggio' }, 'Punteggio su 100. Ecco i numeri da cui nasce:'),
+    righe.length ? barreConfronto(righe) : el('p', {}, 'I numeri del confronto non sono disponibili.'),
+    liberati > 0 ? el('p', {}, `Spazio liberato: ${byte(liberati)}.`) : null,
+    sessione.misura_dopo_attesa === true ? el('p', { class: 'nota-riavvio' }, 'Il tempo di avvio si confronta dopo il prossimo riavvio.') : null,
+    fallite.length
+      ? el('div', { class: 'fallite' },
+        el('p', {}, 'Queste modifiche non sono riuscite:'),
+        el('ul', {}, fallite.map((v) => el('li', {}, v.titolo ?? v.id_azione, v.errore ? `: ${v.errore}` : ''))))
+      : null,
+    sessione.punto_ripristino === false && sessione.punto_ripristino_motivo
+      ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${sessione.punto_ripristino_motivo}`)
+      : null,
+    riquadroAvvisi(d.avvisiApplica),
+    el('div', { class: 'azioni' }, bottone('Vedi il report', () => vaiA(ctx, 'report'))));
+}
+
+// ---------------------------------------------------------------- report ----------------------------------------
+
+const nomeFile = (percorso) => String(percorso).split(/[\\/]/).pop();
+
+function schermataReport(ctx) {
+  const d = ctx.dati;
+  const sezione = el('section', { class: 'schermata report' }, el('h1', {}, 'Il report'));
+  const corpo = el('div', {});
+  const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
+  sezione.append(corpo, esito);
+
+  async function prova(operazione, fatto) {
+    sostituisci(esito);
+    try {
+      if (await operazione()) sostituisci(esito, el('p', { role: 'status' }, fatto));
+    } catch (e) {
+      sostituisci(esito, riquadroErrore(e.message));
+    }
+  }
+
+  function disegna() {
+    const html = d.report.html;
+    sostituisci(corpo,
+      el('p', {}, 'Il report e\' pronto: lo puoi aprire, stampare o conservare.'),
+      el('p', { class: 'percorso' }, html),
+      el('div', { class: 'azioni' },
+        bottone('Apri il report', () => prova(async () => { await apriPercorso(html); return false; })),
+        bottone('Salva una copia...', () => prova(async () => {
+          const destinazione = await scegliDestinazione({
+            defaultPath: nomeFile(html),
+            filters: [{ name: 'Report', extensions: ['html'] }],
+          });
+          if (!destinazione) return false;
+          await salvaCopia(html, destinazione);
+          return true;
+        }, 'Copia salvata.'), { class: 'secondario' })));
+  }
+
+  async function carica() {
+    if (!d.sessione?.id) {
+      sostituisci(corpo, riquadroErrore('Nessuna sessione da raccontare nel report.'));
+      return;
+    }
+    sostituisci(corpo, el('p', {}, 'Preparo il report...'));
+    const r = await chiedi({ tipo: 'report', sessione: d.sessione.id, cliente: '' });
+    if (!ancoraSu(ctx, 'report')) return;
+    if (!r.ok || !r.dati?.html) {
+      sostituisci(corpo, riquadroErrore(r.ok ? 'Il report non e\' stato creato.' : r.errori), bottone('Riprova', carica));
+      return;
+    }
+    d.report = r.dati;
+    disegna();
+  }
+
+  if (d.report?.html) disegna();
+  else carica();
+  return sezione;
+}
+

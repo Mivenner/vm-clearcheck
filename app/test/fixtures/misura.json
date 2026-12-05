@@ -1,0 +1,17 @@
+{
+  "data": "<b>x</b>",
+  "avvio_s": 48.3,
+  "avvio_principale_s": 31.2,
+  "ram_usata_pct": 71.4,
+  "ram_totale_gb": 7.9,
+  "processi": 212,
+  "avvio_attivi": 14,
+  "servizi_automatici_attivi": 96,
+  "spazio_libero_gb": 18.6,
+  "spazio_libero_pct": 7.8,
+  "rete": {
+    "critici": 0,
+    "avvisi": 1
+  },
+  "salvata": true
+}

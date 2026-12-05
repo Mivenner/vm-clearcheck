@@ -1,0 +1,47 @@
+{
+  "misura": {
+    "data": "2026-12-05T10:15:00",
+    "avvio_s": 48.3,
+    "avvio_principale_s": 31.2,
+    "ram_usata_pct": 71.4,
+    "ram_totale_gb": 7.9,
+    "processi": 212,
+    "avvio_attivi": 14,
+    "servizi_automatici_attivi": 96,
+    "spazio_libero_gb": 18.6,
+    "spazio_libero_pct": 7.8,
+    "rete": {
+      "critici": 0,
+      "avvisi": 1
+    },
+    "salvata": true
+  },
+  "punteggio": 48,
+  "penalita": [
+    {
+      "voce": "avvio_s",
+      "punti": 6,
+      "motivo": "Il PC impiega 48.3 secondi ad avviarsi (oltre 30)."
+    },
+    {
+      "voce": "ram_usata_pct",
+      "punti": 11,
+      "motivo": "La memoria (RAM) e' usata al 71.4% (oltre il 50%)."
+    },
+    {
+      "voce": "avvio_attivi",
+      "punti": 12,
+      "motivo": "<b>x</b>"
+    },
+    {
+      "voce": "spazio_libero_pct",
+      "punti": 20,
+      "motivo": "Resta libero solo il 7.8% del disco (sotto il 15%)."
+    },
+    {
+      "voce": "rete",
+      "punti": 3,
+      "motivo": "La rete ha 0 problemi gravi e 1 avvisi."
+    }
+  ]
+}

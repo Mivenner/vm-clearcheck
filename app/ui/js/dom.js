@@ -11,11 +11,11 @@ function urlSicuro(valore) {
   return !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('//');
 }
 
-export function el(tag, attrs = {}, ...figli) {
-  if (TAG_VIETATI.has(String(tag).toLowerCase())) {
-    throw new Error(`Elemento non consentito: ${tag}`);
-  }
-  const nodo = document.createElement(tag);
+// Elementi SVG che possono riscrivere attributi (animazioni) o ospitare HTML: mai.
+const TAG_VIETATI_SVG = new Set([...TAG_VIETATI, 'foreignobject', 'animate', 'set', 'animatemotion', 'animatetransform']);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function imposta(nodo, attrs) {
   for (const [chiave, valore] of Object.entries(attrs ?? {})) {
     const k = chiave.toLowerCase();
     if (!NOME_ATTR.test(chiave) || ATTR_VIETATI.has(k)) {
@@ -33,12 +33,35 @@ export function el(tag, attrs = {}, ...figli) {
       nodo.setAttribute(chiave, valore === true ? '' : String(valore));
     }
   }
+}
+
+function aggiungi(nodo, figli) {
   for (const figlio of figli.flat()) {
     if (figlio == null || figlio === false) continue;
     nodo.append(typeof figlio === 'string' || typeof figlio === 'number'
       ? document.createTextNode(String(figlio))
       : figlio);
   }
+}
+
+export function el(tag, attrs = {}, ...figli) {
+  if (TAG_VIETATI.has(String(tag).toLowerCase())) {
+    throw new Error(`Elemento non consentito: ${tag}`);
+  }
+  const nodo = document.createElement(tag);
+  imposta(nodo, attrs);
+  aggiungi(nodo, figli);
+  return nodo;
+}
+
+// Come el(), ma nel namespace SVG (grafici e barre): stesse regole, il testo resta testo.
+export function svg(tag, attrs = {}, ...figli) {
+  if (TAG_VIETATI_SVG.has(String(tag).toLowerCase())) {
+    throw new Error(`Elemento non consentito: ${tag}`);
+  }
+  const nodo = document.createElementNS(SVG_NS, tag);
+  imposta(nodo, attrs);
+  aggiungi(nodo, figli);
   return nodo;
 }
 
