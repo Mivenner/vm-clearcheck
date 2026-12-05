@@ -121,9 +121,27 @@ pub async fn importa_licenza(
 #[tauri::command]
 pub async fn apri_percorso(app: AppHandle, percorso: String) -> Result<(), String> {
     let p = dentro_cartella_dati(Path::new(&percorso), &cartella_dati_predefinita())?;
-    app.opener()
-        .open_path(p.to_string_lossy(), None::<&str>)
-        .map_err(|e| format!("Non si riesce ad aprire {}: {e}", p.display()))
+    if !apribile(&p) {
+        return Err(format!(
+            "Si aprono solo cartelle e report (html, json o pdf): {}.",
+            p.display()
+        ));
+    }
+    // L'apertura passa da ShellExecute: thread a parte, con COM inizializzato.
+    tauri::async_runtime::spawn_blocking(move || {
+        con_com(|| app.opener().open_path(p.to_string_lossy(), None::<&str>))
+            .map_err(|e| format!("Non si riesce ad aprire {}: {e}", p.display()))
+    })
+    .await
+    .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))?
+}
+
+#[cfg(windows)]
+use motore_client::con_com;
+
+#[cfg(not(windows))]
+fn con_com<T>(f: impl FnOnce() -> T) -> T {
+    f()
 }
 
 #[tauri::command]
@@ -133,9 +151,7 @@ pub async fn salva_copia(origine: String, destinazione: String) -> Result<(), St
         return Err(format!("{} non e' un file.", o.display()));
     }
     let d = PathBuf::from(destinazione);
-    if !d.is_absolute() {
-        return Err("Scegliere dove salvare la copia.".into());
-    }
+    destinazione_valida(&o, &d)?;
     tauri::async_runtime::spawn_blocking(move || {
         std::fs::copy(&o, &d)
             .map(|_| ())
@@ -191,7 +207,8 @@ fn scrivi_profilo(profilo: &Value) -> Result<PathBuf, String> {
 }
 
 /// La `Richiesta` del motore dal JSON dell'interfaccia: `{ tipo, ...campi }`, con `tipo` il nome
-/// della variante in snake_case e i campi con i nomi di `Richiesta`. Per `piano` e `applica`
+/// della variante in snake_case e i campi con i nomi di `Richiesta` (tranne `importa_licenza`,
+/// rifiutato: ha il suo comando). Per `piano` e `applica`
 /// `profilo` e' un oggetto JSON: lo salva `salva_profilo`, che restituisce il percorso del file.
 pub fn richiesta_da_json(
     v: Value,
@@ -243,9 +260,13 @@ pub fn richiesta_da_json(
             sessione: campo(&campi, "sessione", "un testo", testo)?,
             cliente: campo(&campi, "cliente", "un testo", testo)?,
         },
-        "importa_licenza" => Richiesta::ImportaLicenza {
-            percorso: PathBuf::from(campo(&campi, "percorso", "un testo", testo)?),
-        },
+        // Solo dal comando `importa_licenza`, che dopo ricarica la licenza: da qui la modalita'
+        // dell'app non corrisponderebbe piu' alla licenza sul disco.
+        "importa_licenza" => {
+            return Err(format!(
+                "{NON_VALIDA}: \"importa_licenza\" ha un comando suo, non passa dal motore."
+            ))
+        }
         altro => return Err(format!("{NON_VALIDA}: tipo \"{altro}\" sconosciuto.")),
     };
     Ok(r)
@@ -285,6 +306,37 @@ fn testo(v: &Value) -> Option<String> {
 
 fn elenco_di_testi(v: &Value) -> Option<Vec<String>> {
     v.as_array()?.iter().map(testo).collect()
+}
+
+/// Una copia di report va solo in un file con la stessa estensione (html, json o pdf).
+pub fn destinazione_valida(origine: &Path, destinazione: &Path) -> Result<(), String> {
+    if !destinazione.is_absolute() {
+        return Err("Scegliere dove salvare la copia.".into());
+    }
+    match (estensione_report(origine), estensione(destinazione)) {
+        (Some(o), Some(d)) if o == d => Ok(()),
+        _ => Err(format!(
+            "Si possono salvare solo copie dei report (html, json o pdf), con la stessa estensione: {}.",
+            destinazione.display()
+        )),
+    }
+}
+
+const ESTENSIONI_REPORT: [&str; 3] = ["html", "json", "pdf"];
+
+fn estensione(p: &Path) -> Option<String> {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+fn estensione_report(p: &Path) -> Option<String> {
+    estensione(p).filter(|e| ESTENSIONI_REPORT.contains(&e.as_str()))
+}
+
+/// Si aprono solo cartelle e report (html, json, pdf), mai programmi o collegamenti.
+pub fn apribile(percorso: &Path) -> bool {
+    percorso.is_dir() || (percorso.is_file() && estensione_report(percorso).is_some())
 }
 
 /// Il percorso reale (canonico) di `percorso`, solo se sta dentro `base`.
@@ -350,7 +402,6 @@ mod test {
                 "voce",
             ),
             (json!({"tipo": "report", "sessione": "s"}), "cliente"),
-            (json!({"tipo": "importa_licenza"}), "percorso"),
             (json!({"tipo": "rete", "completa": "si"}), "completa"),
         ];
         for (v, campo) in casi {
@@ -444,12 +495,6 @@ mod test {
                     cliente: "Rossi".into(),
                 },
             ),
-            (
-                json!({"tipo": "importa_licenza", "percorso": "E:/tecnico.lic"}),
-                Richiesta::ImportaLicenza {
-                    percorso: PathBuf::from("E:/tecnico.lic"),
-                },
-            ),
         ];
         for (v, attesa) in casi {
             assert_eq!(richiesta_da_json(v, senza_profilo).unwrap(), attesa);
@@ -513,5 +558,100 @@ mod test {
         let base = tempfile::tempdir().unwrap();
         let e = dentro_cartella_dati(&base.path().join("non-c-e.html"), base.path()).unwrap_err();
         assert!(e.contains("non-c-e.html"), "{e}");
+    }
+
+    #[test]
+    fn importa_licenza_rifiutata_dal_comando_motore() {
+        // Solo il comando `importa_licenza` importa (e poi ricarica la licenza).
+        for v in [
+            json!({"tipo": "importa_licenza", "percorso": "E:/tecnico.lic"}),
+            json!({"tipo": "importa_licenza"}),
+        ] {
+            let e = richiesta_da_json(v.clone(), senza_profilo).unwrap_err();
+            assert!(e.contains("importa_licenza"), "{v}: {e}");
+            assert!(e.starts_with("Richiesta non valida"), "{v}: {e}");
+        }
+    }
+
+    #[test]
+    fn copia_con_la_stessa_estensione_del_report_accettata() {
+        for (o, d) in [
+            ("C:/dati/report/r.html", "C:/Users/a/Desktop/copia.html"),
+            ("C:/dati/report/r.PDF", "C:/Users/a/Desktop/copia.pdf"),
+            ("C:/dati/report/r.json", "C:/Users/a/Desktop/copia.JSON"),
+        ] {
+            let (o, d) = (assoluto(o), assoluto(d));
+            assert!(
+                destinazione_valida(&o, &d).is_ok(),
+                "{} -> {}",
+                o.display(),
+                d.display()
+            );
+        }
+    }
+
+    #[test]
+    fn copia_con_estensione_diversa_o_non_di_report_rifiutata() {
+        for (o, d) in [
+            // Estensione diversa da quella del report.
+            (
+                "C:/dati/report/r.html",
+                "C:/Users/a/Esecuzione automatica/x.bat",
+            ),
+            ("C:/dati/report/r.html", "C:/Users/a/Desktop/copia.pdf"),
+            ("C:/dati/report/r.html", "C:/Users/a/Desktop/copia"),
+            ("C:/dati/report/r.html", "C:/Users/a/Desktop/copia.html.lnk"),
+            // Origine che non e' un report.
+            (
+                "C:/dati/licenze/tecnico.lic",
+                "C:/Users/a/Desktop/tecnico.lic",
+            ),
+            ("C:/dati/report/r.ps1", "C:/Users/a/Desktop/r.ps1"),
+            ("C:/dati/report/r", "C:/Users/a/Desktop/r"),
+        ] {
+            let (o, d) = (assoluto(o), assoluto(d));
+            let e = destinazione_valida(&o, &d).unwrap_err();
+            assert!(
+                e.contains("html, json o pdf"),
+                "{} -> {}: {e}",
+                o.display(),
+                d.display()
+            );
+        }
+    }
+
+    #[test]
+    fn copia_in_percorso_relativo_rifiutata() {
+        let e = destinazione_valida(&assoluto("C:/dati/report/r.html"), Path::new("copia.html"))
+            .unwrap_err();
+        assert!(e.contains("Scegliere"), "{e}");
+    }
+
+    #[test]
+    fn si_aprono_solo_cartelle_e_report() {
+        let base = tempfile::tempdir().unwrap();
+        assert!(apribile(base.path()));
+        for (nome, atteso) in [
+            ("r.html", true),
+            ("r.PDF", true),
+            ("r.json", true),
+            ("x.exe", false),
+            ("x.ps1", false),
+            ("x.lnk", false),
+            ("senza-estensione", false),
+        ] {
+            let f = base.path().join(nome);
+            std::fs::write(&f, "x").unwrap();
+            assert_eq!(apribile(&f), atteso, "{nome}");
+        }
+    }
+
+    /// Un percorso assoluto sia su Windows sia altrove (nei test di `destinazione_valida`).
+    fn assoluto(p: &str) -> PathBuf {
+        if cfg!(windows) {
+            PathBuf::from(p)
+        } else {
+            PathBuf::from(p.replacen("C:", "", 1))
+        }
     }
 }

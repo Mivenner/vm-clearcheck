@@ -124,7 +124,7 @@ pub(crate) fn leggi_uscita(percorso: &Path, codice: Option<i32>) -> Result<Esito
 }
 
 #[cfg(windows)]
-pub use windows::EsecutoreWindows;
+pub use windows::{con_com, EsecutoreWindows};
 
 #[cfg(windows)]
 mod windows {
@@ -224,6 +224,23 @@ mod windows {
         s.encode_wide().chain(std::iter::once(0)).collect()
     }
 
+    /// Esegue `f` con COM inizializzato sul thread (STA, come chiede ShellExecute), poi lo chiude.
+    pub fn con_com<T>(f: impl FnOnce() -> T) -> T {
+        // SAFETY: nessun requisito; se riesce (S_OK o S_FALSE) va chiuso con CoUninitialize.
+        let com = unsafe {
+            CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            )
+        };
+        let risultato = f();
+        if com >= 0 {
+            // SAFETY: bilancia il CoInitializeEx riuscito qui sopra, sullo stesso thread.
+            unsafe { CoUninitialize() };
+        }
+        risultato
+    }
+
     /// Lancia PowerShell con l'UAC, aspetta la fine e restituisce il codice d'uscita.
     fn esegui_elevato(ps: &Path, parametri: &str) -> Result<i32, ErroreMotore> {
         let verbo = largo(OsStr::new("runas"));
@@ -237,23 +254,13 @@ mod windows {
         info.lpFile = file.as_ptr();
         info.lpParameters = parametri.as_ptr();
         info.nShow = SW_HIDE;
-        // ShellExecuteExW vuole COM inizializzato sul thread (STA, come chiede la documentazione).
-        // SAFETY: nessun requisito; se riesce (S_OK o S_FALSE) va chiuso con CoUninitialize.
-        let com = unsafe {
-            CoInitializeEx(
-                std::ptr::null(),
-                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
-            )
-        };
-        // SAFETY: `info` e le stringhe a cui punta restano vive per tutta la chiamata.
-        let avviato = unsafe { ShellExecuteExW(&mut info) };
-        // Subito, prima che altro possa cambiare l'ultimo errore del thread.
-        // SAFETY: nessun requisito.
-        let errore = unsafe { GetLastError() };
-        if com >= 0 {
-            // SAFETY: bilancia il CoInitializeEx riuscito qui sopra, sullo stesso thread.
-            unsafe { CoUninitialize() };
-        }
+        let (avviato, errore) = con_com(|| {
+            // SAFETY: `info` e le stringhe a cui punta restano vive per tutta la chiamata.
+            let avviato = unsafe { ShellExecuteExW(&mut info) };
+            // Subito, prima che altro possa cambiare l'ultimo errore del thread.
+            // SAFETY: nessun requisito.
+            (avviato, unsafe { GetLastError() })
+        });
         if avviato == 0 {
             if errore == ERROR_CANCELLED {
                 return Err(ErroreMotore::UacRifiutato);

@@ -16,9 +16,9 @@ mod quota;
 
 pub use busta::{interpreta, Busta, Esito};
 pub use comandi::{argomenti, richiede_admin, Contesto, Modalita, Richiesta};
-#[cfg(windows)]
-pub use esegui::EsecutoreWindows;
 pub use esegui::{cartella_dati_predefinita, esegui_richiesta, Esecutore};
+#[cfg(windows)]
+pub use esegui::{con_com, EsecutoreWindows};
 pub use quota::{quota_argomento, riga_di_comando};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
