@@ -45,6 +45,7 @@ AfterAll {
     $env:VMCC_DATA = $script:VecchioData
     $env:VMCC_FORCE_NONADMIN = $script:VecchioNonAdmin
     if ($script:DatiE2E -and (Test-Path -LiteralPath $script:DatiE2E)) { Remove-Item -LiteralPath $script:DatiE2E -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($script:DatiE2E -and (Test-Path -LiteralPath ($script:DatiE2E + '-profilo.json'))) { Remove-Item -LiteralPath ($script:DatiE2E + '-profilo.json') -Force -ErrorAction SilentlyContinue }
 }
 
 Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
@@ -56,8 +57,8 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
         $pa.Json.dati.PSObject.Properties.Name | Should -Contain 'stampa'
 
         # 2. profilo con il sintomo "avvio" e piano per il cliente
-        $fileProfilo = Join-Path $script:DatiE2E 'profilo.json'
-        $null = New-Item -ItemType Directory -Path $script:DatiE2E -Force
+        # Il profilo sta fuori dalla cartella dati: un file estraneo li' dentro la renderebbe "non nostra".
+        $fileProfilo = $script:DatiE2E + '-profilo.json'
         [System.IO.File]::WriteAllText($fileProfilo, '{"etichette":[],"sintomi":["avvio"]}')
         $pi = Invoke-CCCliE2E -Argomenti @('-Comando', 'piano', '-Modalita', 'cliente', '-Profilo', $fileProfilo)
         $pi.Codice | Should -Be 0
@@ -76,7 +77,7 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
 
         $ap = Invoke-CCCliE2E -Argomenti @('-Comando', 'applica', '-Modalita', 'cliente', '-Profilo', $fileProfilo, '-Azioni', ($ids -join ','), '-Secondi', '5')
         $ap.Json | Should -Not -BeNullOrEmpty
-        $ap.Json.ok | Should -BeTrue
+        $ap.Json.ok | Should -BeTrue -Because ($ap.Json.errori -join ' ')
         $ap.Codice | Should -BeIn @(0, 1)
         $sess = $ap.Json.dati
         $sess.id | Should -Match '^\d{8}-\d{6}-[A-Za-z0-9]{4}$'
