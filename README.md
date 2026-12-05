@@ -208,7 +208,7 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
 
 1. **Una sola volta, genera le chiavi fuori dal repository** (lo strumento rifiuta qualunque cartella dentro un repository git):
    `nuova-licenza genera-chiavi --cartella <DIR>` crea `vmcc-privata.key` (la chiave privata, base64) e `chiave-pubblica.txt`, e non sovrascrive file esistenti. La chiave privata va tenuta fuori dal repository e con una copia di sicurezza offline (chiavetta o supporto custodito altrove): se si perde non si possono piu' emettere licenze, se trapela chiunque puo' farle. Su Linux e macOS il file ha permessi `0600`; su Windows ha i permessi predefiniti della cartella, quindi scegli una cartella solo tua.
-2. **Incorpora la chiave pubblica**: copia `chiave-pubblica.txt` in `crates/licenza/chiave-pubblica.txt` e committalo. Subito dopo aggiorna il test `chiave_incorporata_vuota_e_none` in `crates/licenza`, che oggi verifica che il file sia vuoto e fallirebbe.
+2. **Incorpora la chiave pubblica**: copia `chiave-pubblica.txt` in `crates/licenza/chiave-pubblica.txt` e committalo. Non serve cambiare nessun test: i test di `crates/licenza` provano la lettura della chiave su testi di prova e non guardano il contenuto del file.
 3. **Emetti una licenza**:
    `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --mesi 12 --permessi tecnico --uscita tecnico.lic`
    Il nome ha da 1 a 80 caratteri; `--mesi` va da 1 a 36 (predefinito 12); `--id` e' casuale se manca; non sovrascrive `--uscita`. Il tecnico mette `tecnico.lic` accanto all'eseguibile o la importa con `importa-licenza`.

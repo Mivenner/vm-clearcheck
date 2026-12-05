@@ -46,9 +46,13 @@ impl fmt::Display for ErroreLicenza {
         match self {
             ErroreLicenza::Formato(d) => write!(f, "File di licenza non valido: {d}."),
             ErroreLicenza::Firma => write!(f, "Firma della licenza non valida."),
-            ErroreLicenza::Scaduta(d) => write!(f, "Licenza scaduta il {d}."),
+            ErroreLicenza::Scaduta(d) => write!(f, "Licenza scaduta il {}.", data_italiana(d)),
             ErroreLicenza::NonAncoraValida(d) => {
-                write!(f, "Licenza non ancora valida: valida dal {d}.")
+                write!(
+                    f,
+                    "Licenza non ancora valida: valida dal {}.",
+                    data_italiana(d)
+                )
             }
             ErroreLicenza::ChiaveMancante => write!(
                 f,
@@ -71,9 +75,25 @@ const CHIAVE_PUBBLICA_B64: &str = include_str!("../chiave-pubblica.txt");
 const FORMATO_DATA: &[time::format_description::BorrowedFormatItem<'static>] =
     time::macros::format_description!("[year]-[month]-[day]");
 
+/// `AAAA-MM-GG` diventa `GG/MM/AAAA`; un testo diverso resta com'e'.
+pub fn data_italiana(iso: &str) -> String {
+    let b = iso.as_bytes();
+    let cifre = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    if b.len() == 10 && b[4] == b'-' && b[7] == b'-' && cifre(0..4) && cifre(5..7) && cifre(8..10) {
+        format!("{}/{}/{}", &iso[8..10], &iso[5..7], &iso[0..4])
+    } else {
+        iso.to_string()
+    }
+}
+
 /// Chiave pubblica compilata nell'app; `None` se il file e' vuoto o non valido.
 pub fn chiave_pubblica_incorporata() -> Option<[u8; 32]> {
-    let testo = CHIAVE_PUBBLICA_B64.trim();
+    decodifica_chiave(CHIAVE_PUBBLICA_B64)
+}
+
+/// La chiave pubblica dal testo base64 di `chiave-pubblica.txt`; `None` se vuoto o non valido.
+pub fn decodifica_chiave(testo: &str) -> Option<[u8; 32]> {
+    let testo = testo.trim();
     if testo.is_empty() {
         return None;
     }
@@ -260,7 +280,7 @@ mod tests {
         let k = pubblica(&SEME);
         let r = verifica(lic("2025-01-01", "2026-12-04").as_bytes(), Some(&k), OGGI);
         assert_eq!(r, Err(ErroreLicenza::Scaduta("2026-12-04".into())));
-        assert_eq!(r.unwrap_err().to_string(), "Licenza scaduta il 2026-12-04.");
+        assert_eq!(r.unwrap_err().to_string(), "Licenza scaduta il 04/12/2026.");
     }
 
     #[test]
@@ -274,6 +294,10 @@ mod tests {
         let k = pubblica(&SEME);
         let r = verifica(lic("2026-12-07", "2027-12-07").as_bytes(), Some(&k), OGGI);
         assert_eq!(r, Err(ErroreLicenza::NonAncoraValida("2026-12-07".into())));
+        assert_eq!(
+            r.unwrap_err().to_string(),
+            "Licenza non ancora valida: valida dal 07/12/2026."
+        );
         // domani e' ancora accettata (tolleranza di un giorno per i fusi orari)
         assert!(verifica(lic("2026-12-06", "2027-12-07").as_bytes(), Some(&k), OGGI).is_ok());
     }
@@ -334,8 +358,32 @@ mod tests {
     }
 
     #[test]
-    fn chiave_incorporata_vuota_e_none() {
-        assert_eq!(chiave_pubblica_incorporata(), None);
+    fn decodifica_chiave_vuota_o_non_valida_e_none() {
+        // Nessuna verifica sul contenuto di chiave-pubblica.txt: vale sia vuoto sia con la chiave vera.
+        for testo in [
+            "",
+            "  \n",
+            "non base64!",
+            "QUFBQQ==",
+            &STANDARD.encode([0u8; 31]),
+        ] {
+            assert_eq!(decodifica_chiave(testo), None, "{testo:?}");
+        }
+    }
+
+    #[test]
+    fn decodifica_chiave_valida_anche_con_spazi_e_a_capo() {
+        let k = pubblica(&SEME);
+        let testo = format!("  {}\r\n", STANDARD.encode(k));
+        assert_eq!(decodifica_chiave(&testo), Some(k));
+    }
+
+    #[test]
+    fn data_italiana_da_iso() {
+        assert_eq!(data_italiana("2026-12-04"), "04/12/2026");
+        // Un testo che non e' una data AAAA-MM-GG resta com'e'.
+        assert_eq!(data_italiana("domani"), "domani");
+        assert_eq!(data_italiana("2026-1-4"), "2026-1-4");
     }
 
     fn scrivi(percorso: &Path, testo: &str) {
@@ -388,7 +436,7 @@ mod tests {
         );
         let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
         assert!(e.licenza.is_none());
-        assert_eq!(e.motivo.as_deref(), Some("Licenza scaduta il 2025-01-01."));
+        assert_eq!(e.motivo.as_deref(), Some("Licenza scaduta il 01/01/2025."));
     }
 
     #[test]
