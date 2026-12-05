@@ -267,6 +267,30 @@ Describe 'CLI misure' {
         $j.dati.punteggio | Should -BeLessOrEqual 100
         $j.dati.misura.PSObject.Properties.Name | Should -Contain 'processi'
     }
+    It 'misura con il salvataggio che fallisce: JSON valido su stdout e avviso nella busta' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-nosalva-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        # misure e' un file: la misura non si puo' salvare.
+        [System.IO.File]::WriteAllText((Join-Path $dir 'misure'), 'non sono una cartella')
+        $vecchioData = $env:VMCC_DATA
+        $vecchioAdmin = $env:VMCC_FORCE_NONADMIN
+        try {
+            $env:VMCC_DATA = $dir
+            $env:VMCC_FORCE_NONADMIN = '1'
+            $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando misura -Secondi 5 2>$null
+            $testo = (($out | ForEach-Object { "$_" }) -join "`n")
+            $testo | Should -Not -Match '(?m)^WARNING'
+            $j = $testo | ConvertFrom-Json
+            $j.ok | Should -BeTrue
+            $j.dati.salvata | Should -BeFalse
+            ($j.avvisi -join ' ') | Should -Match 'Misura non salvata'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchioData
+            $env:VMCC_FORCE_NONADMIN = $vecchioAdmin
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     It 'consigli restituisce un elenco' {
         $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando consigli 2>$null
         $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json

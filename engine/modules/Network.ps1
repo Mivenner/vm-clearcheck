@@ -1171,7 +1171,6 @@ function New-CCNetAzioni {
     if ($Modalita -ne 'tecnico') { return }
     foreach ($fix in @(Get-CCNetFixes)) {
         $azione = New-CCNetAzione -Operazione ([string]$fix.operazione) -Parametri $fix.parametri -Motivo ([string]$fix.motivo)
-        try { Assert-CCAzione -Azione $azione } catch { continue }
         $azione
     }
 }

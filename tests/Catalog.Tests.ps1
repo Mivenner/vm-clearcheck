@@ -123,6 +123,32 @@ Describe 'Piano' {
         finally { Unregister-CCPlanSource -Nome 'test-fonte' }
         @(Get-CCPlan -Profilo $profilo -Modalita cliente -Percorso $p).Count | Should -Be 1
     }
+    It 'una fonte che fallisce, un azione generata non valida e un controllo non riuscito finiscono negli avvisi' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'w1'), (New-TestCatAzione -Id 'w4' -Tipo 'test-cat-err'))
+        Register-CCExecutor -Tipo 'test-cat-err' -Reversibile $true `
+            -GetState { param($Azione) throw 'stato illeggibile' } -Apply { param($Azione) } -Restore { param($Azione, $Stato) }
+        Register-CCPlanSource -Nome 'test-rotta' -Source { param($Profilo, $Modalita) throw 'fonte esplosa' }
+        Register-CCPlanSource -Nome 'test-invalida' -Source {
+            param($Profilo, $Modalita)
+            @((New-TestCatAzione -Id 'w2' -Livello 'boh'), (New-TestCatAzione -Id 'w3'), (New-TestCatAzione -Id 'w1'))
+        }
+        try {
+            $avvisi = New-Object System.Collections.ArrayList
+            $ids = @(Get-CCPlan -Modalita cliente -Percorso $p -Avvisi $avvisi | ForEach-Object { $_.id })
+            $ids | Should -Be @('w1', 'w3')
+            $testo = (@($avvisi) -join ' | ')
+            $testo | Should -Match 'test-rotta'
+            $testo | Should -Match 'fonte esplosa'
+            $testo | Should -Match 'w2'
+            $testo | Should -Match 'duplicato w1'
+            $testo | Should -Match 'stato illeggibile'
+        }
+        finally {
+            Unregister-CCPlanSource -Nome 'test-rotta'
+            Unregister-CCPlanSource -Nome 'test-invalida'
+            Unregister-CCExecutor -Tipo 'test-cat-err'
+        }
+    }
     It 'il piano reale su una macchina e'' coerente nella forma' {
         $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
         foreach ($v in @(Get-CCPlan -Profilo $profilo -Modalita tecnico)) {

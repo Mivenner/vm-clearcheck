@@ -149,10 +149,10 @@ function Get-CCInstalledApps {
                             segnali                = @(Get-CCSegnaliDesktop -Nome $nome -Editore $editore -InstallatoIl $data -Regole $regole -NomiAntivirus $nomiAv)
                         })
                 }
-                catch { Write-Verbose "Voce non letta: $($_.Exception.Message)" }
+                catch { Write-CCAvviso "Voce non letta: $($_.Exception.Message)" }
             }
         }
-        catch { Write-Verbose "Chiave non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso "Chiave non letta: $($_.Exception.Message)" }
     }
 
     if (-not $SoloDesktop) {
@@ -177,7 +177,7 @@ function Get-CCInstalledApps {
                     })
             }
         }
-        catch { Write-Verbose "Pacchetti dello Store non letti: $($_.Exception.Message)" }
+        catch { Write-CCAvviso "Pacchetti dello Store non letti: $($_.Exception.Message)" }
     }
     foreach ($x in $risultato) { $x }
 }
@@ -308,7 +308,6 @@ function New-CCAppsAzioni {
             }
         }
         if ($null -eq $azione) { continue }
-        try { Assert-CCAzione -Azione $azione } catch { continue }
         $k = ([string]$azione.id).ToLowerInvariant()
         if ($visti.ContainsKey($k)) { continue }
         $visti[$k] = $true

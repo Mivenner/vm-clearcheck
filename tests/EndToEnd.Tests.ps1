@@ -128,6 +128,34 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
         $h | Should -Match '(?i)punteggio'
     }
 
+    It 'applica e ripristina escono con 3 se la cartella dati non si puo proteggere; le letture avvisano' {
+        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-e2e-link-' + [guid]::NewGuid().ToString('N'))
+        $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-e2e-fuori-' + [guid]::NewGuid().ToString('N'))
+        $link = Join-Path $radice 'report'
+        $vecchio = $env:VMCC_DATA
+        try {
+            $null = New-Item -ItemType Directory -Path $radice, $fuori -Force
+            $null = New-Item -ItemType Junction -Path $link -Target $fuori
+            $env:VMCC_DATA = $radice
+            $a = Invoke-CCCliE2E -Argomenti @('-Comando', 'applica', '-Azioni', 'popup-cdm-338389', '-Secondi', '5')
+            $a.Codice | Should -Be 3
+            $a.Json.ok | Should -BeFalse
+            ($a.Json.errori -join ' ') | Should -Match 'proteggere'
+            Test-Path -LiteralPath (Join-Path $radice 'sessioni') | Should -BeFalse
+            $r = Invoke-CCCliE2E -Argomenti @('-Comando', 'ripristina', '-Sessione', '20261204-101500-ab12')
+            $r.Codice | Should -Be 3
+            ($r.Json.errori -join ' ') | Should -Match 'proteggere'
+            $l = Invoke-CCCliE2E -Argomenti @('-Comando', 'sessioni')
+            $l.Codice | Should -Be 0
+            ($l.Json.avvisi -join ' ') | Should -Match 'proteggere'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            if (Test-Path -LiteralPath $link) { [System.IO.Directory]::Delete($link, $false) }
+            foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
+        }
+    }
+
     It 'applica con un id inesistente esce con 3 e non crea sessioni' {
         $prima = Get-CCNumeroSessioni
         $r = Invoke-CCCliE2E -Argomenti @('-Comando', 'applica', '-Azioni', 'id-che-non-esiste', '-Secondi', '5')

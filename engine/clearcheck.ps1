@@ -21,6 +21,13 @@ param(
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
 $ErrorActionPreference = 'Stop'
+# Con powershell.exe -File e l'uscita rediretta, avvisi e barre di avanzamento finirebbero su stdout insieme al
+# JSON: si spengono (anche per le funzioni del modulo, che leggono le preferenze globali) e gli avvisi del
+# motore arrivano comunque negli 'avvisi' della busta (Write-CCAvviso).
+$WarningPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
+$global:WarningPreference = 'SilentlyContinue'
+$global:ProgressPreference = 'SilentlyContinue'
 
 function ConvertTo-CCInteroCli {
     param([string]$Nome, [string]$Valore)
@@ -130,8 +137,9 @@ try {
         }
         'piano' {
             $prof = Read-CCProfiloCli -Percorso $Profilo
-            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita)
-            $avvisi = @()
+            $avvisiPiano = New-Object System.Collections.ArrayList
+            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -Avvisi $avvisiPiano)
+            $avvisi = @($avvisiPiano | ForEach-Object { [string]$_ })
             if (@($piano | Where-Object { $_.hkcu }).Count -gt 0) {
                 $a = Get-CCAvvisoUtente
                 if ($a) { $avvisi += $a }
@@ -141,8 +149,11 @@ try {
         'applica' {
             if (-not (Test-CCAdmin)) { throw 'Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.' }
             if (-not $Azioni -or @($Azioni).Count -eq 0) { throw 'Manca -Azioni (id delle azioni del piano, separati da virgola).' }
+            # Da amministratore la cartella dati (sessioni e stato di ripristino) deve essere protetta.
+            Assert-CCDataDirProtetta
             $prof = Read-CCProfiloCli -Percorso $Profilo
-            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -ConAzione)
+            $avvisiPiano = New-Object System.Collections.ArrayList
+            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -ConAzione -Avvisi $avvisiPiano)
             $scelte = @()
             $mancanti = @()
             $visti = @{}
@@ -154,7 +165,7 @@ try {
                 if ($trovate.Count -eq 0) { $mancanti += $idAzione } else { $scelte += $trovate[0] }
             }
             if ($mancanti.Count -gt 0) { throw ('Azioni non presenti nel piano: ' + ($mancanti -join ', ') + '. Nessuna modifica fatta.') }
-            $avvisi = @()
+            $avvisi = @($avvisiPiano | ForEach-Object { [string]$_ })
             if (@($scelte | Where-Object { $_.hkcu }).Count -gt 0) {
                 $a = Get-CCAvvisoUtente
                 if ($a) { $avvisi += $a }
@@ -181,6 +192,7 @@ try {
             if (-not $Sessione) { throw 'Manca -Sessione.' }
             Assert-CCSessionId -Id $Sessione
             if (-not (Test-CCAdmin)) { throw 'Ripristinare richiede i diritti di amministratore: nessuna modifica fatta.' }
+            Assert-CCDataDirProtetta
             $esiti = @(Invoke-CCRestore -Sessione $Sessione -Voce $Voce)
             Write-CCEnvelope -Comando $Comando -Dati $esiti
             if (@($esiti | Where-Object { $_.esito -eq 'errore' }).Count -gt 0) { $codice = 1 }

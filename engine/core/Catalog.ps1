@@ -77,18 +77,27 @@ function Unregister-CCPlanSource {
     $script:CCPlanSources.Remove($Nome)
 }
 
-function Test-CCAzioneApplicabile {
+# Stato attuale dell'azione e se va proposta. Errore valorizzato se il controllo stesso non e' riuscito.
+function Get-CCVerificaAzione {
     param([Parameter(Mandatory)]$Azione)
+    $esito = [pscustomobject]@{ Applicabile = $false; Stato = $null; Errore = $null }
     $ex = Get-CCExecutor -Tipo ([string]$Azione.tipo)
-    if ($null -eq $ex) { return $false }
+    if ($null -eq $ex) { $esito.Errore = "tipo '$($Azione.tipo)' non registrato"; return $esito }
     try {
         $stato = & $ex.GetState $Azione
+        $esito.Stato = $stato
         if ($ex.Esiste) { $esiste = [bool](& $ex.Esiste $Azione) } else { $esiste = ($null -ne $stato) }
-        if (-not $esiste) { return $false }
-        if ($ex.IsDone -and [bool](& $ex.IsDone $Azione $stato)) { return $false }
-        $true
+        if (-not $esiste) { return $esito }
+        if ($ex.IsDone -and [bool](& $ex.IsDone $Azione $stato)) { return $esito }
+        $esito.Applicabile = $true
     }
-    catch { $false }
+    catch { $esito.Errore = [string]$_.Exception.Message }
+    $esito
+}
+
+function Test-CCAzioneApplicabile {
+    param([Parameter(Mandatory)]$Azione)
+    [bool](Get-CCVerificaAzione -Azione $Azione).Applicabile
 }
 
 function Get-CCPlan {
@@ -98,19 +107,45 @@ function Get-CCPlan {
         [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
         [string]$Percorso,
         # Aggiunge a ogni voce l'azione completa (tipo, parametri): serve ad applica, non alla vista del cliente.
-        [switch]$ConAzione
+        [switch]$ConAzione,
+        # Riceve un avviso per ogni fonte che fallisce, ogni azione generata non valida e ogni controllo non riuscito.
+        [System.Collections.IList]$Avvisi = $null
     )
     $etichette = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.etichette }))
     $sintomi = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.sintomi }))
+    $segnalati = New-Object System.Collections.ArrayList
 
+    # Il catalogo statico deve essere valido: se non lo e', il piano non si fa.
     $tutte = New-Object System.Collections.ArrayList
-    foreach ($a in @(Get-CCCatalog -Percorso $Percorso)) { $null = $tutte.Add($a) }
+    $visti = @{}
+    foreach ($a in @(Get-CCCatalog -Percorso $Percorso)) {
+        $null = $tutte.Add($a)
+        $visti[([string]$a.id).ToLowerInvariant()] = $true
+    }
+    # Le fonti (inventario del PC): una fonte che fallisce o un'azione non valida si segnalano e si saltano.
     foreach ($nome in @($script:CCPlanSources.Keys | Sort-Object)) {
         $extra = @()
-        try { $extra = @(& $script:CCPlanSources[$nome] $Profilo $Modalita) } catch { $extra = @() }
-        foreach ($a in $extra) { if ($null -ne $a) { $null = $tutte.Add($a) } }
+        try { $extra = @(& $script:CCPlanSources[$nome] $Profilo $Modalita) }
+        catch {
+            $null = $segnalati.Add("Fonte del piano '$nome' non disponibile: $($_.Exception.Message)")
+            $extra = @()
+        }
+        foreach ($a in $extra) {
+            if ($null -eq $a) { continue }
+            try { Assert-CCAzione -Azione $a }
+            catch {
+                $null = $segnalati.Add("Azione scartata (fonte '$nome'): $($_.Exception.Message)")
+                continue
+            }
+            $k = ([string]$a.id).ToLowerInvariant()
+            if ($visti.ContainsKey($k)) {
+                $null = $segnalati.Add("Azione scartata (fonte '$nome'): id duplicato $($a.id)")
+                continue
+            }
+            $visti[$k] = $true
+            $null = $tutte.Add($a)
+        }
     }
-    Test-CCCatalogoAzioni -Azioni @($tutte)
 
     $voci = New-Object System.Collections.ArrayList
     $indice = 0
@@ -119,7 +154,12 @@ function Get-CCPlan {
         if ($Modalita -eq 'cliente' -and [string]$a.livello -ne 'sicura') { continue }
         $bloccata = @(ConvertTo-CCList $a.bloccata_da | Where-Object { $etichette -contains $_ })
         if ($bloccata.Count -gt 0) { continue }
-        if (-not (Test-CCAzioneApplicabile -Azione $a)) { continue }
+        $verifica = Get-CCVerificaAzione -Azione $a
+        if ($verifica.Errore) {
+            $null = $segnalati.Add("Azione $($a.id) non controllata: $($verifica.Errore)")
+            continue
+        }
+        if (-not $verifica.Applicabile) { continue }
         $evidenza = (@(ConvertTo-CCList $a.sintomi | Where-Object { $sintomi -contains $_ }).Count -gt 0)
         $riavvio = $false
         if ($a.PSObject.Properties['riavvio']) { $riavvio = [bool]$a.riavvio }
@@ -137,6 +177,7 @@ function Get-CCPlan {
                 ordine      = $indice
             })
     }
+    if ($null -ne $Avvisi) { foreach ($t in $segnalati) { $null = $Avvisi.Add([string]$t) } }
     $ordinate = @($voci | Sort-Object @{ Expression = { if ($_.in_evidenza) { 0 } else { 1 } } }, ordine)
     foreach ($v in $ordinate) {
         $voce = [pscustomobject][ordered]@{

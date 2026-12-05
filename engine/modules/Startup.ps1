@@ -186,7 +186,7 @@ function Get-CCStartupItems {
                             -Attiva (-not (Test-CCAvvioDisattivata $byte)) -Approvato $s.Approvato -Radice $s.Radice -Noti $noti))
             }
         }
-        catch { Write-Verbose "Chiave Run non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso "Chiave Run non letta: $($_.Exception.Message)" }
     }
 
     # 2) Cartelle Esecuzione automatica
@@ -212,7 +212,7 @@ function Get-CCStartupItems {
                 $null = $voci.Add($v)
             }
         }
-        catch { Write-Verbose "Cartella di avvio non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso "Cartella di avvio non letta: $($_.Exception.Message)" }
     }
 
     # 3) Attivita' pianificate non Microsoft con trigger all'accesso o all'avvio
@@ -232,7 +232,7 @@ function Get-CCStartupItems {
                         -Attiva ([string]$t.State -ne 'Disabled') -PercorsoTask ([string]$t.TaskPath) -Noti $noti))
         }
     }
-    catch { Write-Verbose "Attivita' pianificate non lette: $($_.Exception.Message)" }
+    catch { Write-CCAvviso "Attivita' pianificate non lette: $($_.Exception.Message)" }
 
     # 4) Servizi di terzi con avvio automatico (mai quelli di Windows ne' quelli protetti)
     if (-not $SenzaServizi) {
@@ -250,7 +250,7 @@ function Get-CCStartupItems {
                 $null = $voci.Add($v)
             }
         }
-        catch { Write-Verbose "Servizi non letti: $($_.Exception.Message)" }
+        catch { Write-CCAvviso "Servizi non letti: $($_.Exception.Message)" }
     }
     foreach ($x in $voci) { $x }
 }
@@ -402,7 +402,6 @@ function New-CCAvvioAzioni {
             }
         }
         if ($null -eq $azione) { continue }
-        try { Assert-CCAzione -Azione $azione } catch { continue }
         $k = $id.ToLowerInvariant()
         if ($visti.ContainsKey($k)) { continue }
         $visti[$k] = $true
