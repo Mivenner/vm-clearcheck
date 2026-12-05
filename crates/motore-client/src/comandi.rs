@@ -1,0 +1,761 @@
+//! Le righe di comando del motore che l'app puo' lanciare, con le regole delle modalita'.
+
+use std::path::{Path, PathBuf};
+
+use crate::ErroreMotore;
+
+/// Lunghezza massima del nome del cliente (in caratteri).
+const CLIENTE_MAX: usize = 80;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Modalita {
+    Cliente,
+    Tecnico,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Richiesta {
+    Versione,
+    Domande,
+    ProfiloAuto,
+    Misura,
+    Punteggio,
+    Consigli,
+    Avvio,
+    Programmi,
+    Pulizia,
+    Sessioni,
+    Rete {
+        completa: bool,
+    },
+    Monitora {
+        minuti: u32,
+        intervallo: u32,
+    },
+    Piano {
+        profilo: PathBuf,
+    },
+    Applica {
+        azioni: Vec<String>,
+        profilo: PathBuf,
+    },
+    Ripristina {
+        sessione: String,
+        voce: Option<String>,
+    },
+    Report {
+        sessione: String,
+        cliente: String,
+    },
+    ImportaLicenza {
+        percorso: PathBuf,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contesto {
+    pub modalita: Modalita,
+    /// Nome del tecnico preso dalla licenza valida (mai scritto a mano).
+    pub tecnico: Option<String>,
+}
+
+/// Gli argomenti del motore da mettere dopo `-File <script>`.
+pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotore> {
+    let mut a = vec!["-Comando".to_string(), nome_comando(r).to_string()];
+    a.push("-Modalita".into());
+    a.push(
+        match c.modalita {
+            Modalita::Cliente => "cliente",
+            Modalita::Tecnico => "tecnico",
+        }
+        .into(),
+    );
+    match r {
+        Richiesta::Versione
+        | Richiesta::Domande
+        | Richiesta::ProfiloAuto
+        | Richiesta::Misura
+        | Richiesta::Punteggio
+        | Richiesta::Consigli
+        | Richiesta::Avvio
+        | Richiesta::Programmi
+        | Richiesta::Pulizia
+        | Richiesta::Sessioni => {}
+        Richiesta::Rete { completa } => {
+            if *completa {
+                a.push("-Completa".into());
+            }
+        }
+        Richiesta::Monitora { minuti, intervallo } => {
+            a.extend(["-Minuti".into(), minuti.to_string()]);
+            a.extend(["-Intervallo".into(), intervallo.to_string()]);
+        }
+        Richiesta::Piano { profilo } => aggiungi_profilo(&mut a, profilo)?,
+        Richiesta::Applica { azioni, profilo } => {
+            if azioni.is_empty() {
+                return Err(ErroreMotore::ParametroNonValido(
+                    "nessuna azione scelta.".into(),
+                ));
+            }
+            for id in azioni {
+                controlla_id_azione(id, "id di azione non valido")?;
+            }
+            // Il motore divide -Azioni sulle virgole: gli id non ne contengono (controllato sopra).
+            a.extend(["-Azioni".into(), azioni.join(",")]);
+            aggiungi_profilo(&mut a, profilo)?;
+        }
+        Richiesta::Ripristina { sessione, voce } => {
+            controlla_sessione(sessione)?;
+            a.extend(["-Sessione".into(), sessione.clone()]);
+            if let Some(v) = voce {
+                // Nel motore la voce e' l'id_azione della sessione: stessa forma degli id di azione.
+                controlla_id_azione(v, "voce da ripristinare non valida")?;
+                a.extend(["-Voce".into(), v.clone()]);
+            }
+        }
+        Richiesta::Report { sessione, cliente } => {
+            controlla_sessione(sessione)?;
+            controlla_testo(cliente, "nome del cliente")?;
+            if cliente.chars().count() > CLIENTE_MAX {
+                return Err(ErroreMotore::ParametroNonValido(format!(
+                    "il nome del cliente supera {CLIENTE_MAX} caratteri."
+                )));
+            }
+            a.extend([
+                "-Sessione".into(),
+                sessione.clone(),
+                "-Cliente".into(),
+                cliente.clone(),
+            ]);
+            match c.modalita {
+                // In Cliente il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
+                Modalita::Cliente => {
+                    a.extend(["-Tecnico".into(), String::new(), "-Semplice".into()])
+                }
+                Modalita::Tecnico => {
+                    let nome = c.tecnico.as_deref().ok_or_else(|| {
+                        ErroreMotore::ParametroNonValido(
+                            "manca il nome del tecnico nella licenza.".into(),
+                        )
+                    })?;
+                    controlla_testo(nome, "nome del tecnico")?;
+                    a.extend(["-Tecnico".into(), nome.to_string()]);
+                }
+            }
+        }
+        Richiesta::ImportaLicenza { percorso } => {
+            a.extend(["-Licenza".into(), testo_percorso(percorso)?]);
+        }
+    }
+    Ok(a)
+}
+
+/// Solo i comandi che cambiano il sistema o scrivono nella cartella dati protetta chiedono l'UAC.
+pub fn richiede_admin(r: &Richiesta) -> bool {
+    matches!(
+        r,
+        Richiesta::Applica { .. }
+            | Richiesta::Ripristina { .. }
+            | Richiesta::Report { .. }
+            | Richiesta::ImportaLicenza { .. }
+    )
+}
+
+fn nome_comando(r: &Richiesta) -> &'static str {
+    match r {
+        Richiesta::Versione => "versione",
+        Richiesta::Domande => "domande",
+        Richiesta::ProfiloAuto => "profilo-auto",
+        Richiesta::Misura => "misura",
+        Richiesta::Punteggio => "punteggio",
+        Richiesta::Consigli => "consigli",
+        Richiesta::Avvio => "avvio",
+        Richiesta::Programmi => "programmi",
+        Richiesta::Pulizia => "pulizia",
+        Richiesta::Sessioni => "sessioni",
+        Richiesta::Rete { .. } => "rete",
+        Richiesta::Monitora { .. } => "monitora",
+        Richiesta::Piano { .. } => "piano",
+        Richiesta::Applica { .. } => "applica",
+        Richiesta::Ripristina { .. } => "ripristina",
+        Richiesta::Report { .. } => "report",
+        Richiesta::ImportaLicenza { .. } => "importa-licenza",
+    }
+}
+
+/// Per il motore un profilo vuoto e nessun profilo sono la stessa cosa: il vuoto non si passa.
+fn aggiungi_profilo(a: &mut Vec<String>, profilo: &Path) -> Result<(), ErroreMotore> {
+    if !profilo.as_os_str().is_empty() {
+        a.extend(["-Profilo".into(), testo_percorso(profilo)?]);
+    }
+    Ok(())
+}
+
+/// I percorsi passano come sono; devono solo essere testo valido.
+fn testo_percorso(p: &Path) -> Result<String, ErroreMotore> {
+    p.to_str().map(str::to_string).ok_or_else(|| {
+        ErroreMotore::ParametroNonValido(format!("percorso non leggibile: {}", p.display()))
+    })
+}
+
+/// Un testo libero non deve poter diventare un parametro del motore ne' spezzare la riga.
+fn controlla_testo(t: &str, cosa: &str) -> Result<(), ErroreMotore> {
+    if t.chars().any(char::is_control) {
+        return Err(ErroreMotore::ParametroNonValido(format!(
+            "il {cosa} contiene caratteri non ammessi (a capo, tabulazioni...)."
+        )));
+    }
+    if t.starts_with('-') {
+        return Err(ErroreMotore::ParametroNonValido(format!(
+            "il {cosa} non puo' cominciare con un trattino."
+        )));
+    }
+    Ok(())
+}
+
+/// `^[a-z0-9][a-z0-9._-]{0,79}$`
+fn controlla_id_azione(id: &str, errore: &str) -> Result<(), ErroreMotore> {
+    let ammesso = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let b = id.as_bytes();
+    let valido = !b.is_empty()
+        && b.len() <= 80
+        && ammesso(b[0])
+        && b[1..]
+            .iter()
+            .all(|&c| ammesso(c) || matches!(c, b'.' | b'_' | b'-'));
+    if valido {
+        Ok(())
+    } else {
+        Err(ErroreMotore::ParametroNonValido(format!(
+            "{errore}: {id:?}."
+        )))
+    }
+}
+
+/// Come `Test-CCSessionId` del motore: `^\d{8}-\d{6}-[A-Za-z0-9]{4}$` (solo cifre ASCII).
+fn controlla_sessione(id: &str) -> Result<(), ErroreMotore> {
+    let b = id.as_bytes();
+    let valido = b.len() == 20
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[8] == b'-'
+        && b[9..15].iter().all(u8::is_ascii_digit)
+        && b[15] == b'-'
+        && b[16..].iter().all(u8::is_ascii_alphanumeric);
+    if valido {
+        Ok(())
+    } else {
+        Err(ErroreMotore::ParametroNonValido(format!(
+            "id di sessione non valido: {id:?}."
+        )))
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    const SESSIONE: &str = "20261205-101500-Ab12";
+
+    fn cliente() -> Contesto {
+        Contesto {
+            modalita: Modalita::Cliente,
+            tecnico: None,
+        }
+    }
+
+    fn tecnico() -> Contesto {
+        Contesto {
+            modalita: Modalita::Tecnico,
+            tecnico: Some("Mario Bianchi".into()),
+        }
+    }
+
+    fn report(cliente: &str) -> Richiesta {
+        Richiesta::Report {
+            sessione: SESSIONE.into(),
+            cliente: cliente.into(),
+        }
+    }
+
+    fn s(v: &[&str]) -> Vec<String> {
+        v.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn valore_di(args: &[String], nome: &str) -> Option<String> {
+        let i = args.iter().position(|a| a == nome)?;
+        args.get(i + 1).cloned()
+    }
+
+    fn non_valido(r: Result<Vec<String>, ErroreMotore>) -> bool {
+        matches!(r, Err(ErroreMotore::ParametroNonValido(_)))
+    }
+
+    #[test]
+    fn cliente_report_forza_semplice() {
+        let a = argomenti(&report("Bar Rossi"), &cliente()).unwrap();
+        assert_eq!(
+            a,
+            s(&[
+                "-Comando",
+                "report",
+                "-Modalita",
+                "cliente",
+                "-Sessione",
+                SESSIONE,
+                "-Cliente",
+                "Bar Rossi",
+                "-Tecnico",
+                "",
+                "-Semplice",
+            ])
+        );
+    }
+
+    #[test]
+    fn cliente_report_ignora_tecnico() {
+        let c = Contesto {
+            modalita: Modalita::Cliente,
+            tecnico: Some("Mario Bianchi".into()),
+        };
+        let a = argomenti(&report("Bar Rossi"), &c).unwrap();
+        assert_eq!(valore_di(&a, "-Tecnico").as_deref(), Some(""));
+        assert!(a.iter().any(|x| x == "-Semplice"));
+        assert!(!a.iter().any(|x| x.contains("Mario")));
+    }
+
+    #[test]
+    fn tecnico_report_usa_nome_della_licenza() {
+        let a = argomenti(&report("Bar Rossi"), &tecnico()).unwrap();
+        assert_eq!(
+            a,
+            s(&[
+                "-Comando",
+                "report",
+                "-Modalita",
+                "tecnico",
+                "-Sessione",
+                SESSIONE,
+                "-Cliente",
+                "Bar Rossi",
+                "-Tecnico",
+                "Mario Bianchi",
+            ])
+        );
+    }
+
+    #[test]
+    fn tecnico_senza_nome_rifiutato() {
+        let c = Contesto {
+            modalita: Modalita::Tecnico,
+            tecnico: None,
+        };
+        assert!(non_valido(argomenti(&report("Bar Rossi"), &c)));
+    }
+
+    #[test]
+    fn modalita_sempre_dal_contesto() {
+        let tutte = vec![
+            Richiesta::Versione,
+            Richiesta::Domande,
+            Richiesta::ProfiloAuto,
+            Richiesta::Misura,
+            Richiesta::Punteggio,
+            Richiesta::Consigli,
+            Richiesta::Avvio,
+            Richiesta::Programmi,
+            Richiesta::Pulizia,
+            Richiesta::Sessioni,
+            Richiesta::Rete { completa: true },
+            Richiesta::Monitora {
+                minuti: 5,
+                intervallo: 30,
+            },
+            Richiesta::Piano {
+                profilo: PathBuf::from(r"C:\p.json"),
+            },
+            Richiesta::Applica {
+                azioni: s(&["a"]),
+                profilo: PathBuf::from(r"C:\p.json"),
+            },
+            Richiesta::Ripristina {
+                sessione: SESSIONE.into(),
+                voce: None,
+            },
+            report("x"),
+            Richiesta::ImportaLicenza {
+                percorso: PathBuf::from(r"E:\tecnico.lic"),
+            },
+        ];
+        for r in &tutte {
+            for (c, atteso) in [(cliente(), "cliente"), (tecnico(), "tecnico")] {
+                let a = argomenti(r, &c).unwrap();
+                let n = a.iter().filter(|x| x.as_str() == "-Modalita").count();
+                assert_eq!(n, 1, "{r:?}");
+                assert_eq!(valore_di(&a, "-Modalita").as_deref(), Some(atteso), "{r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nomi_dei_comandi() {
+        let casi = [
+            (Richiesta::Versione, "versione"),
+            (Richiesta::Domande, "domande"),
+            (Richiesta::ProfiloAuto, "profilo-auto"),
+            (Richiesta::Misura, "misura"),
+            (Richiesta::Punteggio, "punteggio"),
+            (Richiesta::Consigli, "consigli"),
+            (Richiesta::Avvio, "avvio"),
+            (Richiesta::Programmi, "programmi"),
+            (Richiesta::Pulizia, "pulizia"),
+            (Richiesta::Sessioni, "sessioni"),
+            (Richiesta::Rete { completa: false }, "rete"),
+            (
+                Richiesta::Monitora {
+                    minuti: 1,
+                    intervallo: 10,
+                },
+                "monitora",
+            ),
+            (
+                Richiesta::Piano {
+                    profilo: PathBuf::new(),
+                },
+                "piano",
+            ),
+            (
+                Richiesta::Ripristina {
+                    sessione: SESSIONE.into(),
+                    voce: None,
+                },
+                "ripristina",
+            ),
+            (report(""), "report"),
+            (
+                Richiesta::ImportaLicenza {
+                    percorso: PathBuf::from("x.lic"),
+                },
+                "importa-licenza",
+            ),
+        ];
+        for (r, nome) in casi {
+            let a = argomenti(&r, &cliente()).unwrap();
+            assert_eq!(&a[..2], &s(&["-Comando", nome])[..]);
+        }
+    }
+
+    #[test]
+    fn parametri_dei_comandi() {
+        let c = tecnico();
+        assert_eq!(
+            argomenti(&Richiesta::Rete { completa: true }, &c).unwrap(),
+            s(&["-Comando", "rete", "-Modalita", "tecnico", "-Completa"])
+        );
+        assert_eq!(
+            argomenti(&Richiesta::Rete { completa: false }, &c).unwrap(),
+            s(&["-Comando", "rete", "-Modalita", "tecnico"])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Monitora {
+                    minuti: 15,
+                    intervallo: 60
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "monitora",
+                "-Modalita",
+                "tecnico",
+                "-Minuti",
+                "15",
+                "-Intervallo",
+                "60"
+            ])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Piano {
+                    profilo: PathBuf::from(r"C:\Dati\profilo 1.json")
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "piano",
+                "-Modalita",
+                "tecnico",
+                "-Profilo",
+                r"C:\Dati\profilo 1.json"
+            ])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Applica {
+                    azioni: s(&["svc.sysmain", "avvio.onedrive"]),
+                    profilo: PathBuf::from(r"C:\p.json"),
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "applica",
+                "-Modalita",
+                "tecnico",
+                "-Azioni",
+                "svc.sysmain,avvio.onedrive",
+                "-Profilo",
+                r"C:\p.json",
+            ])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Ripristina {
+                    sessione: SESSIONE.into(),
+                    voce: Some("svc.sysmain".into())
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "ripristina",
+                "-Modalita",
+                "tecnico",
+                "-Sessione",
+                SESSIONE,
+                "-Voce",
+                "svc.sysmain",
+            ])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Ripristina {
+                    sessione: SESSIONE.into(),
+                    voce: None
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "ripristina",
+                "-Modalita",
+                "tecnico",
+                "-Sessione",
+                SESSIONE
+            ])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::ImportaLicenza {
+                    percorso: PathBuf::from(r"E:\tecnico.lic")
+                },
+                &c
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "importa-licenza",
+                "-Modalita",
+                "tecnico",
+                "-Licenza",
+                r"E:\tecnico.lic"
+            ])
+        );
+    }
+
+    #[test]
+    fn profilo_vuoto_non_passato() {
+        // Per il motore "-Profilo ''" e nessun -Profilo sono la stessa cosa: si evita l'argomento vuoto.
+        assert_eq!(
+            argomenti(
+                &Richiesta::Piano {
+                    profilo: PathBuf::new()
+                },
+                &cliente()
+            )
+            .unwrap(),
+            s(&["-Comando", "piano", "-Modalita", "cliente"])
+        );
+        assert_eq!(
+            argomenti(
+                &Richiesta::Applica {
+                    azioni: s(&["a"]),
+                    profilo: PathBuf::new()
+                },
+                &cliente()
+            )
+            .unwrap(),
+            s(&[
+                "-Comando",
+                "applica",
+                "-Modalita",
+                "cliente",
+                "-Azioni",
+                "a"
+            ])
+        );
+    }
+
+    #[test]
+    fn nome_cliente_con_trattino_iniziale_rifiutato() {
+        assert!(non_valido(argomenti(&report("-Tecnico"), &tecnico())));
+        assert!(non_valido(argomenti(&report("-x"), &cliente())));
+    }
+
+    #[test]
+    fn nome_cliente_con_a_capo_rifiutato() {
+        assert!(non_valido(argomenti(&report("Bar\nRossi"), &tecnico())));
+        assert!(non_valido(argomenti(&report("Bar\rRossi"), &tecnico())));
+        assert!(non_valido(argomenti(&report("Bar\tRossi"), &cliente())));
+        assert!(non_valido(argomenti(&report("Bar\u{0}"), &cliente())));
+    }
+
+    #[test]
+    fn nome_cliente_81_caratteri_rifiutato() {
+        let ottanta = "è".repeat(80);
+        assert!(argomenti(&report(&ottanta), &tecnico()).is_ok());
+        assert!(non_valido(argomenti(
+            &report(&format!("{ottanta}a")),
+            &tecnico()
+        )));
+    }
+
+    #[test]
+    fn nome_cliente_vuoto_o_con_virgolette_accettato() {
+        assert!(argomenti(&report(""), &tecnico()).is_ok());
+        assert!(argomenti(&report(r#"Rossi "Bar" \ & C.\"#), &tecnico()).is_ok());
+    }
+
+    #[test]
+    fn azione_con_virgola_rifiutata() {
+        let r = Richiesta::Applica {
+            azioni: s(&["a,b"]),
+            profilo: PathBuf::new(),
+        };
+        assert!(non_valido(argomenti(&r, &tecnico())));
+    }
+
+    #[test]
+    fn azioni_non_valide_rifiutate() {
+        for id in [
+            "",
+            "-a",
+            "A",
+            "a b",
+            "a\n",
+            ".a",
+            "a/b",
+            r"a\b",
+            &"a".repeat(81),
+        ] {
+            let r = Richiesta::Applica {
+                azioni: s(&["ok", id]),
+                profilo: PathBuf::new(),
+            };
+            assert!(non_valido(argomenti(&r, &cliente())), "{id:?}");
+        }
+        let r = Richiesta::Applica {
+            azioni: s(&[&"a".repeat(80), "x.y_z-1"]),
+            profilo: PathBuf::new(),
+        };
+        assert!(argomenti(&r, &cliente()).is_ok());
+    }
+
+    #[test]
+    fn nessuna_azione_rifiutata() {
+        let r = Richiesta::Applica {
+            azioni: vec![],
+            profilo: PathBuf::new(),
+        };
+        assert!(non_valido(argomenti(&r, &tecnico())));
+    }
+
+    #[test]
+    fn voce_non_valida_rifiutata() {
+        for voce in ["-Sessione", "a,b", "a\nb", ""] {
+            let r = Richiesta::Ripristina {
+                sessione: SESSIONE.into(),
+                voce: Some(voce.into()),
+            };
+            assert!(non_valido(argomenti(&r, &tecnico())), "{voce:?}");
+        }
+    }
+
+    #[test]
+    fn sessione_non_valida_rifiutata() {
+        for id in [
+            "",
+            "20261205-101500",
+            "20261205-101500-Ab1",
+            "20261205-101500-Ab123",
+            "2026120-101500-Ab12",
+            "20261205_101500-Ab12",
+            "20261205-101500-Ab1-",
+            "..\\..\\x",
+            "20261205-101500-Ab12\n",
+            "-20261205-101500-Ab1",
+            "２0261205-101500-Ab12",
+        ] {
+            let rip = Richiesta::Ripristina {
+                sessione: id.into(),
+                voce: None,
+            };
+            assert!(non_valido(argomenti(&rip, &tecnico())), "{id:?}");
+            let rep = Richiesta::Report {
+                sessione: id.into(),
+                cliente: String::new(),
+            };
+            assert!(non_valido(argomenti(&rep, &tecnico())), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn richiede_admin_solo_per_i_quattro() {
+        let admin = [
+            Richiesta::Applica {
+                azioni: s(&["a"]),
+                profilo: PathBuf::new(),
+            },
+            Richiesta::Ripristina {
+                sessione: SESSIONE.into(),
+                voce: None,
+            },
+            report(""),
+            Richiesta::ImportaLicenza {
+                percorso: PathBuf::new(),
+            },
+        ];
+        for r in &admin {
+            assert!(richiede_admin(r), "{r:?}");
+        }
+        let normali = [
+            Richiesta::Versione,
+            Richiesta::Domande,
+            Richiesta::ProfiloAuto,
+            Richiesta::Misura,
+            Richiesta::Punteggio,
+            Richiesta::Consigli,
+            Richiesta::Avvio,
+            Richiesta::Programmi,
+            Richiesta::Pulizia,
+            Richiesta::Sessioni,
+            Richiesta::Rete { completa: true },
+            Richiesta::Monitora {
+                minuti: 5,
+                intervallo: 30,
+            },
+            Richiesta::Piano {
+                profilo: PathBuf::new(),
+            },
+        ];
+        for r in &normali {
+            assert!(!richiede_admin(r), "{r:?}");
+        }
+    }
+}
