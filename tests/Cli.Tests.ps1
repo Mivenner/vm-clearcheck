@@ -82,6 +82,126 @@ Describe 'CLI errori dello strumento' {
     }
 }
 
+Describe 'CLI uscita su file e importa-licenza' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'Supporto.ps1')
+        $script:BaseFidata = New-TestBaseFidata
+        $script:VecchioDati = $env:VMCC_DATA
+        $script:Dati = New-TestPercorsoDati
+        $env:VMCC_DATA = $script:Dati
+        $script:Lavoro = Join-Path $script:BaseFidata 'lavoro'
+        $null = New-Item -ItemType Directory -Path $script:Lavoro -Force
+    }
+    AfterAll {
+        $env:VMCC_DATA = $script:VecchioDati
+        Remove-TestBaseFidata $script:BaseFidata
+    }
+
+    It '-Out con guid valido scrive la busta anche in uscite' {
+        $guid = [guid]::NewGuid().ToString()
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', $guid)
+        $r.Codice | Should -Be 0
+        $file = Join-Path (Join-Path $script:Dati 'uscite') ($guid + '.json')
+        Test-Path -LiteralPath $file | Should -BeTrue
+        $bytes = [System.IO.File]::ReadAllBytes($file)
+        ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) | Should -BeFalse
+        $daFile = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+        $daOut = $r.Testo | ConvertFrom-Json
+        $daFile.comando | Should -Be 'versione'
+        $daFile.comando | Should -Be $daOut.comando
+        $daFile.versione | Should -Be $daOut.versione
+        $daFile.dati.versione | Should -Be $daOut.dati.versione
+        $daFile.ok | Should -BeTrue
+    }
+    It '-Out scrive anche la busta d''errore' {
+        $guid = [guid]::NewGuid().ToString()
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'boh', '-Out', $guid)
+        $r.Codice | Should -Be 3
+        $file = Join-Path (Join-Path $script:Dati 'uscite') ($guid + '.json')
+        Test-Path -LiteralPath $file | Should -BeTrue
+        ([System.IO.File]::ReadAllText($file) | ConvertFrom-Json).ok | Should -BeFalse
+    }
+    It '-Out non valido esce con 3' {
+        foreach ($male in '..\x', 'non-un-guid', ([guid]::NewGuid().ToString() + '.json'), '..\..\' + [guid]::NewGuid().ToString()) {
+            $prima = @(Get-ChildItem -LiteralPath $script:Dati -Recurse -File -ErrorAction SilentlyContinue).Count
+            $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', $male)
+            $r.Codice | Should -Be 3
+            $j = $r.Testo | ConvertFrom-Json
+            $j.ok | Should -BeFalse
+            $j.errori[0] | Should -Match 'Parametro -Out non valido'
+            @(Get-ChildItem -LiteralPath $script:Dati -Recurse -File -ErrorAction SilentlyContinue).Count | Should -Be $prima
+        }
+    }
+    It '-Out elimina le uscite vecchie' {
+        $primo = [guid]::NewGuid().ToString()
+        $null = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', $primo)
+        $cartella = Join-Path $script:Dati 'uscite'
+        $vecchio = Join-Path $cartella ([guid]::NewGuid().ToString() + '.json')
+        $recente = Join-Path $cartella ([guid]::NewGuid().ToString() + '.json')
+        [System.IO.File]::WriteAllText($vecchio, '{}')
+        [System.IO.File]::WriteAllText($recente, '{}')
+        (Get-Item -LiteralPath $vecchio).LastWriteTime = (Get-Date).AddHours(-2)
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', [guid]::NewGuid().ToString())
+        $r.Codice | Should -Be 0
+        Test-Path -LiteralPath $vecchio | Should -BeFalse
+        Test-Path -LiteralPath $recente | Should -BeTrue
+    }
+    It 'importa-licenza senza admin esce con 3' {
+        if (Test-SupportoAdmin) { Set-ItResult -Skipped -Because 'il test gira da amministratore'; return }
+        $f = Join-Path $script:Lavoro 'senza-admin.lic'
+        [System.IO.File]::WriteAllText($f, '{"formato":"1","licenza":"a","firma":"b"}')
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
+        $r.Codice | Should -Be 3
+        ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
+    }
+    It 'importa-licenza rifiuta file troppo grande o non JSON' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $grande = Join-Path $script:Lavoro 'grande.lic'
+        $corpo = '{"formato":"1","licenza":"a","firma":"b","x":"'
+        $riempi = 'y' * (16385 - $corpo.Length - 2)
+        [System.IO.File]::WriteAllText($grande, $corpo + $riempi + '"}')
+        (Get-Item -LiteralPath $grande).Length | Should -Be 16385
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $grande)
+        $r.Codice | Should -Be 3
+        ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
+        $manca = Join-Path $script:Lavoro 'manca.lic'
+        [System.IO.File]::WriteAllText($manca, '{"x":1}')
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $manca)
+        $r.Codice | Should -Be 3
+        $nonJson = Join-Path $script:Lavoro 'rotto.lic'
+        [System.IO.File]::WriteAllText($nonJson, 'non json')
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $nonJson)
+        $r.Codice | Should -Be 3
+        Test-Path -LiteralPath (Join-Path (Join-Path $script:Dati 'licenze') 'tecnico.lic') | Should -BeFalse
+    }
+    It 'importa-licenza copia in licenze\tecnico.lic' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $dest = Join-Path (Join-Path $script:Dati 'licenze') 'tecnico.lic'
+        foreach ($testo in '{"formato":"vmcc-licenza-1","licenza":"AAAA","firma":"BBBB"}', '{"formato":"2","licenza":"CCCC","firma":"DDDD"}') {
+            $f = Join-Path $script:Lavoro 'buona.lic'
+            [System.IO.File]::WriteAllText($f, $testo, (New-Object System.Text.UTF8Encoding($false)))
+            $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
+            $r.Codice | Should -Be 0
+            $j = $r.Testo | ConvertFrom-Json
+            $j.ok | Should -BeTrue
+            $j.dati.percorso | Should -Be $dest
+            [System.IO.File]::ReadAllText($dest) | Should -Be $testo
+            (Get-FileHash -LiteralPath $dest).Hash | Should -Be (Get-FileHash -LiteralPath $f).Hash
+        }
+    }
+    It 'uscite e licenze ereditano la lettura per gli Utenti' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $guid = [guid]::NewGuid().ToString()
+        $null = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', $guid)
+        $file = Join-Path (Join-Path $script:Dati 'uscite') ($guid + '.json')
+        $utenti = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')
+        $regole = @((Get-Acl -LiteralPath $file).Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) -eq $utenti -and $_.AccessControlType -eq 'Allow' })
+        $regole.Count | Should -BeGreaterThan 0
+        (@($regole | Where-Object { ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -eq [System.Security.AccessControl.FileSystemRights]::Read }).Count) | Should -BeGreaterThan 0
+        @((Get-Acl -LiteralPath $file).Access | Where-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) -eq $utenti -and ($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Write) -ne 0 }).Count | Should -Be 0
+    }
+}
+
 Describe 'Versione' {
     It 'la versione del manifesto coincide con Get-CCVersion' {
         $m = Import-PowerShellDataFile -LiteralPath $script:Psm
