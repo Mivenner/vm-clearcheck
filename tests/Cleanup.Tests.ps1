@@ -194,6 +194,19 @@ Describe 'Pulizia' {
         $ris.liberati_byte | Should -Be 90
     }
 
+    It 'nel piano del cliente la pulizia dice che non si annulla, quanti file e quanto spazio' {
+        New-TestFile -Percorso (Join-Path $script:Temp 'a.tmp') -Byte 100 -Ore 48
+        New-TestFile -Percorso (Join-Path $script:Temp 'b.tmp') -Byte 23 -Ore 48
+        $cat = @(Get-CCCatalog | Where-Object { $_.id -eq 'pulizia-temp-utente' })
+        $p = Join-Path $script:Base 'catalogo.json'
+        [System.IO.File]::WriteAllText($p, (ConvertTo-Json -InputObject $cat -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+        $voce = @(Get-CCPlan -Modalita cliente -Percorso $p | Where-Object { $_.id -eq 'pulizia-temp-utente' })
+        $voce.Count | Should -Be 1
+        $voce[0].annullabile | Should -BeFalse
+        $voce[0].file | Should -Be 2
+        $voce[0].byte | Should -Be 123
+    }
+
     It 'passa da Invoke-CCApply come azione non reversibile' {
         $expl = Join-Path $script:Local 'Microsoft\Windows\Explorer'
         New-TestFile -Percorso (Join-Path $expl 'thumbcache_96.db') -Byte 15 -Ore 1

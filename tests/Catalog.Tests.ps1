@@ -157,6 +157,8 @@ Describe 'Piano' {
             $v.PSObject.Properties.Name | Should -Contain 'tipo'
             $v.PSObject.Properties.Name | Should -Contain 'hkcu'
             $v.hkcu | Should -BeOfType [bool]
+            $v.annullabile | Should -BeOfType [bool]
+            $v.annullabile | Should -Be ([bool](Get-CCExecutor -Tipo $v.tipo).Reversibile)
         }
     }
 }

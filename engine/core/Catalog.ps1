@@ -173,6 +173,8 @@ function Get-CCPlan {
                 in_evidenza = $evidenza
                 tipo        = [string]$a.tipo
                 hkcu        = [bool](Test-CCAzioneHkcu -Azione $a)
+                annullabile = [bool](Get-CCExecutor -Tipo ([string]$a.tipo)).Reversibile
+                stato       = $verifica.Stato
                 azione      = $a
                 ordine      = $indice
             })
@@ -183,7 +185,12 @@ function Get-CCPlan {
         $voce = [pscustomobject][ordered]@{
             id = $v.id; modulo = $v.modulo; titolo = $v.titolo; spiegazione = $v.spiegazione
             livello = $v.livello; riavvio = $v.riavvio; in_evidenza = $v.in_evidenza
-            tipo = $v.tipo; hkcu = $v.hkcu
+            tipo = $v.tipo; hkcu = $v.hkcu; annullabile = $v.annullabile
+        }
+        # "Mostrato prima, confermato": per la pulizia il piano dice quanti file e quanto spazio.
+        if ($v.tipo -eq 'pulizia' -and $null -ne $v.stato) {
+            $voce | Add-Member -NotePropertyName file -NotePropertyValue ([int]$v.stato.file)
+            $voce | Add-Member -NotePropertyName byte -NotePropertyValue ([long]$v.stato.byte)
         }
         if ($ConAzione) { $voce | Add-Member -NotePropertyName azione -NotePropertyValue $v.azione }
         $voce
