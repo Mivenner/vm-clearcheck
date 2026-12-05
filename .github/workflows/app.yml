@@ -1,0 +1,64 @@
+name: App
+
+on: [push, pull_request]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test dei crate Rust (senza Tauri)
+        run: cargo test -p licenza -p nuova-licenza -p motore-client
+      - name: Clippy
+        run: cargo clippy -p licenza -p nuova-licenza -p motore-client --all-targets -- -D warnings
+      - name: Test dell'interfaccia
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test di tutti i crate
+        run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Build dell'app
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+      - name: Prepara l'artefatto
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-app'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item target/release/vm-clearcheck.exe $dest
+          Copy-Item engine (Join-Path $dest 'motore') -Recurse
+          if (-not (Test-Path (Join-Path $dest 'motore/clearcheck.ps1'))) { throw 'motore/clearcheck.ps1 mancante' }
+          "ARTEFATTO=$dest" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-clearcheck-app
+          path: ${{ env.ARTEFATTO }}
+          if-no-files-found: error

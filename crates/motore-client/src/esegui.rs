@@ -135,7 +135,10 @@ mod windows {
     use std::process::{Command, Stdio};
 
     use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_CANCELLED};
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
+        COINIT_DISABLE_OLE1DDE,
+    };
     use windows_sys::Win32::System::Threading::{
         GetExitCodeProcess, WaitForSingleObject, INFINITE,
     };
@@ -234,10 +237,24 @@ mod windows {
         info.lpFile = file.as_ptr();
         info.lpParameters = parametri.as_ptr();
         info.nShow = SW_HIDE;
+        // ShellExecuteExW vuole COM inizializzato sul thread (STA, come chiede la documentazione).
+        // SAFETY: nessun requisito; se riesce (S_OK o S_FALSE) va chiuso con CoUninitialize.
+        let com = unsafe {
+            CoInitializeEx(
+                std::ptr::null(),
+                (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32,
+            )
+        };
         // SAFETY: `info` e le stringhe a cui punta restano vive per tutta la chiamata.
-        if unsafe { ShellExecuteExW(&mut info) } == 0 {
-            // SAFETY: nessun requisito.
-            let errore = unsafe { GetLastError() };
+        let avviato = unsafe { ShellExecuteExW(&mut info) };
+        // Subito, prima che altro possa cambiare l'ultimo errore del thread.
+        // SAFETY: nessun requisito.
+        let errore = unsafe { GetLastError() };
+        if com >= 0 {
+            // SAFETY: bilancia il CoInitializeEx riuscito qui sopra, sullo stesso thread.
+            unsafe { CoUninitialize() };
+        }
+        if avviato == 0 {
             if errore == ERROR_CANCELLED {
                 return Err(ErroreMotore::UacRifiutato);
             }
