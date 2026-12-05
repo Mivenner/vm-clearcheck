@@ -115,10 +115,11 @@ function Get-CCMotivoDaclAperta {
     foreach ($ace in @($sd.DiscretionaryAcl)) {
         if (-not ($ace -is [System.Security.AccessControl.QualifiedAce])) { return 'regola di accesso sconosciuta' }
         if ($ace.AceQualifier -ne [System.Security.AccessControl.AceQualifier]::AccessAllowed) { continue }
-        if ($ace.AceFlags -band [System.Security.AccessControl.AceFlags]::InheritOnly) { continue }
+        # 0x08 = INHERIT_ONLY_ACE. AceFlags e' un enum su byte: in PowerShell 5.1 -band sull'enum fallisce, quindi [int].
+        if (([int]$ace.AceFlags) -band 0x08) { continue }
         $sid = [string]$ace.SecurityIdentifier.Value
         if ($fidati -contains $sid) { continue }
-        if ($ace.AccessMask -band $script:CCDirittiPericolosi) { return "$sid puo' spostarla o modificarne i permessi" }
+        if (([int]$ace.AccessMask) -band $script:CCDirittiPericolosi) { return "$sid puo' spostarla o modificarne i permessi" }
     }
     ''
 }
