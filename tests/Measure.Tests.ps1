@@ -8,6 +8,9 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'Supporto.ps1')
     $script:BaseFidata = New-TestBaseFidata
     $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-misura-'
+    # La misura dopo il riavvio si programma solo nella cartella predefinita: qui la predefinita e' quella di prova.
+    $script:DatiMisura = $env:VMCC_DATA
+    & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $script:DatiMisura
     $script:TaskPath = '\VMCCTest\'
     $script:TaskName = 'MisuraDopoProva'
 
@@ -267,28 +270,51 @@ Describe 'Misura dopo il riavvio' {
         $f = Get-Acl -LiteralPath (Join-Path $motore 'clearcheck.ps1')
         $f.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
     }
-    It 'una junction al posto di motore viene tolta senza seguirla' {
+    It 'una junction al posto di motore: la cartella dati non e protetta, niente attivita e la destinazione non si tocca' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA
-        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-mot-' + [guid]::NewGuid().ToString('N'))
-        $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-motfuori-' + [guid]::NewGuid().ToString('N'))
+        $radice = New-TestPercorsoDati 'vmcc-mot-'
+        $fuori = New-TestPercorsoDati 'vmcc-motfuori-'
         $motore = Join-Path $radice 'motore'
         try {
             $null = New-Item -ItemType Directory -Path $radice, $fuori -Force
+            # Radice gia' degli Amministratori: si arriva al controllo del contenuto (la junction).
+            $null = & icacls.exe $radice /setowner '*S-1-5-32-544' /Q
             [System.IO.File]::WriteAllText((Join-Path $fuori 'importante.txt'), 'da non cancellare')
             $null = New-Item -ItemType Junction -Path $motore -Target $fuori
+            Clear-CCRadiciBloccate
             $env:VMCC_DATA = $radice
-            Register-CCAfterReboot -Sessione '20261204-101900-bb22' -TaskPath $script:TaskPath -TaskName $script:TaskName -WarningAction SilentlyContinue
+            & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $radice
+            { Register-CCAfterReboot -Sessione '20261204-101900-bb22' -TaskPath $script:TaskPath -TaskName $script:TaskName -WarningAction SilentlyContinue } | Should -Throw '*proteggere*'
+            Get-TestTask | Should -BeNullOrEmpty
             Test-Path -LiteralPath (Join-Path $fuori 'importante.txt') | Should -BeTrue
-            Test-CCReparsePoint -Path $motore | Should -BeFalse
-            Test-Path -LiteralPath (Join-Path $motore 'clearcheck.ps1') | Should -BeTrue
             Test-Path -LiteralPath (Join-Path $fuori 'clearcheck.ps1') | Should -BeFalse
         }
         finally {
             $env:VMCC_DATA = $vecchio
+            & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $script:DatiMisura
             Clear-CCRadiciBloccate
             if ((Test-Path -LiteralPath $motore) -and (Test-CCReparsePoint -Path $motore)) { [System.IO.Directory]::Delete($motore, $false) }
-            foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
         }
+    }
+    It 'con una VMCC_DATA diversa dalla predefinita non si registra nessuna attivita' {
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-altra-'
+            { Register-CCAfterReboot -Sessione '20261204-101950-cc33' -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw '*predefinita*'
+            Get-TestTask | Should -BeNullOrEmpty
+            Test-Path -LiteralPath (Join-Path $env:VMCC_DATA 'motore') | Should -BeFalse
+            # applica non fallisce: misura subito e lo dice.
+            Mock -ModuleName VMClearCheck Get-CCMeasure { [pscustomobject]@{ data = '2026-12-04T11:00:00'; processi = 7 } }
+            $voceSvc = [pscustomobject]@{ esito = 'fatto'; riavvio = $false; tipo = 'servizio'; azione = [pscustomobject]@{ modulo = 'servizi' } }
+            $sess = [pscustomobject]@{ id = '20261204-101951-cc34'; creata = '2026-12-04T10:19:51.000'; voci = @($voceSvc) }
+            $avvisi = @(Complete-CCMisuraDopo -Sessione $sess)
+            ($avvisi -join ' ') | Should -Match 'non programmata'
+            $sess.misura_dopo_attesa | Should -BeFalse
+            $sess.misura_dopo.processi | Should -Be 7
+            Get-TestTask | Should -BeNullOrEmpty
+        }
+        finally { $env:VMCC_DATA = $vecchio }
     }
     It 'cancella l attivita anche se la sessione non esiste' {
         $id = '20261204-101700-ef56'

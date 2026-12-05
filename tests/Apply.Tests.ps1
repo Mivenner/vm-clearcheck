@@ -676,6 +676,69 @@ Describe 'Cartella dati protetta' {
         }
     }
 
+    It 'R5 (a): una VMCC_DATA sotto una cartella che gli utenti autenticati possono modificare viene rifiutata' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $aperta = New-TestPercorsoDati 'vmcc-aperta-'
+        $null = New-Item -ItemType Directory -Path $aperta -Force
+        Set-TestProprietario -Percorso $aperta -Sid 'S-1-5-32-544'
+        $acl = Get-Acl -LiteralPath $aperta
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-11')), 'Modify', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        Set-Acl -LiteralPath $aperta -AclObject $acl
+        $radice = Join-Path $aperta 'dati'
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*S-1-5-11*'
+            Test-Path -LiteralPath $radice | Should -BeFalse
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
+        }
+        # Le regole "solo per gli elementi contenuti" non contano per la cartella stessa.
+        $soloFigli = New-TestPercorsoDati 'vmcc-solofigli-'
+        $null = New-Item -ItemType Directory -Path $soloFigli -Force
+        Set-TestProprietario -Percorso $soloFigli -Sid 'S-1-5-32-544'
+        $acl = Get-Acl -LiteralPath $soloFigli
+        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-11')), 'Modify', 'ContainerInherit, ObjectInherit', 'InheritOnly', 'Allow')))
+        Set-Acl -LiteralPath $soloFigli -AclObject $acl
+        { Assert-CCAntenatiAffidabili -Path (Join-Path $soloFigli 'dati') } | Should -Not -Throw
+    }
+
+    It 'R5 (c): la cartella predefinita non dipende da ProgramData nell ambiente' {
+        $vecchioPd = $env:ProgramData
+        $atteso = Join-Path ([System.Environment]::GetFolderPath('CommonApplicationData')) 'VM ClearCheck'
+        try {
+            & (Get-Module VMClearCheck) { $script:CCDataDirPredefinitaTest = $null }
+            $env:ProgramData = Join-Path $TestDrive 'ProgramDataFinta'
+            Get-CCDataDirPredefinita | Should -Be $atteso
+            Get-CCDataDirPredefinita | Should -Not -BeLike ($env:ProgramData + '*')
+        }
+        finally { $env:ProgramData = $vecchioPd }
+    }
+
+    It 'R5 (d): una junction tra le cartelle sopra la VMCC_DATA viene rifiutata' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $vera = New-TestPercorsoDati 'vmcc-veraant-'
+        $null = New-Item -ItemType Directory -Path $vera -Force
+        Set-TestProprietario -Percorso $vera -Sid 'S-1-5-32-544'
+        $ponte = New-TestPercorsoDati 'vmcc-ponte-'
+        $null = New-Item -ItemType Junction -Path $ponte -Target $vera
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = Join-Path $ponte 'dati'
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*collegamento*'
+            Test-Path -LiteralPath (Join-Path $vera 'dati') | Should -BeFalse
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
+            if (Test-Path -LiteralPath $ponte) { [System.IO.Directory]::Delete($ponte, $false) }
+        }
+    }
+
     It 'un hard link nella cartella dati la rende non protetta e il file collegato non cambia' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA

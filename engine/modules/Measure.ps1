@@ -289,7 +289,15 @@ function Register-CCAfterReboot {
         [string]$TaskName = $script:CCTaskNameDopo
     )
     if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
-    $dest = Join-Path (Get-CCDataDir) 'motore'
+    # L'attivita' gira con privilegi massimi a ogni accesso: il motore che esegue deve stare solo nella cartella
+    # dati predefinita (ProgramData), protetta e controllata, mai in una scelta con VMCC_DATA.
+    $radice = Get-CCDataDirPredefinita
+    if ($env:VMCC_DATA -and -not ([string]$env:VMCC_DATA -ieq $radice)) {
+        throw "la misura dopo il riavvio si programma solo con la cartella dati predefinita, non con VMCC_DATA ($env:VMCC_DATA)"
+    }
+    Assert-CCDataDirProtetta
+    if (-not (Test-CCAdmin)) { throw "per programmare la misura dopo il riavvio servono i diritti di amministratore" }
+    $dest = Join-Path $radice 'motore'
     $sorgente = $script:CCRoot
     $stessa = ([System.IO.Path]::GetFullPath($sorgente).TrimEnd('\', '/') -eq [System.IO.Path]::GetFullPath($dest).TrimEnd('\', '/'))
     if (-not $stessa) {

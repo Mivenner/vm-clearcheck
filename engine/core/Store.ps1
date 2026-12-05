@@ -41,13 +41,13 @@ function Test-CCEsisteVoce {
 # Maniglie aperte sulle cartelle dati controllate: restano aperte per tutta la vita del processo, cosi' la
 # cartella controllata non si puo' rinominare ne' sostituire con un collegamento.
 $script:CCRadiciManiglie = @{}
-$script:CCSidTrustedInstaller = 'S-1-5-80-956008885-3425602040-1418180046-2549390813-4134081419'
+$script:CCSidTrustedInstaller = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 
 # Apre la cartella (senza seguire collegamenti) e controlla sulla maniglia: cartella vera, non collegamento,
 # proprietario tra quelli ammessi. Restituisce la maniglia aperta; se qualcosa non va la chiude e throw.
 function Open-CCCartellaControllata {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi, [switch]$AmmettiServizi)
+    param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi)
     Initialize-CCInfoFile
     try { $maniglia = [VMClearCheck.InfoFile]::ApriCartella($Path) }
     catch { throw "cartella non apribile in modo sicuro ($($_.Exception.Message))" }
@@ -56,8 +56,7 @@ function Open-CCCartellaControllata {
         if ($attributi -band [System.IO.FileAttributes]::ReparsePoint) { throw "e' un collegamento (junction o link): $Path" }
         if (-not ($attributi -band [System.IO.FileAttributes]::Directory)) { throw "non e' una cartella: $Path" }
         $proprietario = [string][VMClearCheck.InfoFile]::Proprietario($maniglia)
-        $diServizio = $AmmettiServizi -and ($proprietario -like 'S-1-5-80-*')
-        if ($Ammessi -notcontains $proprietario -and -not $diServizio) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
+        if ($Ammessi -notcontains $proprietario) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
     }
     catch {
         $maniglia.Dispose()
@@ -72,6 +71,16 @@ function Lock-CCRadiceDati {
     param([Parameter(Mandatory)][string]$Path)
     if ($script:CCRadiciManiglie.ContainsKey($Path)) { return }
     $maniglia = Open-CCCartellaControllata -Path $Path
+    try {
+        # La maniglia deve indicare proprio la cartella attesa (nessun collegamento lungo il percorso).
+        $finale = Get-CCPercorsoNormale ([string][VMClearCheck.InfoFile]::PercorsoFinale($maniglia))
+        $atteso = ConvertTo-CCPercorsoPieno $Path
+        if (-not $atteso -or -not ($finale -ieq $atteso)) { throw "la cartella aperta e' '$finale' invece di '$atteso'" }
+    }
+    catch {
+        $maniglia.Dispose()
+        throw
+    }
     $script:CCRadiciManiglie[$Path] = $maniglia
 }
 
@@ -83,18 +92,56 @@ function Clear-CCRadiciBloccate {
     $script:CCRadiciErrore.Clear()
 }
 
-# Una VMCC_DATA si accetta solo se ogni cartella sopra di lei, fino alla radice del disco, non e' un collegamento
-# ed e' di Amministratori, SYSTEM o TrustedInstaller: un utente normale non puo' spostarle o sostituirle.
+# Percorso senza il prefisso \\?\ (o \\?\UNC\) e senza barra finale.
+function Get-CCPercorsoNormale {
+    param([AllowEmptyString()][string]$Percorso)
+    if ($Percorso.StartsWith('\\?\UNC\')) { $Percorso = '\\' + $Percorso.Substring(8) }
+    elseif ($Percorso.StartsWith('\\?\')) { $Percorso = $Percorso.Substring(4) }
+    $Percorso.TrimEnd('\')
+}
+
+# Diritti che permettono a qualcuno di spostare, cancellare o riassegnare una cartella o il suo contenuto:
+# DELETE, WRITE_DAC, WRITE_OWNER, FILE_DELETE_CHILD, GENERIC_ALL, GENERIC_WRITE.
+$script:CCDirittiPericolosi = 0x00010000 -bor 0x00040000 -bor 0x00080000 -bor 0x40 -bor 0x10000000 -bor 0x40000000
+
+# Motivo per cui le regole (DACL) di una cartella la rendono modificabile da altri, oppure ''. Contano solo le
+# regole che valgono per la cartella stessa (non quelle "solo per gli elementi contenuti"); fidati sono
+# Amministratori, SYSTEM, TrustedInstaller e CREATOR OWNER.
+function Get-CCMotivoDaclAperta {
+    param([Parameter(Mandatory)][byte[]]$Descrittore)
+    $fidati = @('S-1-5-32-544', 'S-1-5-18', $script:CCSidTrustedInstaller, 'S-1-3-0')
+    $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($Descrittore, 0)
+    if ($null -eq $sd.DiscretionaryAcl) { return 'nessuna regola di accesso (tutti possono tutto)' }
+    foreach ($ace in @($sd.DiscretionaryAcl)) {
+        if (-not ($ace -is [System.Security.AccessControl.QualifiedAce])) { return 'regola di accesso sconosciuta' }
+        if ($ace.AceQualifier -ne [System.Security.AccessControl.AceQualifier]::AccessAllowed) { continue }
+        if ($ace.AceFlags -band [System.Security.AccessControl.AceFlags]::InheritOnly) { continue }
+        $sid = [string]$ace.SecurityIdentifier.Value
+        if ($fidati -contains $sid) { continue }
+        if ($ace.AccessMask -band $script:CCDirittiPericolosi) { return "$sid puo' spostarla o modificarne i permessi" }
+    }
+    ''
+}
+
+# Una VMCC_DATA si accetta solo se ogni cartella sopra di lei, fino alla radice del disco: non e' un
+# collegamento, e' di Amministratori, SYSTEM o TrustedInstaller, e le sue regole non permettono ad altri di
+# cancellarla, rinominarla, cancellarne il contenuto o cambiarne i permessi. Tutto letto su una maniglia aperta
+# senza seguire collegamenti.
 function Assert-CCAntenatiAffidabili {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     $ammessi = @($script:CCProprietariAmmessi) + $script:CCSidTrustedInstaller
     $corrente = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Path).TrimEnd('\'))
     while ($corrente) {
-        # La radice del disco puo' essere anche di un servizio di Windows (SID NT SERVICE, S-1-5-80-...): nessun
-        # utente normale puo' averne uno, come per TrustedInstaller.
-        $radiceDisco = -not [System.IO.Path]::GetDirectoryName($corrente)
-        try { $m = Open-CCCartellaControllata -Path $corrente -Ammessi $ammessi -AmmettiServizi:$radiceDisco; $m.Dispose() }
+        try {
+            $m = Open-CCCartellaControllata -Path $corrente -Ammessi $ammessi
+            try {
+                # 4 = DACL_SECURITY_INFORMATION
+                $motivo = Get-CCMotivoDaclAperta -Descrittore ([VMClearCheck.InfoFile]::Descrittore($m, 4))
+                if ($motivo) { throw "$motivo ($corrente)" }
+            }
+            finally { $m.Dispose() }
+        }
         catch { throw "cartella dati sotto una cartella non attendibile ($($_.Exception.Message))" }
         $corrente = [System.IO.Path]::GetDirectoryName($corrente)
     }
@@ -213,9 +260,8 @@ $script:CCDataDirPredefinitaTest = $null
 
 function Get-CCDataDirPredefinita {
     if ($script:CCDataDirPredefinitaTest) { return [string]$script:CCDataDirPredefinitaTest }
-    $pd = $env:ProgramData
-    if (-not $pd) { $pd = [System.Environment]::GetFolderPath('CommonApplicationData') }
-    Join-Path $pd 'VM ClearCheck'
+    # Mai da $env:ProgramData: una variabile d'ambiente la puo' cambiare chiunque abbia aperto la sessione.
+    Join-Path ([System.Environment]::GetFolderPath('CommonApplicationData')) 'VM ClearCheck'
 }
 
 # Numero di nomi (hard link) di un file, letto dal file system. L'apertura chiede solo FILE_READ_ATTRIBUTES,
@@ -223,6 +269,7 @@ function Get-CCDataDirPredefinita {
 $script:CCSorgenteInfoFile = @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 namespace VMClearCheck
 {
@@ -288,8 +335,51 @@ namespace VMClearCheck
         public static SafeFileHandle ApriCartella(string percorso)
         {
             SafeFileHandle h = CreateFileW(percorso, 0x1 | 0x80 | 0x20000, 3, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero);
-            if (h.IsInvalid) { throw new InvalidOperationException("apertura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+            if (h.IsInvalid)
+            {
+                int errore = Marshal.GetLastWin32Error();
+                h.Dispose();
+                throw new InvalidOperationException("apertura non riuscita (errore " + errore + "): " + percorso);
+            }
             return h;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder percorso, uint lunghezza, uint flag);
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern uint GetSecurityDescriptorLength(IntPtr descrittore);
+
+        // Percorso reale della maniglia (0 = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS), con il prefisso \\?\.
+        public static string PercorsoFinale(SafeFileHandle h)
+        {
+            StringBuilder testo = new StringBuilder(1024);
+            uint n = GetFinalPathNameByHandleW(h, testo, (uint)testo.Capacity, 0);
+            if (n == 0) { throw new InvalidOperationException("percorso reale non leggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+            if (n >= testo.Capacity)
+            {
+                testo = new StringBuilder((int)n + 1);
+                n = GetFinalPathNameByHandleW(h, testo, (uint)testo.Capacity, 0);
+                if (n == 0 || n >= testo.Capacity) { throw new InvalidOperationException("percorso reale non leggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+            }
+            return testo.ToString();
+        }
+
+        // Descrittore di sicurezza (forma binaria) letto dalla maniglia; informazioni: 1 proprietario, 4 DACL.
+        public static byte[] Descrittore(SafeFileHandle h, int informazioni)
+        {
+            IntPtr proprietario;
+            IntPtr descrittore;
+            uint esito = GetSecurityInfo(h, 1, informazioni, out proprietario, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out descrittore);
+            if (esito != 0) { throw new InvalidOperationException("lettura della sicurezza non riuscita (errore " + esito + ")"); }
+            try
+            {
+                int lunghezza = (int)GetSecurityDescriptorLength(descrittore);
+                byte[] dati = new byte[lunghezza];
+                Marshal.Copy(descrittore, dati, 0, lunghezza);
+                return dati;
+            }
+            finally { LocalFree(descrittore); }
         }
 
         public static uint Attributi(SafeFileHandle h)

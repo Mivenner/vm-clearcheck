@@ -12,8 +12,15 @@ function New-TestBaseFidata {
     if (Test-SupportoAdmin) {
         $base = Join-Path $env:ProgramData ('VMCCTest-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $base -Force
-        $acl = Get-Acl -LiteralPath $base
-        $acl.SetOwner((New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')))
+        # Regole strette e non ereditate da ProgramData (che concede agli utenti di creare e al creatore tutto):
+        # Amministratori e SYSTEM controllo completo, Utenti solo lettura, proprietario Amministratori.
+        $sid = { param($t) New-Object System.Security.Principal.SecurityIdentifier($t) }
+        $acl = New-Object System.Security.AccessControl.DirectorySecurity
+        $acl.SetAccessRuleProtection($true, $false)
+        $acl.SetOwner((& $sid 'S-1-5-32-544'))
+        foreach ($r in @(@('S-1-5-18', 'FullControl'), @('S-1-5-32-544', 'FullControl'), @('S-1-5-32-545', 'ReadAndExecute'))) {
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule((& $sid $r[0]), $r[1], 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+        }
         Set-Acl -LiteralPath $base -AclObject $acl
     }
     else {
