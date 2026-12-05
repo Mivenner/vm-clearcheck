@@ -1,0 +1,417 @@
+//! Licenza tecnico di VM ClearCheck: formato firmato Ed25519, verifica offline e ricerca.
+
+use std::fmt;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use time::Date;
+
+pub const DIMENSIONE_MAX: u64 = 16384;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DatiLicenza {
+    pub nome: String,
+    pub id: String,
+    /// AAAA-MM-GG
+    pub emessa: String,
+    /// AAAA-MM-GG
+    pub scadenza: String,
+    pub permessi: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct FileLicenza {
+    pub formato: u32,
+    /// base64(JSON di DatiLicenza)
+    pub licenza: String,
+    /// base64(firma Ed25519 dei byte decodificati di `licenza`)
+    pub firma: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ErroreLicenza {
+    Formato(String),
+    Firma,
+    Scaduta(String),
+    NonAncoraValida(String),
+    ChiaveMancante,
+    TroppoGrande,
+}
+
+impl fmt::Display for ErroreLicenza {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ErroreLicenza::Formato(d) => write!(f, "File di licenza non valido: {d}."),
+            ErroreLicenza::Firma => write!(f, "Firma della licenza non valida."),
+            ErroreLicenza::Scaduta(d) => write!(f, "Licenza scaduta il {d}."),
+            ErroreLicenza::NonAncoraValida(d) => {
+                write!(f, "Licenza non ancora valida: valida dal {d}.")
+            }
+            ErroreLicenza::ChiaveMancante => write!(
+                f,
+                "Questa versione non contiene la chiave pubblica per verificare le licenze."
+            ),
+            ErroreLicenza::TroppoGrande => write!(f, "File di licenza troppo grande."),
+        }
+    }
+}
+
+impl std::error::Error for ErroreLicenza {}
+
+pub struct EsitoRicerca {
+    pub licenza: Option<(DatiLicenza, PathBuf)>,
+    pub motivo: Option<String>,
+}
+
+const CHIAVE_PUBBLICA_B64: &str = include_str!("../chiave-pubblica.txt");
+
+const FORMATO_DATA: &[time::format_description::BorrowedFormatItem<'static>] =
+    time::macros::format_description!("[year]-[month]-[day]");
+
+/// Chiave pubblica compilata nell'app; `None` se il file e' vuoto o non valido.
+pub fn chiave_pubblica_incorporata() -> Option<[u8; 32]> {
+    let testo = CHIAVE_PUBBLICA_B64.trim();
+    if testo.is_empty() {
+        return None;
+    }
+    let byte = STANDARD.decode(testo).ok()?;
+    let chiave: [u8; 32] = byte.try_into().ok()?;
+    VerifyingKey::from_bytes(&chiave).ok()?;
+    Some(chiave)
+}
+
+/// Emette il testo del file `.lic` firmando i byte del payload JSON.
+pub fn emetti(chiave_privata: &[u8; 32], dati: &DatiLicenza) -> String {
+    let payload = serde_json::to_vec(dati).expect("DatiLicenza e' sempre serializzabile");
+    let firma = SigningKey::from_bytes(chiave_privata).sign(&payload);
+    let file = FileLicenza {
+        formato: 1,
+        licenza: STANDARD.encode(&payload),
+        firma: STANDARD.encode(firma.to_bytes()),
+    };
+    serde_json::to_string_pretty(&file).expect("FileLicenza e' sempre serializzabile")
+}
+
+fn leggi_data(testo: &str, campo: &str) -> Result<Date, ErroreLicenza> {
+    Date::parse(testo, FORMATO_DATA).map_err(|_| {
+        ErroreLicenza::Formato(format!("data di {campo} non valida (atteso AAAA-MM-GG)"))
+    })
+}
+
+/// Verifica firma e date. `oggi` e' il giorno corrente; la licenza vale per tutto il giorno di scadenza.
+pub fn verifica(
+    testo: &[u8],
+    chiave: Option<&[u8; 32]>,
+    oggi: Date,
+) -> Result<DatiLicenza, ErroreLicenza> {
+    if testo.len() as u64 > DIMENSIONE_MAX {
+        return Err(ErroreLicenza::TroppoGrande);
+    }
+    let chiave = chiave.ok_or(ErroreLicenza::ChiaveMancante)?;
+    let file: FileLicenza = serde_json::from_slice(testo)
+        .map_err(|_| ErroreLicenza::Formato("il file non e' una licenza".into()))?;
+    if file.formato != 1 {
+        return Err(ErroreLicenza::Formato(format!(
+            "versione del formato non supportata ({})",
+            file.formato
+        )));
+    }
+    let payload = STANDARD
+        .decode(&file.licenza)
+        .map_err(|_| ErroreLicenza::Formato("contenuto illeggibile".into()))?;
+    let firma = STANDARD
+        .decode(&file.firma)
+        .ok()
+        .and_then(|b| Signature::from_slice(&b).ok())
+        .ok_or_else(|| ErroreLicenza::Formato("firma illeggibile".into()))?;
+    let verificatore = VerifyingKey::from_bytes(chiave).map_err(|_| ErroreLicenza::Firma)?;
+    verificatore
+        .verify_strict(&payload, &firma)
+        .map_err(|_| ErroreLicenza::Firma)?;
+    let dati: DatiLicenza = serde_json::from_slice(&payload)
+        .map_err(|_| ErroreLicenza::Formato("dati della licenza non validi".into()))?;
+    let emessa = leggi_data(&dati.emessa, "emissione")?;
+    let scadenza = leggi_data(&dati.scadenza, "scadenza")?;
+    if scadenza < oggi {
+        return Err(ErroreLicenza::Scaduta(dati.scadenza));
+    }
+    // un giorno di tolleranza per i fusi orari
+    if emessa > oggi.saturating_add(time::Duration::days(1)) {
+        return Err(ErroreLicenza::NonAncoraValida(dati.emessa));
+    }
+    Ok(dati)
+}
+
+fn leggi_limitato(percorso: &Path) -> Result<Vec<u8>, ErroreLicenza> {
+    let errore = |e: std::io::Error| ErroreLicenza::Formato(format!("file non leggibile ({e})"));
+    let mut file = std::fs::File::open(percorso).map_err(errore)?;
+    if file.metadata().map_err(errore)?.len() > DIMENSIONE_MAX {
+        return Err(ErroreLicenza::TroppoGrande);
+    }
+    let mut buffer = Vec::new();
+    file.by_ref()
+        .take(DIMENSIONE_MAX + 1)
+        .read_to_end(&mut buffer)
+        .map_err(errore)?;
+    Ok(buffer)
+}
+
+/// Cerca `tecnico.lic` accanto all'eseguibile, poi in `<cartella_dati>/licenze`.
+pub fn cerca(
+    cartella_exe: &Path,
+    cartella_dati: &Path,
+    chiave: Option<&[u8; 32]>,
+    oggi: Date,
+) -> EsitoRicerca {
+    let candidati = [
+        cartella_exe.join("tecnico.lic"),
+        cartella_dati.join("licenze").join("tecnico.lic"),
+    ];
+    let mut primo_errore: Option<ErroreLicenza> = None;
+    for percorso in candidati {
+        if !percorso.is_file() {
+            continue;
+        }
+        let esito = leggi_limitato(&percorso).and_then(|b| verifica(&b, chiave, oggi));
+        match esito {
+            Ok(dati) => {
+                return EsitoRicerca {
+                    licenza: Some((dati, percorso)),
+                    motivo: None,
+                }
+            }
+            Err(e) => {
+                primo_errore.get_or_insert(e);
+            }
+        }
+    }
+    EsitoRicerca {
+        licenza: None,
+        motivo: Some(match primo_errore {
+            Some(e) => e.to_string(),
+            None => "Nessuna licenza tecnico trovata.".to_string(),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use ed25519_dalek::SigningKey;
+    use time::macros::date;
+
+    const SEME: [u8; 32] = [7u8; 32];
+
+    fn pubblica(seme: &[u8; 32]) -> [u8; 32] {
+        SigningKey::from_bytes(seme).verifying_key().to_bytes()
+    }
+
+    fn dati(emessa: &str, scadenza: &str) -> DatiLicenza {
+        DatiLicenza {
+            nome: "Mario Rossi".into(),
+            id: "VM-0001".into(),
+            emessa: emessa.into(),
+            scadenza: scadenza.into(),
+            permessi: vec!["tecnico".into()],
+        }
+    }
+
+    fn lic(emessa: &str, scadenza: &str) -> String {
+        emetti(&SEME, &dati(emessa, scadenza))
+    }
+
+    const OGGI: Date = date!(2026 - 12 - 05);
+
+    #[test]
+    fn valida_restituisce_i_dati() {
+        let k = pubblica(&SEME);
+        let r = verifica(lic("2026-01-01", "2027-01-01").as_bytes(), Some(&k), OGGI);
+        assert_eq!(r, Ok(dati("2026-01-01", "2027-01-01")));
+    }
+
+    #[test]
+    fn payload_alterato_firma_non_valida() {
+        let k = pubblica(&SEME);
+        let mut f: FileLicenza = serde_json::from_str(&lic("2026-01-01", "2027-01-01")).unwrap();
+        let mut c: Vec<char> = f.licenza.chars().collect();
+        c[10] = if c[10] == 'A' { 'B' } else { 'A' };
+        f.licenza = c.into_iter().collect();
+        let testo = serde_json::to_string(&f).unwrap();
+        let r = verifica(testo.as_bytes(), Some(&k), OGGI);
+        assert!(matches!(
+            r,
+            Err(ErroreLicenza::Firma) | Err(ErroreLicenza::Formato(_))
+        ));
+    }
+
+    #[test]
+    fn chiave_sbagliata_firma_non_valida() {
+        let k = pubblica(&[8u8; 32]);
+        let r = verifica(lic("2026-01-01", "2027-01-01").as_bytes(), Some(&k), OGGI);
+        assert_eq!(r, Err(ErroreLicenza::Firma));
+    }
+
+    #[test]
+    fn scaduta_ieri() {
+        let k = pubblica(&SEME);
+        let r = verifica(lic("2025-01-01", "2026-12-04").as_bytes(), Some(&k), OGGI);
+        assert_eq!(r, Err(ErroreLicenza::Scaduta("2026-12-04".into())));
+        assert_eq!(r.unwrap_err().to_string(), "Licenza scaduta il 2026-12-04.");
+    }
+
+    #[test]
+    fn scade_oggi_e_valida() {
+        let k = pubblica(&SEME);
+        assert!(verifica(lic("2025-01-01", "2026-12-05").as_bytes(), Some(&k), OGGI).is_ok());
+    }
+
+    #[test]
+    fn emessa_dopodomani_non_ancora_valida() {
+        let k = pubblica(&SEME);
+        let r = verifica(lic("2026-12-07", "2027-12-07").as_bytes(), Some(&k), OGGI);
+        assert_eq!(r, Err(ErroreLicenza::NonAncoraValida("2026-12-07".into())));
+        // domani e' ancora accettata (tolleranza di un giorno per i fusi orari)
+        assert!(verifica(lic("2026-12-06", "2027-12-07").as_bytes(), Some(&k), OGGI).is_ok());
+    }
+
+    #[test]
+    fn base64_rotto_formato() {
+        let k = pubblica(&SEME);
+        let testo = r#"{"formato":1,"licenza":"!!!non base64","firma":"AAAA"}"#;
+        let r = verifica(testo.as_bytes(), Some(&k), OGGI);
+        assert!(matches!(r, Err(ErroreLicenza::Formato(_))));
+        let r = verifica(b"non json", Some(&k), OGGI);
+        assert!(matches!(r, Err(ErroreLicenza::Formato(_))));
+    }
+
+    #[test]
+    fn data_non_valida_formato() {
+        let k = pubblica(&SEME);
+        let r = verifica(lic("2026-01-01", "domani").as_bytes(), Some(&k), OGGI);
+        assert!(matches!(r, Err(ErroreLicenza::Formato(_))));
+    }
+
+    #[test]
+    fn formato_2_rifiutato() {
+        let k = pubblica(&SEME);
+        let mut f: FileLicenza = serde_json::from_str(&lic("2026-01-01", "2027-01-01")).unwrap();
+        f.formato = 2;
+        let testo = serde_json::to_string(&f).unwrap();
+        let r = verifica(testo.as_bytes(), Some(&k), OGGI);
+        assert!(matches!(r, Err(ErroreLicenza::Formato(_))));
+    }
+
+    #[test]
+    fn chiave_mancante() {
+        let r = verifica(lic("2026-01-01", "2027-01-01").as_bytes(), None, OGGI);
+        assert_eq!(r, Err(ErroreLicenza::ChiaveMancante));
+        assert!(ErroreLicenza::ChiaveMancante
+            .to_string()
+            .contains("chiave pubblica"));
+    }
+
+    #[test]
+    fn troppo_grande_in_verifica() {
+        let k = pubblica(&SEME);
+        let grande = vec![b' '; DIMENSIONE_MAX as usize + 1];
+        assert_eq!(
+            verifica(&grande, Some(&k), OGGI),
+            Err(ErroreLicenza::TroppoGrande)
+        );
+    }
+
+    #[test]
+    fn firma_sui_byte_decodificati() {
+        // la firma copre i byte del payload cosi' come sono, senza canonicalizzazione
+        let f: FileLicenza = serde_json::from_str(&lic("2026-01-01", "2027-01-01")).unwrap();
+        assert_eq!(f.formato, 1);
+        assert!(STANDARD.decode(&f.licenza).is_ok());
+        assert_eq!(STANDARD.decode(&f.firma).unwrap().len(), 64);
+    }
+
+    #[test]
+    fn chiave_incorporata_vuota_e_none() {
+        assert_eq!(chiave_pubblica_incorporata(), None);
+    }
+
+    fn scrivi(percorso: &Path, testo: &str) {
+        std::fs::create_dir_all(percorso.parent().unwrap()).unwrap();
+        std::fs::write(percorso, testo).unwrap();
+    }
+
+    #[test]
+    fn cerca_preferisce_accanto_all_exe() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        let mut a = dati("2026-01-01", "2027-01-01");
+        a.nome = "Accanto".into();
+        scrivi(&exe.path().join("tecnico.lic"), &emetti(&SEME, &a));
+        scrivi(
+            &dat.path().join("licenze").join("tecnico.lic"),
+            &lic("2026-01-01", "2027-01-01"),
+        );
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        let (d, p) = e.licenza.unwrap();
+        assert_eq!(d.nome, "Accanto");
+        assert_eq!(p, exe.path().join("tecnico.lic"));
+        assert_eq!(e.motivo, None);
+    }
+
+    #[test]
+    fn cerca_salta_la_scaduta_e_usa_l_importata() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        scrivi(
+            &exe.path().join("tecnico.lic"),
+            &lic("2024-01-01", "2025-01-01"),
+        );
+        let imp = dat.path().join("licenze").join("tecnico.lic");
+        scrivi(&imp, &lic("2026-01-01", "2027-01-01"));
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert_eq!(e.licenza.unwrap().1, imp);
+    }
+
+    #[test]
+    fn cerca_motivo_del_primo_errore() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        scrivi(
+            &exe.path().join("tecnico.lic"),
+            &lic("2024-01-01", "2025-01-01"),
+        );
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert!(e.licenza.is_none());
+        assert_eq!(e.motivo.as_deref(), Some("Licenza scaduta il 2025-01-01."));
+    }
+
+    #[test]
+    fn cerca_file_troppo_grande() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        std::fs::write(exe.path().join("tecnico.lic"), vec![b'x'; 16385]).unwrap();
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert!(e.licenza.is_none());
+        assert_eq!(e.motivo, Some(ErroreLicenza::TroppoGrande.to_string()));
+    }
+
+    #[test]
+    fn cerca_niente_trovato_motivo() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert!(e.licenza.is_none());
+        assert_eq!(
+            e.motivo.as_deref(),
+            Some("Nessuna licenza tecnico trovata.")
+        );
+    }
+}
