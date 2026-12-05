@@ -367,6 +367,8 @@ function New-CCAvvioAzioni {
         if ($Modalita -eq 'cliente' -and $livello -ne 'sicura') { continue }
 
         $nome = [string]$v.nome
+        # I servizi protetti non si propongono mai (scelta voluta, non un errore da segnalare).
+        if ([string]$v.origine -eq 'servizio-terzi' -and $script:CCServiziProtetti -contains $nome) { continue }
         $id = Get-CCAvvioId -Origine ([string]$v.origine) -Approvato ([string]$v.approvato) -Nome $nome -PercorsoTask ([string]$v.percorso_task)
         $generica = "Questo programma parte da solo quando accendi il computer e lo rallenta. Disattivandolo il computer si avvia piu' in fretta; il programma si apre comunque quando serve e si puo' riattivare in qualsiasi momento."
         $spiegazione = $generica

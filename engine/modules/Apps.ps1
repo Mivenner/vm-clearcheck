@@ -143,6 +143,8 @@ function ConvertTo-CCMegabyte {
 
 function Get-CCValoreRegistro {
     param($Voce, [string]$Nome)
+    # Una chiave senza valori da' $null: non e' un errore, semplicemente non c'e' il valore.
+    if ($null -eq $Voce) { return $null }
     $p = $Voce.PSObject.Properties[$Nome]
     if ($null -eq $p) { return $null }
     $p.Value
