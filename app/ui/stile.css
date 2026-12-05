@@ -1,0 +1,75 @@
+:root {
+  --notte: #0a1428;
+  --notte-chiaro: #14213d;
+  --ciano: #38d6ff;
+  --testo: #eaf3ff;
+  --testo-tenue: #9fb3cc;
+  --errore: #ff6b6b;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--notte);
+  color: var(--testo);
+  font: 18px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  background: var(--notte-chiaro);
+  border-bottom: 1px solid var(--ciano);
+}
+.barra-titolo { font-weight: 600; font-size: 1.2rem; flex: 1; }
+
+.badge {
+  padding: 4px 14px;
+  border: 1px solid var(--ciano);
+  border-radius: 999px;
+  color: var(--ciano);
+  font-size: 0.9rem;
+}
+
+#schermo { flex: 1; overflow: auto; padding: 24px; }
+
+h1, h2 { color: var(--ciano); line-height: 1.2; }
+
+button, .bottone {
+  min-height: 44px;
+  padding: 10px 24px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--notte);
+  background: var(--ciano);
+  border: 2px solid var(--ciano);
+  border-radius: 8px;
+  cursor: pointer;
+}
+button.secondario { color: var(--ciano); background: transparent; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+:focus-visible { outline: 3px solid var(--ciano); outline-offset: 2px; }
+
+.errore { color: var(--errore); }
+
+.piede {
+  padding: 8px 24px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--testo-tenue);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
