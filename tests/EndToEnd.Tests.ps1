@@ -195,6 +195,16 @@ Describe 'senza amministratore' {
         ($r.Json.errori -join ' ') | Should -Match '(?i)amministrator'
         Get-CCNumeroSessioni | Should -Be $prima
     }
+    It 'report senza amministratore esce con 3 e non scrive niente' {
+        $env:VMCC_FORCE_NONADMIN = '1'
+        try {
+            $r = Invoke-CCCliE2E -Argomenti @('-Comando', 'report', '-Sessione', '20261204-101500-ab12')
+        }
+        finally { $env:VMCC_FORCE_NONADMIN = $null }
+        $r.Codice | Should -Be 3
+        $r.Json.ok | Should -BeFalse
+        ($r.Json.errori -join ' ') | Should -Match '(?i)amministrator'
+    }
     It 'ripristina senza amministratore esce con 3' {
         $env:VMCC_FORCE_NONADMIN = '1'
         try {

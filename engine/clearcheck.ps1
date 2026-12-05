@@ -69,6 +69,7 @@ $nomeComando = $Comando
 if ([string]::IsNullOrWhiteSpace($nomeComando)) { $nomeComando = '(nessuno)' }
 try {
     Import-Module (Join-Path $PSScriptRoot 'VMClearCheck.psd1') -Force -DisableNameChecking
+    if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-CCPercorsoModuliDesktop -Percorso $env:PSModulePath }
     if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
     # -Out va controllato per primo: un valore non valido ferma tutto e non crea nessun file.
     if ($PSBoundParameters.ContainsKey('Out')) {
@@ -218,6 +219,9 @@ try {
         'report' {
             if (-not $Sessione) { throw 'Manca -Sessione.' }
             Assert-CCSessionId -Id $Sessione
+            # Il report si salva nella cartella dati, che senza amministratore non si crea e non si scrive.
+            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            Assert-CCDataDirProtetta
             Write-CCEnvelope -Comando $Comando -Dati (New-CCReport -Sessione $Sessione -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice)
         }
         default {

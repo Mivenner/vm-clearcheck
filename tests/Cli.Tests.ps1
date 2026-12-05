@@ -267,3 +267,17 @@ Describe 'File del motore' {
         $bad | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Percorso dei moduli per Windows PowerShell' {
+    It 'toglie le cartelle dei moduli di PowerShell 7 e tiene le altre' {
+        $in = 'C:\Users\a\Documents\PowerShell\Modules;C:\Program Files\PowerShell\Modules;c:\program files\powershell\7\Modules;C:\Users\a\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;D:\Moduli'
+        Get-CCPercorsoModuliDesktop -Percorso $in |
+            Should -Be 'C:\Users\a\Documents\WindowsPowerShell\Modules;C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules;D:\Moduli'
+    }
+    It 'toglie anche la cartella che finisce con PowerShell e le voci vuote' {
+        Get-CCPercorsoModuliDesktop -Percorso 'C:\Program Files\PowerShell\;;C:\Program Files\PowerShell;D:\X' | Should -Be 'D:\X'
+    }
+    It 'lascia stare un percorso vuoto' {
+        Get-CCPercorsoModuliDesktop -Percorso '' | Should -Be ''
+    }
+}

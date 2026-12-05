@@ -7,6 +7,20 @@ function Get-CCVersion {
     $script:CCVersione
 }
 
+# Se powershell.exe (5.1) parte da un processo di PowerShell 7, eredita un PSModulePath con le cartelle dei
+# moduli di PowerShell 7: il caricamento automatico prende quelle versioni (per esempio Set-Acl da
+# Microsoft.PowerShell.Security) e fallisce. Si tolgono le voci sotto una cartella '\PowerShell\'
+# (quelle di Windows PowerShell stanno sotto '\WindowsPowerShell\' e restano).
+function Get-CCPercorsoModuliDesktop {
+    param([string]$Percorso)
+    if ([string]::IsNullOrEmpty($Percorso)) { return $Percorso }
+    $voci = @($Percorso -split ';' | Where-Object {
+            $v = $_.TrimEnd('\') + '\'
+            $_ -ne '' -and $v -notmatch '\\PowerShell\\'
+        })
+    $voci -join ';'
+}
+
 # Avvisi raccolti durante il comando: finiscono negli 'avvisi' della busta JSON. Write-Warning da solo non basta:
 # con powershell.exe -File e l'uscita rediretta, gli avvisi finirebbero mescolati al JSON su stdout.
 $script:CCAvvisiRaccolti = New-Object System.Collections.ArrayList
