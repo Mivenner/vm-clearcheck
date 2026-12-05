@@ -118,7 +118,7 @@ function Get-CCMeasure {
     }
     catch {
         $misura.salvata = $false
-        Write-Warning "Misura non salvata: $($_.Exception.Message)"
+        Write-CCAvviso "Misura non salvata: $($_.Exception.Message)"
     }
     $misura
 }
@@ -292,7 +292,16 @@ function Register-CCAfterReboot {
     $sorgente = $script:CCRoot
     $stessa = ([System.IO.Path]::GetFullPath($sorgente).TrimEnd('\', '/') -eq [System.IO.Path]::GetFullPath($dest).TrimEnd('\', '/'))
     if (-not $stessa) {
-        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+        if (Test-Path -LiteralPath $dest) {
+            # Un collegamento (junction o link) al posto di motore si toglie da solo, senza mai entrarci:
+            # Remove-Item -Recurse di PowerShell 5.1 seguirebbe la junction e cancellerebbe la destinazione.
+            if (Test-CCReparsePoint -Path $dest) { [System.IO.Directory]::Delete($dest, $false) }
+            else {
+                $dentro = @(Find-CCReparsePoint -Path $dest)
+                if ($dentro.Count -gt 0) { throw ('la cartella del motore contiene collegamenti non ammessi: ' + ($dentro -join ', ')) }
+                Remove-Item -LiteralPath $dest -Recurse -Force
+            }
+        }
         $null = New-Item -ItemType Directory -Path $dest -Force
         # Il task parte con privilegi massimi: la cartella deve essere scrivibile solo dagli amministratori.
         Protect-CCPath -Path $dest

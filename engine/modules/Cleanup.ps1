@@ -106,6 +106,11 @@ function Get-CCCleanupAllItems {
     [pscustomobject]@{ File = $file; Cartelle = $cartelle }
 }
 
+function Get-CCCleanupRadici {
+    param([Parameter(Mandatory)][string]$Id)
+    @((Get-CCCleanupDef -Id $Id).Radici | ForEach-Object { [string]$_.Percorso })
+}
+
 function Get-CCRecycleBinState {
     # Solo il Cestino dell'utente corrente (Shell.Application). Se qualcosa non va: 0 file, 0 byte.
     $conta = 0
@@ -158,12 +163,40 @@ function Test-CCComandoRecapito {
     $null -ne (Get-Command -Name 'Delete-DeliveryOptimizationCache' -ErrorAction SilentlyContinue)
 }
 
+# Subito prima di cancellare: il percorso e' ancora sotto la radice e nessuna cartella fra la radice e
+# l'elemento (ne' l'elemento stesso) e' diventata un collegamento dopo l'elenco (race fra controllo e uso).
+function Test-CCPercorsoSottoRadice {
+    param([Parameter(Mandatory)][string]$Percorso, [Parameter(Mandatory)][string[]]$Radici)
+    try { $pieno = [System.IO.Path]::GetFullPath($Percorso).TrimEnd('\') } catch { return $false }
+    foreach ($r in @($Radici)) {
+        if (-not $r) { continue }
+        try { $radice = [System.IO.Path]::GetFullPath($r).TrimEnd('\') } catch { continue }
+        $dentro = $pieno.StartsWith($radice + '\', [System.StringComparison]::OrdinalIgnoreCase)
+        $uguale = ($pieno -ieq $radice)
+        if (-not $dentro -and -not $uguale) { continue }
+        try {
+            $corrente = $pieno
+            while ($true) {
+                if ([System.IO.File]::GetAttributes($corrente) -band [System.IO.FileAttributes]::ReparsePoint) { return $false }
+                if ($corrente -ieq $radice) { break }
+                $su = [System.IO.Path]::GetDirectoryName($corrente)
+                if (-not $su -or $su.Length -ge $corrente.Length) { return $false }
+                $corrente = $su.TrimEnd('\')
+            }
+        }
+        catch { return $false }
+        return $true
+    }
+    $false
+}
+
 function Remove-CCCleanupItems {
-    param([Parameter(Mandatory)]$Tutti)
+    param([Parameter(Mandatory)]$Tutti, [Parameter(Mandatory)][string[]]$Radici)
     $liberati = [long]0
     $saltati = 0
     foreach ($f in $Tutti.File) {
         try {
+            if (-not (Test-CCPercorsoSottoRadice -Percorso $f.FullName -Radici $Radici)) { throw 'percorso non piu'' sicuro' }
             Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop
             $liberati += [long]$f.Length
         }
@@ -173,6 +206,7 @@ function Remove-CCCleanupItems {
     $elenco = @($Tutti.Cartelle)
     for ($i = $elenco.Count - 1; $i -ge 0; $i--) {
         try {
+            if (-not (Test-CCPercorsoSottoRadice -Percorso $elenco[$i] -Radici $Radici)) { continue }
             if (@(Get-ChildItem -LiteralPath $elenco[$i] -Force -ErrorAction Stop).Count -eq 0) {
                 Remove-Item -LiteralPath $elenco[$i] -Force -ErrorAction Stop
             }
@@ -212,7 +246,7 @@ function Invoke-CCCleanupApply {
                     Stop-Service -Name $nome -Force -ErrorAction Stop
                 }
             }
-            $risultato = Remove-CCCleanupItems -Tutti (Get-CCCleanupAllItems -Id $Id)
+            $risultato = Remove-CCCleanupItems -Tutti (Get-CCCleanupAllItems -Id $Id) -Radici (Get-CCCleanupRadici -Id $Id)
         }
         finally {
             $nonRiavviati = New-Object System.Collections.ArrayList
@@ -225,7 +259,7 @@ function Invoke-CCCleanupApply {
         return $risultato
     }
 
-    Remove-CCCleanupItems -Tutti (Get-CCCleanupAllItems -Id $Id)
+    Remove-CCCleanupItems -Tutti (Get-CCCleanupAllItems -Id $Id) -Radici (Get-CCCleanupRadici -Id $Id)
 }
 
 Register-CCExecutor -Tipo 'pulizia' -Reversibile $false `

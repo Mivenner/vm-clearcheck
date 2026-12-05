@@ -167,6 +167,50 @@ function Invoke-CCApply {
     $sessione
 }
 
+# Azioni di registro ammesse al ripristino: solo le coppie chiave/nome del catalogo.
+function Get-CCRegistroAmmesso {
+    [CmdletBinding()]
+    param()
+    @(Get-CCCatalog | Where-Object { [string]$_.tipo -eq 'registro' } | ForEach-Object { $_.parametri })
+}
+
+# Difesa al ripristino: la sessione su disco non decide cosa si tocca da amministratore.
+# Le azioni del catalogo si rileggono dal catalogo (per id); le altre (generate: avvio-*, app-*, rete-*)
+# si controllano per tipo con le stesse regole. Restituisce l'azione da usare, oppure lancia un errore.
+function Get-CCAzioneRipristino {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Voce, [object[]]$Catalogo = $null)
+    if ($null -eq $Catalogo) { $Catalogo = @(Get-CCCatalog) }
+    $azione = $Voce.azione
+    if ($null -eq $azione) { throw "l'azione manca nella sessione" }
+    $statica = @($Catalogo | Where-Object { [string]$_.id -ieq [string]$Voce.id_azione })
+    if ($statica.Count -gt 0) { $azione = $statica[0] }
+    if ([string]$azione.tipo -ne [string]$Voce.tipo) { throw "il tipo della voce non corrisponde all'azione" }
+    $par = $azione.parametri
+    switch ([string]$azione.tipo) {
+        'registro' {
+            $ammesse = @(Get-CCRegistroAmmesso | Where-Object { [string]$_.chiave -ieq [string]$par.chiave -and [string]$_.nome -ieq [string]$par.nome })
+            if ($ammesse.Count -eq 0) { throw ("chiave di registro non ammessa al ripristino: " + [string]$par.chiave + ' ' + [string]$par.nome) }
+            $azione = [pscustomobject]@{ id = [string]$azione.id; tipo = 'registro'; parametri = $ammesse[0] }
+        }
+        'servizio' {
+            $nome = [string]$par.nome
+            if (-not $nome -or $nome -match '[\\/]') { throw "nome di servizio non valido: $nome" }
+            if ($script:CCServiziProtetti -contains $nome) { throw "il servizio '$nome' e' protetto e non si puo' toccare" }
+        }
+        'avvio-run' {
+            if (@('HKCU', 'HKLM') -notcontains [string]$par.radice) { throw "radice non ammessa per l'avvio: $($par.radice)" }
+            if (@('Run', 'Run32', 'StartupFolder') -notcontains [string]$par.approvato) { throw "chiave StartupApproved non ammessa: $($par.approvato)" }
+        }
+        'attivita' {
+            if ((Format-CCTaskPath ([string]$par.percorso)) -like '\Microsoft\*') { throw "le attivita' di Windows non si toccano: $($par.percorso)" }
+        }
+        'rete' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
+        default { }
+    }
+    $azione
+}
+
 function Invoke-CCRestore {
     [CmdletBinding()]
     param(
@@ -181,21 +225,25 @@ function Invoke-CCRestore {
     if ($Voce) { $voci = @($voci | Where-Object { $_.id_azione -eq $Voce }) }
     if ($Voce -and $voci.Count -eq 0) { throw ('Voce non trovata nella sessione: ' + $Voce) }
 
+    $catalogo = $null
     foreach ($v in $voci) {
         $esito = ''
         $errore = $null
-        if (-not $v.reversibile) { $esito = 'non-annullabile' }
+        $ex = Get-CCExecutor -Tipo ([string]$v.tipo)
+        # Conta l'esecutore, non il campo nella sessione: un file modificato non rende annullabile cio' che non lo e'.
+        if (-not $v.reversibile -or ($null -ne $ex -and -not $ex.Reversibile)) { $esito = 'non-annullabile' }
         elseif ($v.ripristinata) { $esito = 'gia-ripristinata' }
         elseif ($v.esito -ne 'fatto' -and $v.esito -ne 'in-corso') { $esito = 'non-applicata' }
         else {
-            $ex = Get-CCExecutor -Tipo ([string]$v.tipo)
             if ($null -eq $ex) {
                 $esito = 'errore'
                 $errore = 'Esecutore non disponibile: ' + [string]$v.tipo
             }
             else {
                 try {
-                    $null = & $ex.Restore $v.azione $v.stato_prima
+                    if ($null -eq $catalogo) { $catalogo = @(Get-CCCatalog) }
+                    $azione = Get-CCAzioneRipristino -Voce $v -Catalogo $catalogo
+                    $null = & $ex.Restore $azione $v.stato_prima
                     $v.ripristinata = $true
                     $esito = 'ripristinata'
                     Save-CCSession -Sessione $sess

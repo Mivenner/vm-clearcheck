@@ -223,6 +223,28 @@ Describe 'Misura dopo il riavvio' {
         $f = Get-Acl -LiteralPath (Join-Path $motore 'clearcheck.ps1')
         $f.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544'
     }
+    It 'una junction al posto di motore viene tolta senza seguirla' {
+        $vecchio = $env:VMCC_DATA
+        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-mot-' + [guid]::NewGuid().ToString('N'))
+        $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-motfuori-' + [guid]::NewGuid().ToString('N'))
+        $motore = Join-Path $radice 'motore'
+        try {
+            $null = New-Item -ItemType Directory -Path $radice, $fuori -Force
+            [System.IO.File]::WriteAllText((Join-Path $fuori 'importante.txt'), 'da non cancellare')
+            $null = New-Item -ItemType Junction -Path $motore -Target $fuori
+            $env:VMCC_DATA = $radice
+            Register-CCAfterReboot -Sessione '20261204-101900-bb22' -TaskPath $script:TaskPath -TaskName $script:TaskName -WarningAction SilentlyContinue
+            Test-Path -LiteralPath (Join-Path $fuori 'importante.txt') | Should -BeTrue
+            Test-CCReparsePoint -Path $motore | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path $motore 'clearcheck.ps1') | Should -BeTrue
+            Test-Path -LiteralPath (Join-Path $fuori 'clearcheck.ps1') | Should -BeFalse
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            if ((Test-Path -LiteralPath $motore) -and (Test-CCReparsePoint -Path $motore)) { [System.IO.Directory]::Delete($motore, $false) }
+            foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
+        }
+    }
     It 'cancella l attivita anche se la sessione non esiste' {
         $id = '20261204-101700-ef56'
         Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName

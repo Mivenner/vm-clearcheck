@@ -11,6 +11,64 @@ $script:CCNetSitiPredefiniti = @('www.google.com', 'www.microsoft.com', 'it.wiki
 
 # ---------------------------------------------------------------- contesto e risultati ----------------------------
 
+# File hosts e chiave Tcpip configurati: quelli di Windows, oppure quelli di prova indicati da VMCC_HOSTS e
+# VMCC_TCPIP (stessa idea di VMCC_DATA). Il ripristino accetta solo questi.
+function Get-CCNetHostsPredefinito {
+    if ($env:VMCC_HOSTS) { return [string]$env:VMCC_HOSTS }
+    $win = $env:SystemRoot
+    if (-not $win) { $win = 'C:\Windows' }
+    Join-Path $win 'System32\drivers\etc\hosts'
+}
+
+function Get-CCNetTcpipPredefinita {
+    if ($env:VMCC_TCPIP) { return [string]$env:VMCC_TCPIP }
+    $script:CCNetChiaveTcpip
+}
+
+function Test-CCNetStessoPercorso {
+    param([AllowEmptyString()][string]$Uno, [AllowEmptyString()][string]$Due)
+    if (-not $Uno -or -not $Due) { return $false }
+    try {
+        $a = [System.IO.Path]::GetFullPath($Uno).TrimEnd('\')
+        $b = [System.IO.Path]::GetFullPath($Due).TrimEnd('\')
+    }
+    catch { return $false }
+    [bool]($a -ieq $b)
+}
+
+# Difesa al ripristino: lo stato salvato nella sessione non decide dove si scrive.
+function Assert-CCNetRipristinoAmmesso {
+    param($Azione, $Stato)
+    $op = [string](Get-CCNetParametro $Azione 'operazione')
+    switch ($op) {
+        'flush-dns' { return }
+        'flush-arp' { return }
+        'proxy-utente-off' {
+            $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveProxy)
+            if ($k -ine $script:CCNetChiaveProxy) { throw "chiave del proxy non ammessa: $k" }
+        }
+        'hosts-pulisci' {
+            $ammesso = Get-CCNetHostsPredefinito
+            $p = [string](Get-CCNetParametro $Azione 'percorso')
+            if (-not (Test-CCNetStessoPercorso $p $ammesso)) { throw "file hosts non ammesso: $p" }
+            if ($null -ne $Stato -and -not (Test-CCNetStessoPercorso ([string]$Stato.percorso) $ammesso)) { throw "file hosts non ammesso: $($Stato.percorso)" }
+        }
+        'hosts-percorso' {
+            $ammessa = Get-CCNetTcpipPredefinita
+            $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveTcpip)
+            if ($k -ine $ammessa) { throw "chiave Tcpip non ammessa: $k" }
+            if ($null -ne $Stato -and [string]$Stato.chiave -ine $ammessa) { throw "chiave Tcpip non ammessa: $($Stato.chiave)" }
+        }
+        'dns-dhcp' {
+            $rx = '^(globale|\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\})$'
+            $guid = @(@(Get-CCNetParametro $Azione 'interfacce' @()) | ForEach-Object { [string]$_ })
+            if ($null -ne $Stato) { $guid += @(@($Stato.interfacce) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.guid }) }
+            foreach ($g in $guid) { if ($g -notmatch $rx) { throw "interfaccia di rete non valida: $g" } }
+        }
+        default { throw "operazione di rete non ammessa al ripristino: $op" }
+    }
+}
+
 function New-CCNetContext {
     [CmdletBinding()]
     param(
@@ -23,8 +81,8 @@ function New-CCNetContext {
     )
     if (-not $Siti -or @($Siti).Count -eq 0) { $Siti = $script:CCNetSitiPredefiniti }
     $Siti = @($Siti | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    if (-not $HostsPath) { $HostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts' }
-    if (-not $TcpipKey) { $TcpipKey = $script:CCNetChiaveTcpip }
+    if (-not $HostsPath) { $HostsPath = Get-CCNetHostsPredefinito }
+    if (-not $TcpipKey) { $TcpipKey = Get-CCNetTcpipPredefinita }
     $dominio = $false
     $dominioNome = ''
     $avvio = $null

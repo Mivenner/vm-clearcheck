@@ -45,6 +45,8 @@ BeforeAll {
 }
 
 AfterAll {
+    $env:VMCC_HOSTS = $null
+    $env:VMCC_TCPIP = $null
     try { Restore-TestProxy } catch { $null = $_ }
     try { Remove-Item -LiteralPath 'HKCU:\Software\VMCCTest\Rete' -Recurse -Force -ErrorAction SilentlyContinue } catch { $null = $_ }
     $env:VMCC_DATA = $script:VecchioData
@@ -120,7 +122,10 @@ Describe 'File hosts' {
         $testo | Should -Not -Match 'paypal'
         $testo | Should -Match 'nas\.locale'
         (Get-TestHash $script:Hosts) | Should -Not -Be $prima
-        $esiti = @(Invoke-CCRestore -Sessione $sess.id)
+        # Il ripristino accetta solo il file hosts configurato: qui quello di prova (VMCC_HOSTS).
+        $env:VMCC_HOSTS = $script:Hosts
+        try { $esiti = @(Invoke-CCRestore -Sessione $sess.id) }
+        finally { $env:VMCC_HOSTS = $null }
         $esiti[0].esito | Should -Be 'ripristinata'
         (Get-TestHash $script:Hosts) | Should -Be $prima
     }
@@ -137,7 +142,10 @@ Describe 'File hosts' {
         @($sess.voci)[0].esito | Should -Be 'fatto'
         $grezzo = (Get-Item -LiteralPath $script:ChiaveProva).GetValue('DataBasePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
         $grezzo | Should -Be '%SystemRoot%\System32\drivers\etc'
-        $null = Invoke-CCRestore -Sessione $sess.id
+        $env:VMCC_TCPIP = $script:ChiaveProva
+        try { $esiti = @(Invoke-CCRestore -Sessione $sess.id) }
+        finally { $env:VMCC_TCPIP = $null }
+        $esiti[0].esito | Should -Be 'ripristinata'
         (Get-TestValoreReg -Chiave $script:ChiaveProva -Nome 'DataBasePath') | Should -Be 'D:\evil'
     }
 }

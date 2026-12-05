@@ -27,6 +27,11 @@ BeforeAll {
         $null = Set-ItemProperty -LiteralPath $script:Chiave -Name $Nome -Value $Valore -Type DWord
     }
 
+    # Il ripristino accetta solo le chiavi di registro del catalogo: qui si aggiunge quella di prova.
+    Mock -ModuleName VMClearCheck Get-CCRegistroAmmesso {
+        foreach ($n in 'Prova', 'Uno', 'Due') { [pscustomobject]@{ chiave = 'HKCU:\Software\VMClearCheckTest'; nome = $n; valore = 1; tipo = 'DWord' } }
+    }
+
     # Esecutori finti, registrati solo per questo file.
     Register-CCExecutor -Tipo 'test-lancia' -Reversibile $true `
         -GetState { param($Azione) $null } `
@@ -40,6 +45,7 @@ BeforeAll {
 }
 
 AfterAll {
+    if (Test-Path -LiteralPath 'HKCU:\Software\VMCCTestPianta') { Remove-Item -LiteralPath 'HKCU:\Software\VMCCTestPianta' -Recurse -Force }
     Unregister-CCExecutor -Tipo 'test-lancia'
     Unregister-CCExecutor -Tipo 'test-fisso'
     if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
@@ -302,5 +308,125 @@ Describe 'Azioni sull hive dell utente' {
         Get-CCAvvisoUtente | Should -BeNullOrEmpty
         Mock -ModuleName VMClearCheck Get-CCUtenteInterattivo { $null }
         Get-CCAvvisoUtente | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Ripristino da una sessione manomessa' {
+    BeforeAll {
+        function Save-TestSessionePiantata {
+            param([string]$Id, [string]$IdAzione, [string]$Tipo, $Parametri, $StatoPrima)
+            $voce = [pscustomobject][ordered]@{
+                id_azione = $IdAzione; titolo = 'piantata'; tipo = $Tipo; reversibile = $true
+                azione = [pscustomobject]@{ id = $IdAzione; tipo = $Tipo; parametri = $Parametri }
+                stato_prima = $StatoPrima; esito = 'fatto'; errore = $null; ripristinata = $false; riavvio = $false; dettaglio = $null
+            }
+            Save-CCSession -Sessione ([pscustomobject][ordered]@{ id = $Id; creata = '2026-12-04T09:00:00.000'; descrizione = 'piantata'; voci = @($voce) })
+        }
+    }
+
+    It 'un servizio protetto viene rifiutato' {
+        Mock -ModuleName VMClearCheck Set-CCServizioAvvio { }
+        # Lo stato piantato coincide con quello attuale: anche se il controllo mancasse, non cambierebbe nulla.
+        $attuale = Get-CCServizioStato -Nome 'Schedule'
+        Save-TestSessionePiantata -Id '20261204-090000-aa01' -IdAzione 'avvio-servizio-terzi-schedule' -Tipo 'servizio' `
+            -Parametri ([pscustomobject]@{ nome = 'Schedule'; avvio = 'Manual' }) -StatoPrima $attuale
+        $r = @(Invoke-CCRestore -Sessione '20261204-090000-aa01')
+        $r[0].esito | Should -Be 'errore'
+        $r[0].errore | Should -Match 'protett'
+        Should -Invoke Set-CCServizioAvvio -ModuleName VMClearCheck -Times 0 -Exactly
+    }
+
+    It 'il ripristino del file hosts verso un altro percorso viene rifiutato' {
+        $altro = Join-Path $TestDrive 'non-hosts.txt'
+        $base64 = [Convert]::ToBase64String([System.Text.Encoding]::ASCII.GetBytes('piantato'))
+        Save-TestSessionePiantata -Id '20261204-090000-aa02' -IdAzione 'rete-hosts-pulisci' -Tipo 'rete' `
+            -Parametri ([pscustomobject]@{ operazione = 'hosts-pulisci'; percorso = $altro; righe = @() }) `
+            -StatoPrima ([pscustomobject]@{ operazione = 'hosts-pulisci'; percorso = $altro; esiste = $true; base64 = $base64 })
+        $r = @(Invoke-CCRestore -Sessione '20261204-090000-aa02')
+        $r[0].esito | Should -Be 'errore'
+        $r[0].errore | Should -Match 'hosts'
+        Test-Path -LiteralPath $altro | Should -BeFalse
+    }
+
+    It 'una chiave di registro fuori catalogo viene rifiutata' {
+        Save-TestSessionePiantata -Id '20261204-090000-aa03' -IdAzione 'impostazione-piantata' -Tipo 'registro' `
+            -Parametri ([pscustomobject]@{ chiave = 'HKCU:\Software\VMCCTestPianta'; nome = 'Valore'; valore = 1; tipo = 'DWord' }) -StatoPrima 7
+        $r = @(Invoke-CCRestore -Sessione '20261204-090000-aa03')
+        $r[0].esito | Should -Be 'errore'
+        Test-Path -LiteralPath 'HKCU:\Software\VMCCTestPianta' | Should -BeFalse
+    }
+
+    It 'un azione del catalogo usa i parametri del catalogo, non quelli della sessione' {
+        $cat = @(Get-CCCatalog | Where-Object { $_.id -eq 'servizio-fax' })[0]
+        $cat | Should -Not -BeNullOrEmpty
+        Mock -ModuleName VMClearCheck Set-CCServizioAvvio { }
+        Save-TestSessionePiantata -Id '20261204-090000-aa04' -IdAzione 'servizio-fax' -Tipo 'servizio' `
+            -Parametri ([pscustomobject]@{ nome = 'WinDefend'; avvio = 'Manual' }) -StatoPrima ([pscustomobject]@{ avvio = 'Manual'; ritardato = $false })
+        $r = @(Invoke-CCRestore -Sessione '20261204-090000-aa04')
+        $r[0].esito | Should -Be 'ripristinata'
+        Should -Invoke Set-CCServizioAvvio -ModuleName VMClearCheck -Times 1 -Exactly -ParameterFilter { $Nome -eq 'Fax' }
+        Should -Invoke Set-CCServizioAvvio -ModuleName VMClearCheck -Times 0 -Exactly -ParameterFilter { $Nome -eq 'WinDefend' }
+    }
+
+    It 'una voce segnata annullabile ma con esecutore non reversibile non si ripristina' {
+        Save-TestSessionePiantata -Id '20261204-090000-aa05' -IdAzione 'x-fisso' -Tipo 'test-fisso' -Parametri ([pscustomobject]@{}) -StatoPrima 1
+        $r = @(Invoke-CCRestore -Sessione '20261204-090000-aa05')
+        $r[0].esito | Should -Be 'non-annullabile'
+    }
+}
+
+Describe 'Cartella dati protetta' {
+    It 'una sottocartella di un altro proprietario torna agli Amministratori, senza regole proprie' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $vecchio = $env:VMCC_DATA
+        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-prop-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $figlia = Join-Path $radice 'sessioni'
+            $null = New-Item -ItemType Directory -Path $figlia -Force
+            [System.IO.File]::WriteAllText((Join-Path $figlia 'dentro.txt'), 'x')
+            $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+            $tutti = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0')
+            $acl = Get-Acl -LiteralPath $figlia
+            $acl.SetOwner($io)
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($tutti, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow')))
+            Set-Acl -LiteralPath $figlia -AclObject $acl
+            (Get-Acl -LiteralPath $figlia).GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be $io.Value
+
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir
+            { Assert-CCDataDirProtetta } | Should -Not -Throw
+            foreach ($p in @($figlia, (Join-Path $figlia 'dentro.txt'))) {
+                $dopo = Get-Acl -LiteralPath $p
+                $dopo.GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-544' -Because $p
+                @($dopo.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])).Count | Should -Be 0 -Because $p
+                @($dopo.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object { $_.IdentityReference.Value -eq 'S-1-1-0' }).Count | Should -Be 0 -Because $p
+            }
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            if (Test-Path -LiteralPath $radice) { Remove-Item -LiteralPath $radice -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
+    It 'un collegamento dentro la cartella dati la rende non protetta e applica si ferma' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $vecchio = $env:VMCC_DATA
+        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-link-' + [guid]::NewGuid().ToString('N'))
+        $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-fuori-' + [guid]::NewGuid().ToString('N'))
+        $link = Join-Path $radice 'sessioni'
+        try {
+            $null = New-Item -ItemType Directory -Path $radice, $fuori -Force
+            [System.IO.File]::WriteAllText((Join-Path $fuori 'importante.txt'), 'x')
+            $null = New-Item -ItemType Junction -Path $link -Target $fuori
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*collegament*'
+            Test-Path -LiteralPath (Join-Path $fuori 'importante.txt') | Should -BeTrue
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            if (Test-Path -LiteralPath $link) { [System.IO.Directory]::Delete($link, $false) }
+            foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
+        }
     }
 }
