@@ -319,6 +319,35 @@ describe('piano', () => {
     expect(chiamate('monitora')[0]).toEqual({ tipo: 'monitora', minuti: 5, intervallo: 30 });
   });
 
+  it('piano_controllo_rete_in_corso_spegne_applica_e_ogni_bottone', async () => {
+    let concludi;
+    risposte.monitora = () => new Promise((r) => { concludi = r; });
+    const ctx = await apriPiano({ profilo: { etichette: [], sintomi: ['internet'] } });
+    expect(bottone('Applica le modifiche scelte').disabled).toBe(false);
+    bottone('Controlla per 5 minuti').click();
+    for (const b of schermo().querySelectorAll('button')) expect(b.disabled).toBe(true);
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    concludi(busta(fx('rete')));
+    await vi.waitFor(() => expect(bottone('Applica le modifiche scelte').disabled).toBe(false));
+    expect(bottone('Diagnosi completa').disabled).toBe(false);
+    expect(schermo().querySelectorAll('.risultati-rete li')).toHaveLength(3);
+    expect(ctx.flusso.stato.passo).toBe('piano');
+  });
+
+  it('piano_controllo_rete_finito_altrove_non_scrive_sul_piano', async () => {
+    let concludi;
+    risposte.rete = () => new Promise((r) => { concludi = r; });
+    const ctx = await apriPiano({ profilo: { etichette: [], sintomi: ['internet'] } });
+    bottone('Diagnosi completa').click();
+    const vecchio = schermo().querySelector('.stato-rete');
+    ctx.flusso.vai('report');
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    concludi(busta(fx('rete')));
+    await vi.waitFor(() => expect(document.body.hasAttribute('data-occupato')).toBe(false));
+    await new Promise((r) => { setTimeout(r, 10); });
+    expect(vecchio.querySelector('.risultati-rete')).toBeNull();
+  });
+
   it('scelteNonAnnullabili_solo_le_scelte', () => {
     const piano = fx('piano');
     expect(scelteNonAnnullabili(piano, new Set(piano.map((v) => v.id))).map((v) => v.id))
@@ -339,6 +368,24 @@ describe('applico', () => {
     expect(chiamate('applica')[0]).toEqual({ tipo: 'applica', azioni: ['pulizia-cestino', 'rete-flush-dns'], profilo: { etichette: ['stampa'], sintomi: [] } });
     expect(ctx.dati.sessione.id).toBe('20261205-102030-a1b2');
     expect(ctx.dati.punteggioDopo.punteggio).toBe(48);
+  });
+
+  it('applicaScelte_passa_la_misura_prima_mostrata', async () => {
+    const prima = fx('punteggio');
+    const ctx = nuovoCtx({
+      piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] },
+      punteggioPrima: prima, misuraPrima: prima.misura,
+    });
+    await applicaScelte(ctx);
+    expect(chiamate('applica')[0]).toEqual({
+      tipo: 'applica', azioni: ['rete-flush-dns'], profilo: { etichette: [], sintomi: [] }, misura_prima: prima.misura,
+    });
+  });
+
+  it('applicaScelte_senza_misura_prima_non_la_passa', async () => {
+    const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), misuraPrima: null });
+    await applicaScelte(ctx);
+    expect('misura_prima' in chiamate('applica')[0]).toBe(false);
   });
 
   it('applicaScelte_uac', async () => {
@@ -401,6 +448,42 @@ describe('prima-dopo', () => {
     expect(schermo().textContent).not.toContain('Il tempo di avvio si confronta dopo il prossimo riavvio.');
   });
 
+  it('prima_dopo_senza_misura_dopo_mostra_i_numeri_di_prima_e_le_penalita', () => {
+    // Il punteggio "dopo" non e' riuscito e la sessione aspetta il riavvio: niente confronto.
+    const prima = fx('punteggio');
+    const sessione = { ...fx('applica'), misura_dopo: null, misura_dopo_attesa: true };
+    vaiA(nuovoCtx({ punteggioPrima: prima, misuraPrima: prima.misura, sessione }), 'prima-dopo');
+    const punteggi = [...schermo().querySelectorAll('.punteggio-numero')].map((n) => n.textContent);
+    expect(punteggi).toEqual(['48', '-']);
+    const numeri = schermo().querySelector('.numeri-misura');
+    expect(numeri).toBeTruthy();
+    for (const t of ['RAM usata', '71,4 %', 'Processi', '212', "Programmi all'avvio", '14', 'Servizi automatici', '96', 'Spazio libero', '18,6 GB']) {
+      expect(numeri.textContent).toContain(t);
+    }
+    const penalita = schermo().querySelector('.penalita');
+    expect(penalita).toBeTruthy();
+    expect(penalita.textContent).toContain('La memoria (RAM) e\' usata al 71.4% (oltre il 50%).');
+    expect(penalita.textContent).toContain('<b>x</b>');
+    expect(penalita.querySelector('b')).toBeNull();
+    expect(schermo().querySelector('svg.grafico-confronto')).toBeNull();
+    expect(testiVuoti()).toEqual([]);
+  });
+
+  it('prima_dopo_con_solo_il_dopo_mostra_i_numeri_del_dopo', () => {
+    // "Continua senza misura": c'e' solo il punteggio dopo.
+    const dopo = fx('punteggio');
+    vaiA(nuovoCtx({ punteggioDopo: dopo, sessione: { ...fx('applica'), misura_prima: null } }), 'prima-dopo');
+    expect([...schermo().querySelectorAll('.punteggio-numero')].map((n) => n.textContent)).toEqual(['-', '48']);
+    expect(schermo().querySelector('.numeri-misura').textContent).toContain('212');
+    expect(schermo().querySelector('.penalita').textContent).toContain('Resta libero solo il 7.8% del disco');
+  });
+
+  it('prima_dopo_senza_nessuna_misura_lo_dice', () => {
+    vaiA(nuovoCtx({ sessione: { ...fx('applica'), misura_prima: null, misura_dopo: null } }), 'prima-dopo');
+    expect(schermo().textContent).toContain('I numeri del confronto non sono disponibili.');
+    expect(schermo().querySelector('.numeri-misura')).toBeNull();
+  });
+
   it('righeConfronto_salta_valori_mancanti', () => {
     const prima = fx('misura');
     const dopo = { ...prima, processi: null, ram_usata_pct: 60 };
@@ -445,6 +528,27 @@ describe('report', () => {
     invoke.mockImplementation((cmd, args) => (cmd === 'salva_copia' ? Promise.reject('Copia non riuscita.') : rispondi(cmd, args)));
     bottone('Salva una copia...').click();
     await vi.waitFor(() => expect(allarme()?.textContent).toContain('Copia non riuscita.'));
+  });
+
+  it('report_in_corso_spegne_ogni_bottone_e_riprova_parte_una_volta', async () => {
+    let concludi;
+    risposte.report = () => new Promise((r) => { concludi = r; });
+    document.body.append(el('nav', { id: 'menu' }, el('button', { type: 'button' }, 'Storico')));
+    vaiA(nuovoCtx({ sessione: fx('applica') }), 'report');
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    expect(document.querySelector('#menu button').disabled).toBe(true);
+    concludi(busta(null, { ok: false, errori: ['Sessione non trovata'] }));
+    await vi.waitFor(() => expect(bottone('Riprova')?.disabled).toBe(false));
+    expect(document.querySelector('#menu button').disabled).toBe(false);
+    bottone('Riprova').click();
+    // Subito spento tutto: un secondo clic non trova niente da premere.
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    expect(bottone('Riprova')).toBeUndefined();
+    expect(document.querySelector('#menu button').disabled).toBe(true);
+    expect(chiamate('report')).toHaveLength(2);
+    concludi(busta(fx('report')));
+    await vi.waitFor(() => expect(bottone('Apri il report')).toBeTruthy());
+    expect(document.body.hasAttribute('data-occupato')).toBe(false);
   });
 
   it('report_busta_con_errori', async () => {

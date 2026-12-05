@@ -2,6 +2,7 @@
 import { statoApp, importaLicenza, scegliFile } from './api.js';
 import { el } from './dom.js';
 import { creaFlusso } from './flusso.js';
+import { mentreOccupato } from './occupato.js';
 import { giorno } from './formato.js';
 import { vaiA } from './schermate-cliente.js';
 import './storico.js';
@@ -22,11 +23,16 @@ function avviso(testo) {
   nodo.hidden = !testo;
 }
 
+// Scelta del file e importazione (con l'UAC) sono un'operazione sola: mentre e' in corso ogni bottone e' spento,
+// cosi' un doppio clic non apre due scelte ne' due richieste di permesso.
 async function sblocca(ctx) {
   try {
-    const percorso = await scegliFile({ filters: [{ name: 'Licenza', extensions: ['lic'] }] });
-    if (!percorso) return;
-    ctx.stato = await importaLicenza(percorso);
+    const stato = await mentreOccupato((async () => {
+      const percorso = await scegliFile({ filters: [{ name: 'Licenza', extensions: ['lic'] }] });
+      return percorso ? importaLicenza(percorso) : null;
+    })());
+    if (!stato) return;
+    ctx.stato = stato;
   } catch (e) {
     avviso(e.message);
     return;

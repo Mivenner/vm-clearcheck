@@ -154,6 +154,9 @@ button.risposta[aria-pressed="true"] .nota { color: var(--notte); }
 .punteggio-nome { color: var(--testo-tenue); }
 .freccia { font-size: 2rem; color: var(--testo-tenue); }
 .sotto-punteggio { color: var(--testo-tenue); }
+.numeri-misura, .penalita { margin: 8px 0 16px; padding-left: 20px; }
+.numeri-misura li, .penalita li { margin: 4px 0; }
+.numeri-misura strong { color: var(--ciano); }
 
 .grafico-confronto { display: block; width: 100%; height: auto; margin: 16px 0; }
 .grafico-confronto text { fill: var(--testo); font-size: 15px; }

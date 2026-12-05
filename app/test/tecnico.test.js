@@ -130,6 +130,28 @@ describe('badge e licenza', () => {
       .toContain('Serve il permesso di amministratore: nessuna modifica fatta.'));
   });
 
+  it('sblocca_doppio_clic_una_sola_richiesta', async () => {
+    let scegli;
+    dialog.open.mockImplementation(() => new Promise((r) => { scegli = r; }));
+    let concludi;
+    risposte.importa_licenza = () => new Promise((r) => { concludi = r; });
+    await avvia();
+    const sblocca = bottone("Sblocca modalita' Tecnico...");
+    sblocca.click();
+    sblocca.click();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    expect(sblocca.disabled).toBe(true);
+    expect(bottone('Storico', document.getElementById('menu')).disabled).toBe(true);
+    scegli('E:\\tecnico.lic');
+    await vi.waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'importa_licenza')).toHaveLength(1));
+    sblocca.click();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    concludi(TECNICO);
+    await vi.waitFor(() => expect(document.getElementById('modalita').textContent).toBe('Tecnico: Mario Rossi (fino al 31/12/2027)'));
+    expect(document.body.hasAttribute('data-occupato')).toBe(false);
+    expect(bottone('Home tecnico', document.getElementById('menu')).disabled).toBe(false);
+  });
+
   it('importa_licenza_annullata_non_chiama', async () => {
     dialog.open.mockResolvedValue(null);
     await avvia();
@@ -261,8 +283,11 @@ describe('schermate tecnico', () => {
     bottone('Monitora', schermo()).click();
     expect(bottone('Controlla la rete', schermo()).disabled).toBe(true);
     expect(bottone('Monitora', schermo()).disabled).toBe(true);
+    // Anche l'uscita dalla schermata: nessuna applicazione mentre il monitoraggio e' in corso.
+    expect(bottone('Home tecnico', schermo()).disabled).toBe(true);
     concludi(busta(fx('rete')));
     await vi.waitFor(() => expect(bottone('Controlla la rete', schermo()).disabled).toBe(false));
+    expect(bottone('Home tecnico', schermo()).disabled).toBe(false);
   });
 
   it('rete_monitora_valori_non_validi_non_chiama', () => {
@@ -450,6 +475,23 @@ describe('schermate tecnico', () => {
     await vi.waitFor(() => expect(bottone('Apri il report', schermo())).toBeTruthy());
     expect(chiamate('report')).toEqual([{ tipo: 'report', sessione: '20261205-102030-a1b2', cliente: 'Rossi Srl' }]);
     expect(bottone('Salva una copia...', schermo())).toBeTruthy();
+  });
+
+  it('report_tecnico_in_corso_spegne_ogni_bottone', async () => {
+    let concludi;
+    risposte.report = () => new Promise((r) => { concludi = r; });
+    vaiA(nuovoCtx(), 'tecnico-report');
+    await vi.waitFor(() => expect(schermo().querySelectorAll('select option')).toHaveLength(2));
+    const crea = bottone('Crea il report', schermo());
+    crea.click();
+    crea.click();
+    expect(chiamate('report')).toHaveLength(1);
+    expect(bottone('Home tecnico', schermo()).disabled).toBe(true);
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    concludi(busta(fx('report')));
+    await vi.waitFor(() => expect(bottone('Apri il report', schermo())).toBeTruthy());
+    expect(crea.disabled).toBe(false);
+    expect(bottone('Home tecnico', schermo()).disabled).toBe(false);
   });
 
   it('report_cliente_oltre_80_rifiutato_prima_di_chiamare', async () => {

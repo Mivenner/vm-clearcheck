@@ -4,7 +4,7 @@
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
 import { el, svg, mostra } from './dom.js';
 import { byte } from './formato.js';
-import { barreConfronto } from './grafici.js';
+import { barreConfronto, numero } from './grafici.js';
 import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
 
@@ -312,14 +312,15 @@ function rigaPiano(voce, scelte, modalita, cambia) {
     modalita === 'tecnico' ? el('span', { class: 'livello' }, voce.livello) : null);
 }
 
-function schedaRete() {
+// Il controllo della rete puo' durare minuti (monitora): mentre lavora ogni bottone e' spento (occupato.js), anche
+// Applica, e il risultato si mostra solo se si e' ancora sulla schermata che l'ha chiesto.
+function schedaRete(ctx) {
+  const passo = ctx.flusso.stato.passo;
   const stato = el('div', { class: 'stato-rete', 'aria-live': 'polite' });
-  const bottoni = [];
   async function esegui(richiesta, attesa) {
-    for (const b of bottoni) b.disabled = true;
     sostituisci(stato, el('p', {}, attesa));
-    const r = await chiedi(richiesta);
-    for (const b of bottoni) b.disabled = false;
+    const r = await mentreOccupato(chiedi(richiesta));
+    if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
       sostituisci(stato, riquadroErrore(r.errori));
       return;
@@ -334,9 +335,10 @@ function schedaRete() {
       })),
       riquadroAvvisi(r.avvisi));
   }
-  bottoni.push(
+  const bottoni = [
     bottone('Diagnosi completa', () => esegui({ tipo: 'rete', completa: true }, 'Controllo la connessione...')),
-    bottone('Controlla per 5 minuti', () => esegui({ tipo: 'monitora', minuti: 5, intervallo: 30 }, 'Controllo la connessione per 5 minuti...'), { class: 'secondario' }));
+    bottone('Controlla per 5 minuti', () => esegui({ tipo: 'monitora', minuti: 5, intervallo: 30 }, 'Controllo la connessione per 5 minuti...'), { class: 'secondario' }),
+  ];
   return el('div', { class: 'scheda scheda-rete' },
     el('h2', {}, 'Controllo approfondito di internet'),
     el('p', {}, 'Hai detto che internet si blocca: posso controllarlo meglio.'),
@@ -401,7 +403,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
         : el('p', {}, 'Non ho trovato niente da sistemare: questo PC e\' gia\' in ordine.'),
       riquadroAvvisi(d.avvisiPiano),
       el('ul', { class: 'elenco-piano' }, piano.map((v) => rigaPiano(v, d.scelte, modalita, cambia))),
-      internet ? schedaRete() : null,
+      internet ? schedaRete(ctx) : null,
       el('div', { class: 'azioni' }, applica),
       conferma);
   }
@@ -457,6 +459,10 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
     azioni: azioni ?? idScelti(d.piano, d.scelte ?? new Set()),
     profilo: profilo ?? d.profilo ?? PROFILO_VUOTO,
   };
+  // La misura "prima" che il cliente ha visto: il motore la usa per il confronto invece di rifarla (senza diritti
+  // di amministratore non viene salvata, quindi il motore elevato non la troverebbe).
+  const misura = d.misuraPrima ?? d.punteggioPrima?.misura;
+  if (misura && typeof misura === 'object' && !Array.isArray(misura)) richiesta.misura_prima = misura;
   const r = await chiedi(richiesta);
   if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
   d.sessione = r.dati;
@@ -508,6 +514,19 @@ export function righeConfronto(prima, dopo) {
     .map((v) => ({ etichetta: v.etichetta, prima: prima[v.campo], dopo: dopo[v.campo], unita: v.unita, meglio: v.meglio }));
 }
 
+// Senza confronto (manca la misura "prima" o la "dopo") accanto al punteggio restano i numeri della misura che
+// c'e' e le sue penalita': il punteggio non e' mai l'unico dato mostrato.
+function numeriMisura(misura, penalita, titolo) {
+  const righe = VOCI_CONFRONTO.filter((v) => numerico(misura?.[v.campo]))
+    .map((v) => el('li', {}, `${v.etichetta}: `, el('strong', {}, v.unita ? `${numero(misura[v.campo])} ${v.unita}` : numero(misura[v.campo]))));
+  const motivi = (Array.isArray(penalita) ? penalita : []).filter((p) => p?.motivo).map((p) => el('li', {}, String(p.motivo)));
+  if (!righe.length && !motivi.length) return null;
+  return el('div', { class: 'numeri-senza-confronto' },
+    el('p', {}, titolo),
+    righe.length ? el('ul', { class: 'numeri-misura' }, righe) : null,
+    motivi.length ? el('div', {}, el('p', {}, 'Cosa abbassa il punteggio:'), el('ul', { class: 'penalita' }, motivi)) : null);
+}
+
 function blocchiPunteggio(prima, dopo) {
   const blocco = (valore, nome) => el('div', { class: 'punteggio' },
     el('span', { class: 'punteggio-numero' }, numerico(valore) ? String(valore) : '-'),
@@ -523,6 +542,10 @@ function schermataPrimaDopo(ctx) {
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
   const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto');
+  const senzaConfronto = () => (prima
+    ? numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:')
+    : dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
+    || el('p', {}, 'I numeri del confronto non sono disponibili.');
   const liberati = (sessione.voci ?? [])
     .filter((v) => v.esito === 'fatto' && numerico(v.dettaglio?.liberati_byte))
     .reduce((t, v) => t + v.dettaglio.liberati_byte, 0);
@@ -531,7 +554,7 @@ function schermataPrimaDopo(ctx) {
     el('h1', {}, 'Prima e dopo'),
     blocchiPunteggio(d.punteggioPrima?.punteggio, d.punteggioDopo?.punteggio),
     el('p', { class: 'sotto-punteggio' }, 'Punteggio su 100. Ecco i numeri da cui nasce:'),
-    righe.length ? barreConfronto(righe) : el('p', {}, 'I numeri del confronto non sono disponibili.'),
+    righe.length ? barreConfronto(righe) : senzaConfronto(),
     liberati > 0 ? el('p', {}, `Spazio liberato: ${byte(liberati)}.`) : null,
     sessione.misura_dopo_attesa === true ? el('p', { class: 'nota-riavvio' }, 'Il tempo di avvio si confronta dopo il prossimo riavvio.') : null,
     fallite.length
@@ -595,7 +618,8 @@ function schermataReport(ctx) {
       return;
     }
     sostituisci(corpo, el('p', {}, 'Preparo il report...'));
-    const r = await chiedi({ tipo: 'report', sessione: d.sessione.id, cliente: '' });
+    // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
+    const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: d.sessione.id, cliente: '' }));
     if (!ancoraSu(ctx, 'report')) return;
     if (!r.ok || !r.dati?.html) {
       sostituisci(corpo, riquadroErrore(r.ok ? 'Il report non e\' stato creato.' : r.errori), bottone('Riprova', carica));

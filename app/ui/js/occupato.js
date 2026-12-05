@@ -1,5 +1,6 @@
-// Mentre il motore modifica il PC (applica o ripristina) l'interfaccia aspetta: ogni bottone e' spento, anche quelli
-// delle schermate disegnate nel frattempo (el() li crea gia' spenti finche' <body> ha data-occupato). Cosi' nessuna
+// Mentre il motore modifica il PC (applica o ripristina), chiede l'UAC (report, importazione della licenza) o fa un
+// controllo lungo della rete (rete, monitora) l'interfaccia aspetta: ogni bottone e' spento, anche quelli delle
+// schermate disegnate nel frattempo (el() li crea gia' spenti finche' <body> ha data-occupato). Cosi' nessuna
 // navigazione porta a una seconda azione con la prima ancora in corso.
 const SEGNO = 'data-spento-occupato';
 let inCorso = 0;

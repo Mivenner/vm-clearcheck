@@ -9,6 +9,7 @@ import {
   barraAvanzamento, schermataPiano, applicaScelte, pannelloReport,
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
+import { mentreOccupato } from './occupato.js';
 
 const MAX_CLIENTE = 80;
 // Limiti del motore: Invoke-CCNetMonitor accetta da 1 a 720 minuti e almeno 10 secondi di intervallo.
@@ -154,12 +155,10 @@ function schermataRete(ctx) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
   const bottoni = [];
 
-  // Un controllo alla volta: mentre il motore lavora gli altri bottoni sono spenti.
+  // Un controllo alla volta: mentre il motore lavora (anche minuti, con monitora) ogni bottone e' spento.
   async function esegui(richiesta, attesa) {
-    for (const b of bottoni) b.disabled = true;
     sostituisci(esito, el('p', {}, attesa));
-    const r = await chiedi(richiesta);
-    for (const b of bottoni) b.disabled = false;
+    const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
       sostituisci(esito, riquadroErrore(r.errori));
@@ -321,10 +320,9 @@ function schermataReportTecnico(ctx) {
         sostituisci(risultato, riquadroErrore(errore));
         return;
       }
-      crea.disabled = true;
       sostituisci(risultato, el('p', {}, 'Preparo il report...'));
-      const r = await chiedi({ tipo: 'report', sessione: sessione.value, cliente: nome });
-      crea.disabled = false;
+      // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
+      const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: sessione.value, cliente: nome }));
       if (!ancoraSu(ctx, 'tecnico-report')) return;
       if (!r.ok || !r.dati?.html) {
         sostituisci(risultato, riquadroErrore(r.ok ? 'Il report non e\' stato creato.' : r.errori));
