@@ -233,7 +233,9 @@ function Invoke-CCRestore {
         # Conta l'esecutore, non il campo nella sessione: un file modificato non rende annullabile cio' che non lo e'.
         if (-not $v.reversibile -or ($null -ne $ex -and -not $ex.Reversibile)) { $esito = 'non-annullabile' }
         elseif ($v.ripristinata) { $esito = 'gia-ripristinata' }
-        elseif ($v.esito -ne 'fatto' -and $v.esito -ne 'in-corso') { $esito = 'non-applicata' }
+        # Un'azione fallita a meta' puo' aver gia' cambiato qualcosa: se lo stato di partenza c'e', si ripristina.
+        elseif ($v.esito -eq 'errore' -and $null -eq $v.stato_prima) { $esito = 'non-applicata' }
+        elseif (@('fatto', 'in-corso', 'errore') -notcontains [string]$v.esito) { $esito = 'non-applicata' }
         else {
             if ($null -eq $ex) {
                 $esito = 'errore'

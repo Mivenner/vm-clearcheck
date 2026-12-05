@@ -37,6 +37,11 @@ BeforeAll {
         -GetState { param($Azione) $null } `
         -Apply { param($Azione) throw 'errore di prova' } `
         -Restore { param($Azione, $Stato) }
+    # Cambia il valore e poi fallisce: un'azione rimasta a meta'.
+    Register-CCExecutor -Tipo 'test-meta' -Reversibile $true `
+        -GetState { param($Azione) $p = Get-ItemProperty -LiteralPath 'HKCU:\Software\VMClearCheckTest' -ErrorAction SilentlyContinue; if ($p) { $p.Meta } else { $null } } `
+        -Apply { param($Azione) $null = Set-ItemProperty -LiteralPath 'HKCU:\Software\VMClearCheckTest' -Name 'Meta' -Value 99 -Type DWord; throw 'fallita a meta' } `
+        -Restore { param($Azione, $Stato) $null = Set-ItemProperty -LiteralPath 'HKCU:\Software\VMClearCheckTest' -Name 'Meta' -Value $Stato -Type DWord }
     $script:Fisso = 0
     Register-CCExecutor -Tipo 'test-fisso' -Reversibile $false `
         -GetState { param($Azione) 1 } `
@@ -47,6 +52,7 @@ BeforeAll {
 AfterAll {
     if (Test-Path -LiteralPath 'HKCU:\Software\VMCCTestPianta') { Remove-Item -LiteralPath 'HKCU:\Software\VMCCTestPianta' -Recurse -Force }
     Unregister-CCExecutor -Tipo 'test-lancia'
+    Unregister-CCExecutor -Tipo 'test-meta'
     Unregister-CCExecutor -Tipo 'test-fisso'
     if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
     if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force }
@@ -104,6 +110,24 @@ Describe 'Apply e Restore' {
         $s.voci[0].errore | Should -Match 'errore di prova'
         $s.voci[1].esito | Should -Be 'fatto'
         Get-TestValore | Should -Be 1
+    }
+
+    It 'un azione fallita a meta viene ripristinata se lo stato di partenza c e' {
+        Set-TestValore 5 'Meta'
+        $s = Invoke-CCApply -Azioni @(New-TestAzione 'm1' 1 'test-meta')
+        $s.voci[0].esito | Should -Be 'errore'
+        Get-TestValore 'Meta' | Should -Be 99
+        $r = @(Invoke-CCRestore -Sessione $s.id)
+        $r[0].esito | Should -Be 'ripristinata'
+        Get-TestValore 'Meta' | Should -Be 5
+    }
+
+    It 'un azione fallita senza stato di partenza resta non applicata' {
+        $s = Invoke-CCApply -Azioni @(New-TestAzione 'm2' 1 'test-lancia')
+        $s.voci[0].esito | Should -Be 'errore'
+        $s.voci[0].stato_prima | Should -BeNullOrEmpty
+        $r = @(Invoke-CCRestore -Sessione $s.id)
+        $r[0].esito | Should -Be 'non-applicata'
     }
 
     It 'voce non reversibile' {
