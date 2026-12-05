@@ -131,6 +131,23 @@ describe('storico', () => {
     await vi.waitFor(() => expect(bottone('Annulla', voce('Niente suggerimenti nel menu Start')).disabled).toBe(false));
   });
 
+  it('storico_un_ripristino_alla_volta', async () => {
+    let concludi;
+    risposte.ripristina = () => new Promise((r) => { concludi = r; });
+    const ctx = await apriStorico();
+    bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
+    bottone("Si'").click();
+    await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
+    // Indietro compreso: niente uscita e rientro con una lista nuova e Annulla accesi.
+    for (const b of schermo().querySelectorAll('button')) expect(b.disabled, b.textContent).toBe(true);
+    vaiA(ctx, 'storico');
+    await vi.waitFor(() => expect(bottone('Annulla', voce('Niente suggerimenti nel menu Start'))).toBeTruthy());
+    expect(bottone('Annulla', voce('Niente suggerimenti nel menu Start')).disabled).toBe(true);
+    concludi(busta([]));
+    await vi.waitFor(() => expect(bottone('Indietro').disabled).toBe(false));
+    expect(chiamate('ripristina')).toHaveLength(1);
+  });
+
   it('storico_voce_in_corso_si_annulla_e_non_e_non_applicata', async () => {
     const dati = fx('sessioni');
     Object.assign(dati.sessioni[0].voci[2], { esito: 'in-corso', etichetta: 'annullabile' });

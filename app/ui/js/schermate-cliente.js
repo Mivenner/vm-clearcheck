@@ -354,22 +354,29 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
     const piano = d.piano;
     const errore = d.erroreApplica;
     delete d.erroreApplica;
-    const conferma = el('div', { class: 'conferma' });
-    const applica = el('button', { type: 'button' });
+    // Con un'applicazione ancora in corso questo piano non si applica: lo dice e lascia Applica spento
+    // (nato spento, quindi la fine dell'attesa in occupato.js non lo riaccende).
+    const inCorso = d.applicazione?.inCorso === true;
+    const conferma = el('div', { class: 'conferma' },
+      inCorso ? el('p', { role: 'status' }, 'Sto ancora applicando le modifiche precedenti...') : null);
+    const applica = el('button', { type: 'button', disabled: inCorso });
     const aggiorna = () => {
       const n = idScelti(piano, d.scelte).length;
       applica.textContent = `Applica le modifiche scelte (${n})`;
-      applica.disabled = n === 0;
+      applica.disabled = inCorso || n === 0;
     };
     const cambia = (id, acceso) => {
       if (acceso) d.scelte.add(id);
       else d.scelte.delete(id);
-      sostituisci(conferma);
+      if (!inCorso) sostituisci(conferma);
       aggiorna();
     };
     // Ogni conferma vale per una sola applicazione: qui si rimette in gioco (vedi applicaScelte).
     const confermato = () => {
-      if (d.applicazione?.inCorso) return;
+      if (d.applicazione?.inCorso) {
+        sostituisci(conferma, el('p', { role: 'status' }, 'Sto ancora applicando le modifiche precedenti...'));
+        return;
+      }
       delete d.applicazione;
       dopo();
     };

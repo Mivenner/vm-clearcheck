@@ -51,6 +51,11 @@ export function el(tag, attrs = {}, ...figli) {
   const nodo = document.createElement(tag);
   imposta(nodo, attrs);
   aggiungi(nodo, figli);
+  // Mentre il motore modifica il PC (occupato.js) i bottoni nuovi nascono spenti e si riaccendono alla fine.
+  if (nodo.localName === 'button' && !nodo.disabled && document.body?.hasAttribute('data-occupato')) {
+    nodo.disabled = true;
+    nodo.setAttribute('data-spento-occupato', '');
+  }
   return nodo;
 }
 

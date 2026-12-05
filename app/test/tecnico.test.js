@@ -389,6 +389,51 @@ describe('schermate tecnico', () => {
     expect(chiamate('applica')).toHaveLength(1);
   });
 
+  it('durante_applica_ogni_bottone_e_spento', async () => {
+    risposte.stato_app = TECNICO;
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    const ctx = await avvia();
+    await applicaDalPianoTecnico(ctx);
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    // Anche il "Home tecnico" della pagina, non solo il menu.
+    expect(bottone('Home tecnico', schermo()).disabled).toBe(true);
+    for (const b of bottoni()) expect(b.disabled, b.textContent).toBe(true);
+    // Le schermate disegnate nel frattempo nascono con i bottoni spenti (tessere, Annulla e Indietro dello storico).
+    vaiA(ctx, 'tecnico');
+    expect(bottoni(schermo()).length).toBeGreaterThan(0);
+    for (const b of bottoni(schermo())) expect(b.disabled, b.textContent).toBe(true);
+    vaiA(ctx, 'storico');
+    await vi.waitFor(() => expect(bottone('Annulla', schermo())).toBeTruthy());
+    for (const b of bottoni(schermo())) expect(b.disabled, b.textContent).toBe(true);
+    bottone('Annulla', schermo()).click();
+    expect(bottone("Si'", schermo())).toBeUndefined();
+    expect(chiamate('ripristina')).toHaveLength(0);
+    concludi(busta(fx('applica')));
+    await vi.waitFor(() => expect(bottone('Indietro', schermo()).disabled).toBe(false));
+    expect(bottone('Annulla', schermo()).disabled).toBe(false);
+    for (const b of bottoni(document.getElementById('menu'))) expect(b.disabled).toBe(false);
+  });
+
+  it('applica_riuscita_azzera_il_piano_anche_lontano_dal_risultato', async () => {
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    const ctx = nuovoCtx();
+    await applicaDalPianoTecnico(ctx);
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    // Mentre applica, il piano mostra l'attesa invece di un Applica che non fa niente.
+    vaiA(ctx, 'tecnico-piano');
+    expect(schermo().textContent).toContain('Sto ancora applicando le modifiche precedenti...');
+    expect(bottone('Applica le modifiche scelte', schermo()).disabled).toBe(true);
+    concludi(busta(fx('applica')));
+    await vi.waitFor(() => expect(ctx.dati.piano).toBeUndefined());
+    expect(ctx.dati.scelte).toBeUndefined();
+    vaiA(ctx, 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    expect(schermo().querySelector('.elenco-piano')).toBeNull();
+    expect(chiamate('applica')).toHaveLength(1);
+  });
+
   it('report_tecnico_nome_non_modificabile', async () => {
     const ctx = nuovoCtx();
     vaiA(ctx, 'tecnico-report');

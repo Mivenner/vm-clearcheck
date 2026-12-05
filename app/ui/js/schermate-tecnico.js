@@ -256,15 +256,18 @@ function schermataApplicoTecnico(ctx) {
     el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
     barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
   applicaScelte(ctx, { punteggioDopo: false }).then((esito) => {
+    // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato),
+    // anche se nel frattempo si e' andati altrove.
+    if (esito.ok) {
+      delete d.piano;
+      delete d.scelte;
+    }
     if (!ancoraSu(ctx, 'tecnico-applico')) return;
     if (!esito.ok) {
       d.erroreApplica = esito.errori;
       vaiA(ctx, 'tecnico-piano');
       return;
     }
-    // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato).
-    delete d.piano;
-    delete d.scelte;
     const s = esito.sessione ?? {};
     sostituisci(corpo,
       tabella([
