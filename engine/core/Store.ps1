@@ -282,10 +282,12 @@ namespace VMClearCheck
 
         // Apre la cartella senza seguire collegamenti e SENZA condividere la cancellazione: finche' la maniglia
         // resta aperta nessuno puo' rinominarla o cancellarla.
-        // 0x80 FILE_READ_ATTRIBUTES | 0x20000 READ_CONTROL; 3 condivisione lettura|scrittura; 3 OPEN_EXISTING.
+        // 0x1 FILE_LIST_DIRECTORY | 0x80 FILE_READ_ATTRIBUTES | 0x20000 READ_CONTROL; 3 condivisione lettura|scrittura;
+        // 3 OPEN_EXISTING. FILE_LIST_DIRECTORY serve: una maniglia con soli attributi non fa valere la condivisione,
+        // e senza di essa la cartella si potrebbe rinominare lo stesso.
         public static SafeFileHandle ApriCartella(string percorso)
         {
-            SafeFileHandle h = CreateFileW(percorso, 0x80 | 0x20000, 3, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero);
+            SafeFileHandle h = CreateFileW(percorso, 0x1 | 0x80 | 0x20000, 3, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero);
             if (h.IsInvalid) { throw new InvalidOperationException("apertura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
             return h;
         }
