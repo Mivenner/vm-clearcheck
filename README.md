@@ -60,7 +60,12 @@ emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
   Nessun dato esce dal PC.
 - L'app parte **senza** diritti di amministratore. Windows chiede il permesso (UAC) solo quando serve davvero:
   applicare le modifiche, annullarle (ripristino), creare il report e importare la licenza. Se il permesso viene
-  negato non cambia nulla e l'app lo dice.
+  negato non cambia nulla e l'app lo dice. Una licenza non valida (firma, date) viene rifiutata subito, con il
+  motivo, senza chiedere il permesso.
+- Senza diritti di amministratore l'app non crea e non scrive la cartella dati: le misure fatte prima di applicare
+  restano nell'app. Quando applica, l'app passa al motore la misura "prima" che ha mostrato al cliente (un file
+  temporaneo in `%LOCALAPPDATA%\VM ClearCheck\`, come il profilo delle risposte, cancellato subito dopo), cosi' il
+  confronto prima/dopo usa gli stessi numeri visti sullo schermo e non serve misurare di nuovo.
 
 ### Non ancora pronto
 
@@ -81,11 +86,11 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `domande` | le domande per capire il PC (con risposta suggerita dal rilevamento automatico) | no |
 | `profilo-auto` | rileva da solo stampanti, Bluetooth, dominio, VPN, touch, condivisioni, desktop remoto | no |
 | `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure) o `tecnico`; `-Profilo file.json`. Ogni voce dice se e' `annullabile`; la pulizia anche `file` e `byte` | no |
-| `applica` | applica le azioni indicate con `-Azioni id1,id2` | si' |
+| `applica` | applica le azioni indicate con `-Azioni id1,id2`; `-Profilo file.json`; `-MisuraPrima file.json` (facoltativo, percorso completo): la misura "prima" gia' fatta (quella che l'app ha mostrato), usata al posto di rifarla se ha meno di 2 ore. Il file e' trattato come dati non fidati: se ne prendono solo la data e i numeri, controllati; se non va bene c'e' un avviso e il PC si misura di nuovo | si' |
 | `ripristina` | annulla una sessione (`-Sessione`) o una sola azione (`-Voce`) | si' |
-| `importa-licenza` | copia il file di licenza del tecnico (`-Licenza file`, al massimo 16 KB, JSON con `formato`, `licenza`, `firma`) in `%ProgramData%\VM ClearCheck\licenze\tecnico.lic`; la firma non si verifica qui | si' |
+| `importa-licenza` | copia il file di licenza del tecnico (`-Licenza file`, al massimo 16 KB, oggetto JSON con `formato` uguale al numero `1` e i testi `licenza` e `firma`, come lo scrive `nuova-licenza`) in `%ProgramData%\VM ClearCheck\licenze\tecnico.lic`; la firma non si verifica qui (la verifica l'app, prima di chiedere il permesso e a ogni lettura) | si' |
 | `sessioni` | storico delle sessioni, con le azioni "non annullabili" segnate | no |
-| `misura` | misura del PC (`-Secondi 30`) | no |
+| `misura` | misura del PC (`-Secondi 30`); salvata in `misure\` solo da amministratore (`salvata: true`) | no |
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
 | `punteggio` | misura e punteggio da 0 a 100 con le penalita' | no |
 | `consigli` | consigli per PC vecchi (disco lento, poca memoria, batteria) | no |
@@ -93,7 +98,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `programmi` | programmi installati e app di Windows rimovibili | no |
 | `pulizia` | cosa si puo' pulire e quanto spazio si libera (non cancella nulla) | no |
 | `rete` | diagnosi della rete (`-Completa` per le prove lunghe) | no |
-| `monitora` | monitoraggio della rete nel tempo (`-Minuti 5 -Intervallo 30`) | no |
+| `monitora` | monitoraggio della rete nel tempo (`-Minuti 5 -Intervallo 30`); il CSV dei campioni va in `report\` da amministratore, altrimenti in `%LOCALAPPDATA%\VM ClearCheck\monitor\` | no |
 | `report` | report HTML e JSON di una sessione; `-Cliente`, `-Tecnico`, `-Semplice` (scrive nella cartella dati protetta) | si' |
 
 Esempi:
@@ -184,7 +189,10 @@ quale delle due cose e' successa.
 ## Dati e test
 
 I dati stanno in `%ProgramData%\VM ClearCheck\` (`sessioni\`, `misure\`, `report\`, `motore\`), cartella che deve
-essere degli Amministratori e scrivibile solo da loro e da SYSTEM (gli utenti normali leggono soltanto). Da
+essere degli Amministratori e scrivibile solo da loro e da SYSTEM (gli utenti normali leggono soltanto). Senza
+diritti di amministratore il motore non la crea e non ci scrive mai (le letture trovano una cartella vuota o
+assente; una misura fatta senza diritti non si salva e non da' avvisi): nasce solo dal motore elevato, gia'
+protetta. Da
 amministratore il motore la apre senza seguire collegamenti, ne controlla il proprietario e la tiene bloccata
 (non si puo' rinominare ne' sostituire) finche' lavora; poi sistema tutto quello che contiene, elemento per
 elemento (proprietario Amministratori, nessuna regola aggiunta), e si ferma se trova junction, link, hard link o

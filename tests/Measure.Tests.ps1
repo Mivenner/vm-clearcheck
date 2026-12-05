@@ -146,7 +146,37 @@ Describe 'Scrittura non riuscita' {
         $m.ram_usata_pct | Should -BeGreaterThan 0
     }
     It 'Get-CCMeasure con salvataggio riuscito ha salvata true' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         (Get-CCMeasure -Secondi 5).salvata | Should -BeTrue
+    }
+    It 'Get-CCDataDir senza amministratore non crea niente' {
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-nonadmin-'
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $false }
+            $d = Get-CCDataDir -Sub 'misure'
+            $d | Should -Be (Join-Path $env:VMCC_DATA 'misure')
+            Test-Path -LiteralPath $env:VMCC_DATA | Should -BeFalse
+            (Get-CCDataDir) | Should -Be $env:VMCC_DATA
+            Test-Path -LiteralPath $env:VMCC_DATA | Should -BeFalse
+        }
+        finally { $env:VMCC_DATA = $vecchio }
+    }
+    It 'Get-CCMeasure senza amministratore non salva, non avvisa e non tocca la cartella dati' {
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-nonadmin-'
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $false }
+            Mock -ModuleName VMClearCheck Write-CCJsonFile { throw 'non doveva scrivere' }
+            Mock -ModuleName VMClearCheck Write-CCAvviso { }
+            $m = Get-CCMeasure -Secondi 5
+            $m.salvata | Should -BeFalse
+            $m.ram_usata_pct | Should -BeGreaterThan 0
+            Should -Invoke -ModuleName VMClearCheck Write-CCJsonFile -Times 0 -Exactly
+            Should -Invoke -ModuleName VMClearCheck Write-CCAvviso -Times 0 -Exactly
+            Test-Path -LiteralPath $env:VMCC_DATA | Should -BeFalse
+        }
+        finally { $env:VMCC_DATA = $vecchio }
     }
     It 'Get-CCDataDir restituisce il percorso ma non crea niente se la protezione fallisce' {
         $vecchio = $env:VMCC_DATA
@@ -160,6 +190,93 @@ Describe 'Scrittura non riuscita' {
             { Assert-CCDataDirProtetta } | Should -Throw '*proteggere*'
         }
         finally { $env:VMCC_DATA = $vecchio; Clear-CCRadiciBloccate }
+    }
+}
+
+Describe 'Read-CCMisuraPrima' {
+    BeforeAll {
+        $script:CartellaMP = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-mp-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $script:CartellaMP -Force
+        function Write-TestMisuraPrima {
+            param([string]$Testo)
+            $f = Join-Path $script:CartellaMP ('misura-' + [guid]::NewGuid().ToString() + '.json')
+            [System.IO.File]::WriteAllText($f, $Testo, (New-Object System.Text.UTF8Encoding($false)))
+            $f
+        }
+        function New-TestTestoMisura {
+            param([hashtable]$Cambia = @{}, [string[]]$Togli = @())
+            $m = [ordered]@{
+                data = (Get-Date).AddMinutes(-10).ToString('yyyy-MM-ddTHH:mm:ss'); avvio_s = 41.5; avvio_principale_s = $null
+                ram_usata_pct = 63.2; ram_totale_gb = 7.9; processi = 4242; avvio_attivi = 12; servizi_automatici_attivi = 80
+                spazio_libero_gb = 101.5; spazio_libero_pct = 22.4; rete = [ordered]@{ critici = 0; avvisi = 1 }; salvata = $false
+            }
+            foreach ($k in $Cambia.Keys) { $m[$k] = $Cambia[$k] }
+            foreach ($k in $Togli) { $m.Remove($k) }
+            ConvertTo-Json -InputObject $m -Depth 4
+        }
+    }
+    AfterAll { Remove-Item -LiteralPath $script:CartellaMP -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'una misura valida torna ricostruita con i soli campi noti' {
+        $testo = (New-TestTestoMisura -Cambia @{ extra = 'non serve'; percorso = 'C:\Windows' })
+        $m = Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima $testo)
+        $m.processi | Should -Be 4242
+        $m.processi | Should -BeOfType [int]
+        $m.ram_usata_pct | Should -Be 63.2
+        $m.avvio_principale_s | Should -BeNullOrEmpty
+        $m.rete.avvisi | Should -Be 1
+        $m.salvata | Should -BeFalse
+        $m.data | Should -Match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$'
+        $m.PSObject.Properties.Name | Should -Not -Contain 'extra'
+        $m.PSObject.Properties.Name | Should -Not -Contain 'percorso'
+        ($m.PSObject.Properties.Name -join ',') | Should -Be 'data,avvio_s,avvio_principale_s,ram_usata_pct,ram_totale_gb,processi,avvio_attivi,servizi_automatici_attivi,spazio_libero_gb,spazio_libero_pct,rete,salvata'
+        (Get-CCScore -Misura $m).punteggio | Should -BeLessThan 100
+    }
+    It 'campi mancanti valgono null e rete null e'' accettata' {
+        $m = Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima (New-TestTestoMisura -Togli @('processi') -Cambia @{ rete = $null }))
+        $m.processi | Should -BeNullOrEmpty
+        $m.rete | Should -BeNullOrEmpty
+    }
+    It 'rifiuta <nome>' -ForEach @(
+        @{ nome = 'un numero scritto come testo'; cambia = @{ processi = '4242' } }
+        @{ nome = 'un booleano'; cambia = @{ avvio_attivi = $true } }
+        @{ nome = 'un numero negativo'; cambia = @{ avvio_s = -1 } }
+        @{ nome = 'una percentuale oltre 100'; cambia = @{ ram_usata_pct = 100.5 } }
+        @{ nome = 'un conteggio con decimali'; cambia = @{ processi = 10.5 } }
+        @{ nome = 'un oggetto al posto di un numero'; cambia = @{ spazio_libero_gb = @{ a = 1 } } }
+        @{ nome = 'una rete non oggetto'; cambia = @{ rete = 'tutto ok' } }
+        @{ nome = 'una rete con testo'; cambia = @{ rete = @{ critici = '0'; avvisi = 0 } } }
+        @{ nome = 'una data non valida'; cambia = @{ data = 'ieri' } }
+        @{ nome = 'una data numerica'; cambia = @{ data = 5 } }
+    ) {
+        $f = Write-TestMisuraPrima (New-TestTestoMisura -Cambia $cambia)
+        { Read-CCMisuraPrima -Percorso $f } | Should -Throw
+    }
+    It 'rifiuta file che non sono un oggetto JSON' {
+        foreach ($t in '[1,2]', '"misura"', 'non json', '5') {
+            { Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima $t) } | Should -Throw -Because $t
+        }
+        { Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima ('[' + (New-TestTestoMisura) + ']')) } | Should -Throw
+        { Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima (New-TestTestoMisura -Togli @('data'))) } | Should -Throw '*data*'
+    }
+    It 'rifiuta percorsi relativi, di rete, inesistenti e file troppo grandi' {
+        { Read-CCMisuraPrima -Percorso 'misura.json' } | Should -Throw '*percorso completo*'
+        { Read-CCMisuraPrima -Percorso '\\server\c$\misura.json' } | Should -Throw '*percorso completo*'
+        { Read-CCMisuraPrima -Percorso (Join-Path $script:CartellaMP 'manca.json') } | Should -Throw '*non trovato*'
+        $grande = Write-TestMisuraPrima ('{"x":"' + ('y' * 70000) + '"}')
+        { Read-CCMisuraPrima -Percorso $grande } | Should -Throw '*troppo grande*'
+    }
+    It 'una misura vecchia di oltre 2 ore o nel futuro non si usa' {
+        $vecchia = New-TestTestoMisura -Cambia @{ data = (Get-Date).AddHours(-3).ToString('yyyy-MM-ddTHH:mm:ss') }
+        Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima $vecchia) | Should -BeNullOrEmpty
+        $futura = New-TestTestoMisura -Cambia @{ data = (Get-Date).AddHours(1).ToString('yyyy-MM-ddTHH:mm:ss') }
+        Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima $futura) | Should -BeNullOrEmpty
+    }
+    It 'il file non viene mai cambiato' {
+        $f = Write-TestMisuraPrima (New-TestTestoMisura)
+        $hash = (Get-FileHash -LiteralPath $f).Hash
+        $null = Read-CCMisuraPrima -Percorso $f
+        (Get-FileHash -LiteralPath $f).Hash | Should -Be $hash
     }
 }
 
@@ -338,28 +455,30 @@ Describe 'CLI misure' {
         $j.dati.punteggio | Should -BeLessOrEqual 100
         $j.dati.misura.PSObject.Properties.Name | Should -Contain 'processi'
     }
-    It 'misura con il salvataggio che fallisce: JSON valido su stdout e avviso nella busta' {
+    It 'misura e punteggio senza amministratore: JSON valido, nessun avviso e nessuna cartella dati creata' {
         $dir = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-nosalva-' + [guid]::NewGuid().ToString('N'))
-        $null = New-Item -ItemType Directory -Path $dir -Force
-        # misure e' un file: la misura non si puo' salvare.
-        [System.IO.File]::WriteAllText((Join-Path $dir 'misure'), 'non sono una cartella')
         $vecchioData = $env:VMCC_DATA
         $vecchioAdmin = $env:VMCC_FORCE_NONADMIN
         try {
             $env:VMCC_DATA = $dir
             $env:VMCC_FORCE_NONADMIN = '1'
-            $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando misura -Secondi 5 2>$null
-            $testo = (($out | ForEach-Object { "$_" }) -join "`n")
-            $testo | Should -Not -Match '(?m)^WARNING'
-            $j = $testo | ConvertFrom-Json
-            $j.ok | Should -BeTrue
-            $j.dati.salvata | Should -BeFalse
-            ($j.avvisi -join ' ') | Should -Match 'Misura non salvata'
+            foreach ($c in 'misura', 'punteggio') {
+                $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando $c -Secondi 5 2>$null
+                $testo = (($out | ForEach-Object { "$_" }) -join "`n")
+                $testo | Should -Not -Match '(?m)^WARNING'
+                $j = $testo | ConvertFrom-Json
+                $j.ok | Should -BeTrue
+                $mis = $j.dati
+                if ($c -eq 'punteggio') { $mis = $j.dati.misura }
+                $mis.salvata | Should -BeFalse
+                ($j.avvisi -join ' ') | Should -Not -Match 'Misura non salvata'
+                Test-Path -LiteralPath $dir | Should -BeFalse -Because $c
+            }
         }
         finally {
             $env:VMCC_DATA = $vecchioData
             $env:VMCC_FORCE_NONADMIN = $vecchioAdmin
-            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
     It 'consigli restituisce un elenco' {

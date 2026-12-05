@@ -6,6 +6,7 @@ param(
     [string]$Comando,
     [string]$Modalita = 'cliente',
     [string]$Profilo,
+    [string]$MisuraPrima,
     [string[]]$Azioni,
     [string]$Sessione,
     [string]$Voce,
@@ -175,8 +176,14 @@ try {
                 $a = Get-CCAvvisoUtente
                 if ($a) { $avvisi += $a }
             }
-            # Misura "prima": si riusa quella delle ultime 2 ore, altrimenti se ne fa una.
-            $mis = Get-CCMisuraRecente -Ore 2
+            # Misura "prima": quella che l'app ha mostrato (-MisuraPrima, dati non fidati: Read-CCMisuraPrima la
+            # ricostruisce solo con numeri), altrimenti quella salvata nelle ultime 2 ore, altrimenti se ne fa una.
+            $mis = $null
+            if ($PSBoundParameters.ContainsKey('MisuraPrima')) {
+                try { $mis = Read-CCMisuraPrima -Percorso $MisuraPrima -Ore 2 }
+                catch { $avvisi += ('La misura iniziale ricevuta non era valida (' + $_.Exception.Message + '): il PC e'' stato misurato di nuovo.') }
+            }
+            if ($null -eq $mis) { $mis = Get-CCMisuraRecente -Ore 2 }
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
             $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis

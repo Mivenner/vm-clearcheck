@@ -1193,8 +1193,21 @@ function Get-CCNetSnapshot {
     $s
 }
 
+# Dove va il CSV del monitoraggio: da amministratore report\ nella cartella dati; senza diritti la cartella dati non
+# si tocca (Get-CCDataDir) e il CSV va nella cartella locale dell'utente (%LOCALAPPDATA%\VM ClearCheck\monitor).
+function Get-CCCartellaMonitor {
+    [CmdletBinding()]
+    param()
+    if (Test-CCAdmin) { return (Get-CCDataDir -Sub 'report') }
+    $locale = [System.Environment]::GetFolderPath('LocalApplicationData')
+    if (-not $locale) { $locale = [System.IO.Path]::GetTempPath() }
+    $dir = Join-Path (Join-Path $locale 'VM ClearCheck') 'monitor'
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { $null = New-Item -ItemType Directory -Path $dir -Force }
+    $dir
+}
+
 # Osserva il PC per -Minuti minuti: un campione ogni -Intervallo secondi (minimo 10). Prima esegue la diagnosi rapida.
-# Il CSV dei campioni va in report\ nella cartella dati (oppure in -Cartella).
+# Il CSV dei campioni va nella cartella di Get-CCCartellaMonitor (oppure in -Cartella).
 function Invoke-CCNetMonitor {
     [CmdletBinding()]
     param(
@@ -1208,7 +1221,7 @@ function Invoke-CCNetMonitor {
     $Ctx = New-CCNetContext -Siti $Siti -HostsPath $HostsPath
     Invoke-CCNetEsegui -Ctx $Ctx
     $cat = 'Monitoraggio'
-    if (-not $Cartella) { $Cartella = Get-CCDataDir -Sub 'report' }
+    if (-not $Cartella) { $Cartella = Get-CCCartellaMonitor }
     $nomePc = [string]$env:COMPUTERNAME
     $csv = Join-Path $Cartella ("monitor_{0}_{1}.csv" -f $nomePc, (Get-Date).ToString('yyyyMMdd-HHmmss'))
     $utf8 = New-Object System.Text.UTF8Encoding $false

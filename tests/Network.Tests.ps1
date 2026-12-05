@@ -275,6 +275,25 @@ Describe 'Test-CCNetSito' {
     }
 }
 
+Describe 'Cartella del monitoraggio' {
+    It 'senza amministratore il CSV va nella cartella locale dell utente, mai nella cartella dati' {
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-mon-'
+            Mock -ModuleName VMClearCheck Test-CCAdmin { $false }
+            $d = Get-CCCartellaMonitor
+            $d | Should -BeLike ((Join-Path ([System.Environment]::GetFolderPath('LocalApplicationData')) 'VM ClearCheck') + '*')
+            Test-Path -LiteralPath $d -PathType Container | Should -BeTrue
+            Test-Path -LiteralPath $env:VMCC_DATA | Should -BeFalse
+        }
+        finally { $env:VMCC_DATA = $vecchio }
+    }
+    It 'da amministratore il CSV va in report nella cartella dati' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        Get-CCCartellaMonitor | Should -Be (Get-CCDataDir -Sub 'report')
+    }
+}
+
 Describe 'Invoke-CCNetMonitor' {
     It 'almeno 2 campioni, CSV in report\ e il riepilogo non sovrascrive i risultati' {
         $m = Invoke-CCNetMonitor -Minuti 1 -Intervallo 15 -Siti 'www.github.com'

@@ -605,6 +605,10 @@ function Get-CCDataDir {
     }
     $percorso = $base
     if ($Sub) { $percorso = Join-Path $base $Sub }
+    # Senza diritti di amministratore la cartella dati non si crea e non si scrive mai: nasce solo dal motore
+    # elevato, gia' protetta (altrimenti sarebbe dell'utente e al primo applica verrebbe messa da parte). Si
+    # restituisce il percorso: le letture trovano una cartella vuota o assente.
+    if (-not (Test-CCAdmin)) { return $percorso }
     # Da amministratore, se la cartella non e' protetta non si crea niente: si restituisce il percorso e basta
     # (le letture trovano una cartella vuota o assente; applica e ripristina si sono gia' fermati).
     if ($script:CCRadiciProtette.ContainsKey($base) -and -not $script:CCRadiciProtette[$base]) { return $percorso }
@@ -734,8 +738,9 @@ function Write-CCUscitaFile {
     Move-Item -LiteralPath $tmp -Destination $file -Force
 }
 
-# Importa la licenza del tecnico: file di al massimo 16384 byte, JSON con le chiavi di testo formato, licenza e firma.
-# La firma NON si verifica qui (lo fa l'app alla lettura). Restituisce il percorso di destinazione.
+# Importa la licenza del tecnico: file di al massimo 16384 byte, JSON con formato (il numero intero 1, come lo scrive
+# nuova-licenza) e le chiavi di testo licenza e firma. La firma NON si verifica qui (la verifica l'app prima di
+# chiedere l'UAC e a ogni lettura). Restituisce il percorso di destinazione.
 function Import-CCLicenza {
     [CmdletBinding()]
     param([string]$Percorso)
@@ -762,9 +767,15 @@ function Import-CCLicenza {
         $json = ConvertFrom-Json -InputObject $testo
     }
     catch { throw 'File di licenza non valido: non e'' JSON.' }
-    foreach ($chiave in 'formato', 'licenza', 'firma') {
-        $p = $null
-        if ($null -ne $json) { $p = $json.PSObject.Properties[$chiave] }
+    # Solo un oggetto: PowerShell 7 scompone un array di un elemento nell'elemento stesso.
+    if (-not $testo.TrimStart().StartsWith('{')) { throw 'File di licenza non valido: non e'' un oggetto JSON.' }
+    if ($null -eq $json -or $json -isnot [System.Management.Automation.PSCustomObject]) { throw 'File di licenza non valido: non e'' un oggetto JSON.' }
+    # formato: un intero (Int32 in PowerShell 5.1, Int64 in 7) uguale a 1; mai testo, decimali o booleani.
+    $f = $json.PSObject.Properties['formato']
+    $intero = ($null -ne $f) -and (($f.Value -is [int]) -or ($f.Value -is [long]))
+    if (-not $intero -or [long]$f.Value -ne 1) { throw 'File di licenza non valido: il formato deve essere il numero 1.' }
+    foreach ($chiave in 'licenza', 'firma') {
+        $p = $json.PSObject.Properties[$chiave]
         if ($null -eq $p -or $p.Value -isnot [string]) { throw "File di licenza non valido: manca la chiave di testo '$chiave'." }
     }
     Assert-CCDataDirProtetta

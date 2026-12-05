@@ -91,6 +91,8 @@ Describe 'CLI uscita su file e importa-licenza' {
         $env:VMCC_DATA = $script:Dati
         $script:Lavoro = Join-Path $script:BaseFidata 'lavoro'
         $null = New-Item -ItemType Directory -Path $script:Lavoro -Force
+        # Una licenza vera di nuova-licenza (firmata con una chiave di prova usa e getta): "formato" e' il numero 1.
+        $script:LicenzaProva = Join-Path $PSScriptRoot 'fixtures\tecnico-prova.lic'
     }
     AfterAll {
         $env:VMCC_DATA = $script:VecchioDati
@@ -148,16 +150,14 @@ Describe 'CLI uscita su file e importa-licenza' {
     }
     It 'importa-licenza senza admin esce con 3' {
         if (Test-SupportoAdmin) { Set-ItResult -Skipped -Because 'il test gira da amministratore'; return }
-        $f = Join-Path $script:Lavoro 'senza-admin.lic'
-        [System.IO.File]::WriteAllText($f, '{"formato":"1","licenza":"a","firma":"b"}')
-        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $script:LicenzaProva)
         $r.Codice | Should -Be 3
         ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
     }
     It 'importa-licenza rifiuta file troppo grande o non JSON' {
         if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $grande = Join-Path $script:Lavoro 'grande.lic'
-        $corpo = '{"formato":"1","licenza":"a","firma":"b","x":"'
+        $corpo = '{"formato":1,"licenza":"a","firma":"b","x":"'
         $riempi = 'y' * (16385 - $corpo.Length - 2)
         [System.IO.File]::WriteAllText($grande, $corpo + $riempi + '"}')
         (Get-Item -LiteralPath $grande).Length | Should -Be 16385
@@ -174,10 +174,26 @@ Describe 'CLI uscita su file e importa-licenza' {
         $r.Codice | Should -Be 3
         Test-Path -LiteralPath (Join-Path (Join-Path $script:Dati 'licenze') 'tecnico.lic') | Should -BeFalse
     }
+    It 'importa-licenza rifiuta un formato che non e il numero 1' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $dest = Join-Path (Join-Path $script:Dati 'licenze') 'tecnico.lic'
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+        foreach ($testo in '{"formato":"1","licenza":"a","firma":"b"}', '{"formato":2,"licenza":"a","firma":"b"}', '{"formato":1.5,"licenza":"a","firma":"b"}',
+            '{"formato":true,"licenza":"a","firma":"b"}', '{"formato":null,"licenza":"a","firma":"b"}', '{"licenza":"a","firma":"b"}',
+            '{"formato":1,"licenza":5,"firma":"b"}', '{"formato":1,"licenza":"a"}', '[{"formato":1,"licenza":"a","firma":"b"}]', '"testo"') {
+            $f = Join-Path $script:Lavoro 'formato.lic'
+            [System.IO.File]::WriteAllText($f, $testo)
+            $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
+            $r.Codice | Should -Be 3 -Because $testo
+            (($r.Testo | ConvertFrom-Json).errori -join ' ') | Should -Match 'File di licenza non valido' -Because $testo
+            Test-Path -LiteralPath $dest | Should -BeFalse -Because $testo
+        }
+    }
     It 'importa-licenza copia in licenze\tecnico.lic' {
         if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $dest = Join-Path (Join-Path $script:Dati 'licenze') 'tecnico.lic'
-        foreach ($testo in '{"formato":"vmcc-licenza-1","licenza":"AAAA","firma":"BBBB"}', '{"formato":"2","licenza":"CCCC","firma":"DDDD"}') {
+        $vera = [System.IO.File]::ReadAllText($script:LicenzaProva)
+        foreach ($testo in $vera, '{"formato":1,"licenza":"CCCC","firma":"DDDD"}') {
             $f = Join-Path $script:Lavoro 'buona.lic'
             [System.IO.File]::WriteAllText($f, $testo, (New-Object System.Text.UTF8Encoding($false)))
             $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
