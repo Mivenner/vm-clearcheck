@@ -122,7 +122,7 @@ Describe 'CLI uscita su file e importa-licenza' {
         ([System.IO.File]::ReadAllText($file) | ConvertFrom-Json).ok | Should -BeFalse
     }
     It '-Out non valido esce con 3' {
-        foreach ($male in '..\x', 'non-un-guid', ([guid]::NewGuid().ToString() + '.json'), '..\..\' + [guid]::NewGuid().ToString()) {
+        foreach ($male in '..\x', 'non-un-guid', ([guid]::NewGuid().ToString() + '.json'), ('..\..\' + [guid]::NewGuid().ToString())) {
             $prima = @(Get-ChildItem -LiteralPath $script:Dati -Recurse -File -ErrorAction SilentlyContinue).Count
             $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', $male)
             $r.Codice | Should -Be 3
@@ -163,7 +163,7 @@ Describe 'CLI uscita su file e importa-licenza' {
         (Get-Item -LiteralPath $grande).Length | Should -Be 16385
         $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $grande)
         $r.Codice | Should -Be 3
-        ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
+        (($r.Testo | ConvertFrom-Json).errori -join ' ') | Should -Match 'troppo grande'
         $manca = Join-Path $script:Lavoro 'manca.lic'
         [System.IO.File]::WriteAllText($manca, '{"x":1}')
         $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $manca)
@@ -181,7 +181,7 @@ Describe 'CLI uscita su file e importa-licenza' {
             $f = Join-Path $script:Lavoro 'buona.lic'
             [System.IO.File]::WriteAllText($f, $testo, (New-Object System.Text.UTF8Encoding($false)))
             $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f)
-            $r.Codice | Should -Be 0
+            $r.Codice | Should -Be 0 -Because $r.Testo
             $j = $r.Testo | ConvertFrom-Json
             $j.ok | Should -BeTrue
             $j.dati.percorso | Should -Be $dest
