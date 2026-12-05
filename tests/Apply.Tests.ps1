@@ -3,7 +3,9 @@ BeforeAll {
     $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-apply-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-apply-'
     $script:Chiave = 'HKCU:\Software\VMClearCheckTest'
 
     function New-TestAzione {
@@ -55,7 +57,7 @@ AfterAll {
     Unregister-CCExecutor -Tipo 'test-meta'
     Unregister-CCExecutor -Tipo 'test-fisso'
     if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
-    if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force }
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 
@@ -416,7 +418,7 @@ Describe 'Cartella dati protetta' {
             (Get-Acl -LiteralPath $Percorso).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
         }
         function Clear-TestCacheRadici {
-            & (Get-Module VMClearCheck) { $script:CCRadiciProtette.Clear(); $script:CCRadiciErrore.Clear() }
+            Clear-CCRadiciBloccate
         }
         $script:VecchioProgramFiles = $env:ProgramFiles
     }
@@ -477,7 +479,7 @@ Describe 'Cartella dati protetta' {
 
     It 'cartella dati con un elemento estraneo o di un altro proprietario: non si tocca' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
-        $radice = Join-Path $TestDrive ('estranea-' + [guid]::NewGuid().ToString('N'))
+        $radice = New-TestPercorsoDati 'estranea-'
         $null = New-Item -ItemType Directory -Path (Join-Path $radice 'sessioni'), (Join-Path $radice 'Fatture') -Force
         [System.IO.File]::WriteAllText((Join-Path $radice 'Fatture\f1.txt'), 'x')
         Set-TestProprietario -Percorso $radice -Sid 'S-1-5-32-544'
@@ -492,7 +494,7 @@ Describe 'Cartella dati protetta' {
         finally { $env:VMCC_DATA = $vecchio }
         Get-TestProprietario (Join-Path $radice 'Fatture\f1.txt') | Should -Be $prima
         # Solo sottocartelle note ma proprietario non amministratore: rifiutata lo stesso.
-        $altra = Join-Path $TestDrive ('altrui-' + [guid]::NewGuid().ToString('N'))
+        $altra = New-TestPercorsoDati 'altrui-'
         $null = New-Item -ItemType Directory -Path (Join-Path $altra 'misure') -Force
         $f = Join-Path $altra 'misure\m.json'
         [System.IO.File]::WriteAllText($f, '{}')
@@ -577,10 +579,107 @@ Describe 'Cartella dati protetta' {
         }
     }
 
+    It 'R4 (a): una cartella che ricompare al posto della predefinita rende fatale la creazione' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $padre = Join-Path $TestDrive ('pda-' + [guid]::NewGuid().ToString('N'))
+        $pred = Join-Path $padre 'VM ClearCheck'
+        $null = New-Item -ItemType Directory -Path $pred -Force
+        $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        Set-TestProprietario -Percorso $pred -Sid $io
+        # Chi ha creato la cartella la ricrea subito dopo che il motore l'ha messa da parte.
+        Mock -ModuleName VMClearCheck Move-CCRadiceNonAttendibile {
+            $dest = $Path + '.non-attendibile-prova'
+            [System.IO.Directory]::Move($Path, $dest)
+            $null = New-Item -ItemType Directory -Path $Path
+            $dest
+        }
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $null
+            & (Get-Module VMClearCheck) { param($x) $script:CCDataDirPredefinitaTest = $x } $pred
+            Clear-TestCacheRadici
+            $d = Get-CCDataDir -Sub 'sessioni' -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*errore 183*'
+            Test-Path -LiteralPath $d | Should -BeFalse
+            # Anche la funzione di creazione, da sola: una cartella che esiste gia' non si riusa mai.
+            { New-CCCartellaProtetta -Path $pred } | Should -Throw '*errore 183*'
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            & (Get-Module VMClearCheck) { $script:CCDataDirPredefinitaTest = $null }
+            Clear-TestCacheRadici
+        }
+    }
+
+    It 'R4 (b): finche il motore tiene la maniglia, la cartella dati non si puo rinominare' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $radice = New-TestPercorsoDati 'vmcc-pin-'
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir
+            { Assert-CCDataDirProtetta } | Should -Not -Throw
+            { [System.IO.Directory]::Move($radice, $radice + '-spostata') } | Should -Throw
+            Test-Path -LiteralPath $radice | Should -BeTrue
+            Clear-CCRadiciBloccate
+            # Chiusa la maniglia, la stessa rinomina riesce: era la maniglia a impedirla.
+            [System.IO.Directory]::Move($radice, $radice + '-spostata')
+            Test-Path -LiteralPath ($radice + '-spostata') | Should -BeTrue
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
+        }
+    }
+
+    It 'R4 (c): una junction verso una cartella degli Amministratori viene rifiutata dal controllo sulla maniglia' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $vera = New-TestPercorsoDati 'vmcc-vera-'
+        $null = New-Item -ItemType Directory -Path (Join-Path $vera 'sessioni') -Force
+        Set-TestProprietario -Percorso $vera -Sid 'S-1-5-32-544'
+        $sddlPrima = @($vera, (Join-Path $vera 'sessioni') | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl })
+        $link = New-TestPercorsoDati 'vmcc-finta-'
+        $null = New-Item -ItemType Junction -Path $link -Target $vera
+        $vecchio = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $link
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*collegamento*'
+            { $m = Open-CCCartellaControllata -Path $link; $m.Dispose() } | Should -Throw '*collegamento*'
+            @($vera, (Join-Path $vera 'sessioni') | ForEach-Object { (Get-Acl -LiteralPath $_).Sddl }) | Should -Be $sddlPrima
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
+            if (Test-Path -LiteralPath $link) { [System.IO.Directory]::Delete($link, $false) }
+        }
+    }
+
+    It 'R4 (d): una VMCC_DATA sotto una cartella di un utente normale viene rifiutata e non si crea' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $genitore = New-TestPercorsoDati 'vmcc-genitore-'
+        $null = New-Item -ItemType Directory -Path $genitore -Force
+        $radice = Join-Path $genitore 'dati'
+        $vecchio = $env:VMCC_DATA
+        $null = & icacls.exe $genitore /setowner '*S-1-5-32-545' /Q
+        try {
+            (Get-Acl -LiteralPath $genitore).GetOwner([System.Security.Principal.SecurityIdentifier]).Value | Should -Be 'S-1-5-32-545'
+            $env:VMCC_DATA = $radice
+            $null = Get-CCDataDir -WarningAction SilentlyContinue
+            { Assert-CCDataDirProtetta } | Should -Throw '*non attendibile*'
+            Test-Path -LiteralPath $radice | Should -BeFalse
+        }
+        finally {
+            $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
+            $null = & icacls.exe $genitore /setowner '*S-1-5-32-544' /Q
+        }
+    }
+
     It 'un hard link nella cartella dati la rende non protetta e il file collegato non cambia' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA
-        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-hl-' + [guid]::NewGuid().ToString('N'))
+        $radice = New-TestPercorsoDati 'vmcc-hl-'
         $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-hlfuori-' + [guid]::NewGuid().ToString('N'))
         try {
             $null = New-Item -ItemType Directory -Path (Join-Path $radice 'sessioni'), $fuori -Force
@@ -609,6 +708,7 @@ Describe 'Cartella dati protetta' {
         }
         finally {
             $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
             foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
         }
     }
@@ -616,7 +716,7 @@ Describe 'Cartella dati protetta' {
     It 'una sottocartella di un altro proprietario torna agli Amministratori, senza regole proprie' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA
-        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-prop-' + [guid]::NewGuid().ToString('N'))
+        $radice = New-TestPercorsoDati 'vmcc-prop-'
         try {
             $figlia = Join-Path $radice 'sessioni'
             $null = New-Item -ItemType Directory -Path $figlia -Force
@@ -643,6 +743,7 @@ Describe 'Cartella dati protetta' {
         }
         finally {
             $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
             if (Test-Path -LiteralPath $radice) { Remove-Item -LiteralPath $radice -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
@@ -650,7 +751,7 @@ Describe 'Cartella dati protetta' {
     It 'un collegamento dentro la cartella dati la rende non protetta e applica si ferma' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $vecchio = $env:VMCC_DATA
-        $radice = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-link-' + [guid]::NewGuid().ToString('N'))
+        $radice = New-TestPercorsoDati 'vmcc-link-'
         $fuori = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-fuori-' + [guid]::NewGuid().ToString('N'))
         $link = Join-Path $radice 'sessioni'
         try {
@@ -666,6 +767,7 @@ Describe 'Cartella dati protetta' {
         }
         finally {
             $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
             if (Test-Path -LiteralPath $link) { [System.IO.Directory]::Delete($link, $false) }
             foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
         }

@@ -118,14 +118,21 @@ quale delle due cose e' successa.
 
 ## Dati e test
 
-I dati stanno in `%ProgramData%\VM ClearCheck\` (`sessioni\`, `misure\`, `report\`, `motore\`), cartella scrivibile solo
-dagli amministratori: da amministratore il motore la sistema tutta, elemento per elemento (proprietario Amministratori,
-nessuna regola aggiunta, anche per quello che un utente normale aveva creato prima) e rifiuta junction e collegamenti al
-suo interno, hard link compresi. Si sposta con la variabile d'ambiente `VMCC_DATA` (la usano i test), ma da
-amministratore il motore sistema i permessi solo di una cartella che e' davvero sua: vuota, oppure con dentro solo
-`sessioni\`, `misure\`, `report\`, `motore\` e gia' degli Amministratori. Non accetta mai la radice di un disco o di
-una condivisione, `Windows`, `Programmi`, il profilo dell'utente o le sue cartelle (Desktop, Documenti, Download...):
-in questi casi la cartella non viene toccata, le letture avvisano e `applica`/`ripristina` escono con 3. Il test dei diritti di
+I dati stanno in `%ProgramData%\VM ClearCheck\` (`sessioni\`, `misure\`, `report\`, `motore\`), cartella che deve
+essere degli Amministratori e scrivibile solo da loro e da SYSTEM (gli utenti normali leggono soltanto). Da
+amministratore il motore la apre senza seguire collegamenti, ne controlla il proprietario e la tiene bloccata
+(non si puo' rinominare ne' sostituire) finche' lavora; poi sistema tutto quello che contiene, elemento per
+elemento (proprietario Amministratori, nessuna regola aggiunta), e si ferma se trova junction, link, hard link o
+elementi che non sono del programma. Se la cartella c'e' ma non e' degli Amministratori (per esempio l'ha creata un
+utente normale) o e' un collegamento, viene messa da parte cosi' com'e', rinominata in
+`VM ClearCheck.non-attendibile-<data-ora>`, e non viene piu' letta (sessioni e misure al suo interno non si
+usano); al suo posto se ne crea una nuova, gia' protetta nel momento della creazione. Si sposta con la variabile
+d'ambiente `VMCC_DATA` (la usano i test), ma da amministratore una cartella scelta cosi' si usa solo se: non e' la
+radice di un disco o di una condivisione, non e' dentro o sopra `Windows`, `Programmi`, il profilo dell'utente o le
+sue cartelle (Desktop, Documenti, Download...); tutte le cartelle sopra di lei, fino al disco, sono di
+Amministratori, SYSTEM o TrustedInstaller e non sono collegamenti; se esiste gia', e' degli Amministratori e
+contiene solo le sottocartelle del programma. Una `VMCC_DATA` che non rispetta queste regole non viene mai spostata
+ne' toccata e non viene creata: le letture avvisano e `applica`/`ripristina` escono con 3. Il test dei diritti di
 amministratore si simula con `VMCC_FORCE_NONADMIN=1`; `VMCC_HOSTS` e `VMCC_TCPIP` indicano ai test un file hosts e una
 chiave Tcpip di prova (anche il ripristino accetta solo quelli configurati). I test (Pester 5) girano su Windows con GitHub Actions
 (`.github/workflows/motore.yml`).

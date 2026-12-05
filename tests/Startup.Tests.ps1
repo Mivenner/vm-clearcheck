@@ -5,7 +5,9 @@ BeforeAll {
     if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-avvio-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-avvio-'
 
     $script:ChiaveRun = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $script:ChiaveApp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
@@ -67,7 +69,7 @@ BeforeAll {
 
 AfterAll {
     Remove-TestVoci
-    if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 

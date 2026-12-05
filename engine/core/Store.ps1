@@ -38,39 +38,73 @@ function Test-CCEsisteVoce {
     try { $null = [System.IO.File]::GetAttributes($Path); $true } catch { $false }
 }
 
-# La cartella c'e', non e' un collegamento ed e' di Amministratori o SYSTEM; altrimenti throw.
-function Assert-CCRadiceAffidabile {
-    param([Parameter(Mandatory)][string]$Path)
-    if (-not (Test-CCEsisteVoce -Path $Path)) { throw "la cartella dati non esiste: $Path" }
-    if (Test-CCReparsePoint -Path $Path) { throw "la cartella dati e' un collegamento (junction o link): $Path" }
-    $proprietario = [string](Get-Acl -LiteralPath $Path -ErrorAction Stop).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
-    if ($script:CCProprietariAmmessi -notcontains $proprietario) { throw "la cartella dati non e' degli Amministratori: $Path" }
+# Maniglie aperte sulle cartelle dati controllate: restano aperte per tutta la vita del processo, cosi' la
+# cartella controllata non si puo' rinominare ne' sostituire con un collegamento.
+$script:CCRadiciManiglie = @{}
+$script:CCSidTrustedInstaller = 'S-1-5-80-956008885-3425602040-1418180046-2549390813-4134081419'
+
+# Apre la cartella (senza seguire collegamenti) e controlla sulla maniglia: cartella vera, non collegamento,
+# proprietario tra quelli ammessi. Restituisce la maniglia aperta; se qualcosa non va la chiude e throw.
+function Open-CCCartellaControllata {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi)
+    Initialize-CCInfoFile
+    try { $maniglia = [VMClearCheck.InfoFile]::ApriCartella($Path) }
+    catch { throw "cartella non apribile in modo sicuro ($($_.Exception.Message))" }
+    try {
+        $attributi = [System.IO.FileAttributes][int][VMClearCheck.InfoFile]::Attributi($maniglia)
+        if ($attributi -band [System.IO.FileAttributes]::ReparsePoint) { throw "e' un collegamento (junction o link): $Path" }
+        if (-not ($attributi -band [System.IO.FileAttributes]::Directory)) { throw "non e' una cartella: $Path" }
+        $proprietario = [string][VMClearCheck.InfoFile]::Proprietario($maniglia)
+        if ($Ammessi -notcontains $proprietario) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
+    }
+    catch {
+        $maniglia.Dispose()
+        throw
+    }
+    $maniglia
 }
 
-# Crea la cartella gia' protetta (la sicurezza e' applicata nello stesso momento della creazione, non dopo):
-# nessun momento in cui un altro utente possa sostituirla o scriverci. Si cerca l'API che esiste:
-# FileSystemAclExtensions.Create (PowerShell 7) o Directory.CreateDirectory(percorso, sicurezza) (5.1).
+# La cartella dati e' attendibile: la si blocca con una maniglia tenuta aperta. Altrimenti throw.
+function Lock-CCRadiceDati {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    if ($script:CCRadiciManiglie.ContainsKey($Path)) { return }
+    $maniglia = Open-CCCartellaControllata -Path $Path
+    $script:CCRadiciManiglie[$Path] = $maniglia
+}
+
+# Per i test: chiude le maniglie e dimentica l'esito della protezione.
+function Clear-CCRadiciBloccate {
+    foreach ($m in @($script:CCRadiciManiglie.Values)) { try { $m.Dispose() } catch { $null = $_ } }
+    $script:CCRadiciManiglie.Clear()
+    $script:CCRadiciProtette.Clear()
+    $script:CCRadiciErrore.Clear()
+}
+
+# Una VMCC_DATA si accetta solo se ogni cartella sopra di lei, fino alla radice del disco, non e' un collegamento
+# ed e' di Amministratori, SYSTEM o TrustedInstaller: un utente normale non puo' spostarle o sostituirle.
+function Assert-CCAntenatiAffidabili {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $ammessi = @($script:CCProprietariAmmessi) + $script:CCSidTrustedInstaller
+    $corrente = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Path).TrimEnd('\'))
+    while ($corrente) {
+        try { $m = Open-CCCartellaControllata -Path $corrente -Ammessi $ammessi; $m.Dispose() }
+        catch { throw "cartella dati sotto una cartella non attendibile ($($_.Exception.Message))" }
+        $corrente = [System.IO.Path]::GetDirectoryName($corrente)
+    }
+}
+
+# Crea la cartella con la sicurezza applicata nello stesso momento della creazione (CreateDirectoryW con il
+# descrittore protetto). Se esiste gia' (anche creata un attimo prima da altri) e' un errore: mai riusarla.
 function New-CCCartellaProtetta {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
-    $sicurezza = New-CCSicurezzaDati
-    $tipoSicurezza = [System.Security.AccessControl.DirectorySecurity]
-    $metodo = $null
-    $estensioni = 'System.IO.FileSystemAclExtensions' -as [type]
-    if ($null -ne $estensioni) { $metodo = $estensioni.GetMethod('Create', [type[]]@([System.IO.DirectoryInfo], $tipoSicurezza)) }
-    # Chiamata attraverso il binder di PowerShell (non MethodInfo.Invoke): gli argomenti arrivano come oggetti .NET.
-    $cartella = New-Object System.IO.DirectoryInfo($Path)
-    if ($null -ne $metodo) {
-        $null = $estensioni::Create($cartella, $sicurezza)
-    }
-    else {
-        $metodo = [System.IO.Directory].GetMethod('CreateDirectory', [type[]]@([string], $tipoSicurezza))
-        if ($null -eq $metodo) { throw "nessuna funzione per creare una cartella gia' protetta" }
-        $null = [System.IO.Directory]::CreateDirectory($Path, $sicurezza)
-    }
-    # Se nel frattempo qualcuno l'aveva creata (o ci aveva messo un collegamento), la creazione non l'ha toccata:
-    # il controllo dopo lo scopre.
-    Assert-CCRadiceAffidabile -Path $Path
+    Initialize-CCInfoFile
+    [byte[]]$descrittore = (New-CCSicurezzaDati).GetSecurityDescriptorBinaryForm()
+    try { [VMClearCheck.InfoFile]::CreaCartella($Path, $descrittore) }
+    catch { throw "impossibile creare la cartella dati protetta ($($_.Exception.Message))" }
 }
 
 # Mette da parte (rinomina) una cartella predefinita non attendibile. Una rinomina sposta il collegamento stesso,
@@ -221,6 +255,75 @@ namespace VMClearCheck
                 return info.NumeroCollegamenti;
             }
         }
+
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern uint GetSecurityInfo(SafeFileHandle handle, int tipo, int informazioni, out IntPtr proprietario, IntPtr gruppo, IntPtr dacl, IntPtr sacl, out IntPtr descrittore);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool ConvertSidToStringSidW(IntPtr sid, out IntPtr testo);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr LocalFree(IntPtr memoria);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct AttributiSicurezza
+        {
+            public int Lunghezza;
+            public IntPtr Descrittore;
+            public int Ereditabile;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool CreateDirectoryW(string nome, ref AttributiSicurezza sicurezza);
+
+        // Apre la cartella senza seguire collegamenti e SENZA condividere la cancellazione: finche' la maniglia
+        // resta aperta nessuno puo' rinominarla o cancellarla.
+        // 0x80 FILE_READ_ATTRIBUTES | 0x20000 READ_CONTROL; 3 condivisione lettura|scrittura; 3 OPEN_EXISTING.
+        public static SafeFileHandle ApriCartella(string percorso)
+        {
+            SafeFileHandle h = CreateFileW(percorso, 0x80 | 0x20000, 3, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero);
+            if (h.IsInvalid) { throw new InvalidOperationException("apertura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+            return h;
+        }
+
+        public static uint Attributi(SafeFileHandle h)
+        {
+            InformazioniFile info;
+            if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException("lettura degli attributi non riuscita (errore " + Marshal.GetLastWin32Error() + ")"); }
+            return info.Attributi;
+        }
+
+        // SID del proprietario letto dalla maniglia (SE_FILE_OBJECT = 1, OWNER_SECURITY_INFORMATION = 1).
+        public static string Proprietario(SafeFileHandle h)
+        {
+            IntPtr proprietario;
+            IntPtr descrittore;
+            uint esito = GetSecurityInfo(h, 1, 1, out proprietario, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out descrittore);
+            if (esito != 0) { throw new InvalidOperationException("lettura del proprietario non riuscita (errore " + esito + ")"); }
+            try
+            {
+                IntPtr testo;
+                if (!ConvertSidToStringSidW(proprietario, out testo)) { throw new InvalidOperationException("SID del proprietario illeggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+                try { return Marshal.PtrToStringUni(testo); }
+                finally { LocalFree(testo); }
+            }
+            finally { LocalFree(descrittore); }
+        }
+
+        // Crea la cartella con la sicurezza gia' applicata. Se esiste gia' (errore 183) o qualsiasi altro errore: eccezione.
+        public static void CreaCartella(string percorso, byte[] descrittore)
+        {
+            GCHandle fisso = GCHandle.Alloc(descrittore, GCHandleType.Pinned);
+            try
+            {
+                AttributiSicurezza sa = new AttributiSicurezza();
+                sa.Lunghezza = Marshal.SizeOf(typeof(AttributiSicurezza));
+                sa.Descrittore = fisso.AddrOfPinnedObject();
+                sa.Ereditabile = 0;
+                if (!CreateDirectoryW(percorso, ref sa)) { throw new InvalidOperationException("creazione non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+            }
+            finally { fisso.Free(); }
+        }
     }
 }
 '@
@@ -296,7 +399,7 @@ function Assert-CCRadiceDatiNostra {
     param([Parameter(Mandatory)][string]$Path)
     $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
     if ($motivo -and -not ($Path -ieq (Get-CCDataDirPredefinita))) { throw "cartella dati non ammessa ($motivo): $Path" }
-    Assert-CCRadiceAffidabile -Path $Path
+    Lock-CCRadiceDati -Path $Path
     $figli = @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)
     $estranei = @($figli | Where-Object { $script:CCVociDatiNote -notcontains $_.Name } | ForEach-Object { $_.Name })
     if ($estranei.Count -gt 0) { throw ("la cartella dati contiene elementi che non sono del programma (" + ($estranei -join ', ') + "): non si tocca. Path: $Path") }
@@ -356,17 +459,25 @@ function Initialize-CCRadiceDati {
     if (-not $Predefinita) {
         $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
         if ($motivo) { throw "cartella dati non ammessa ($motivo): $Path" }
+        Assert-CCAntenatiAffidabili -Path $Path
     }
     if ($Predefinita -and (Test-CCEsisteVoce -Path $Path)) {
         $attendibile = $true
-        try { Assert-CCRadiceAffidabile -Path $Path } catch { $attendibile = $false; $perche = $_.Exception.Message }
-        if (-not $attendibile) {
-            $messa = Move-CCRadiceNonAttendibile -Path $Path
-            Write-CCAvviso ("La cartella dati non era attendibile (" + $perche + "): spostata in '" + $messa + "' senza leggerla; se ne usa una nuova.")
+        try { Lock-CCRadiceDati -Path $Path } catch { $attendibile = $false; $perche = $_.Exception.Message }
+        if ($attendibile) {
+            Protect-CCDataRoot -Path $Path
+            return
         }
+        $messa = Move-CCRadiceNonAttendibile -Path $Path
+        Write-CCAvviso ("La cartella dati non era attendibile (" + $perche + "): spostata in '" + $messa + "' senza leggerla; se ne usa una nuova.")
+        # Subito una cartella nuova: se nel frattempo qualcuno ne ha creata un'altra, la creazione fallisce.
+        New-CCCartellaProtetta -Path $Path
+        Lock-CCRadiceDati -Path $Path
+        return
     }
     if (-not (Test-CCEsisteVoce -Path $Path)) {
         New-CCCartellaProtetta -Path $Path
+        Lock-CCRadiceDati -Path $Path
         return
     }
     Protect-CCDataRoot -Path $Path
@@ -395,11 +506,14 @@ function Get-CCDataDir {
             Write-CCAvviso "Impossibile proteggere la cartella dati: $($_.Exception.Message)"
         }
     }
+    $percorso = $base
+    if ($Sub) { $percorso = Join-Path $base $Sub }
+    # Da amministratore, se la cartella non e' protetta non si crea niente: si restituisce il percorso e basta
+    # (le letture trovano una cartella vuota o assente; applica e ripristina si sono gia' fermati).
+    if ($script:CCRadiciProtette.ContainsKey($base) -and -not $script:CCRadiciProtette[$base]) { return $percorso }
     if (-not (Test-Path -LiteralPath $base)) {
         $null = New-Item -ItemType Directory -Path $base -Force
     }
-    $percorso = $base
-    if ($Sub) { $percorso = Join-Path $base $Sub }
     if (-not (Test-Path -LiteralPath $percorso)) {
         $null = New-Item -ItemType Directory -Path $percorso -Force
     }

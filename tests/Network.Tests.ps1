@@ -5,7 +5,9 @@ BeforeAll {
     if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-rete-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-rete-'
 
     $script:ChiaveProxy = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
     $script:NomiProxy = @('ProxyEnable', 'ProxyServer', 'AutoConfigURL')
@@ -49,6 +51,7 @@ AfterAll {
     $env:VMCC_TCPIP = $null
     try { Restore-TestProxy } catch { $null = $_ }
     try { Remove-Item -LiteralPath 'HKCU:\Software\VMCCTest\Rete' -Recurse -Force -ErrorAction SilentlyContinue } catch { $null = $_ }
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 

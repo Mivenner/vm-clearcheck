@@ -3,7 +3,9 @@ BeforeAll {
     $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-svc-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-svc-'
     $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-svccat-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Cartella -Force
     $script:Nome = 'VMCCTest'
@@ -39,7 +41,7 @@ AfterAll {
     $null = & sc.exe stop $script:Nome 2>&1
     $null = & sc.exe delete $script:Nome 2>&1
     if (Test-Path -LiteralPath $script:Cartella) { Remove-Item -LiteralPath $script:Cartella -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 

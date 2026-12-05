@@ -5,7 +5,9 @@ BeforeAll {
     if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-apps-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-apps-'
 
     $script:Base = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
     $script:ChiaveFinto = Join-Path $script:Base 'VMCCFinto'
@@ -49,7 +51,7 @@ BeforeAll {
 AfterAll {
     foreach ($f in @($script:StubAppx)) { Remove-Item -LiteralPath ('Function:\' + $f) -ErrorAction SilentlyContinue }
     Remove-TestApps
-    if ($env:VMCC_DATA -and (Test-Path -LiteralPath $env:VMCC_DATA)) { Remove-Item -LiteralPath $env:VMCC_DATA -Recurse -Force -ErrorAction SilentlyContinue }
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 

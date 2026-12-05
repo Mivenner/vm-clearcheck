@@ -8,6 +8,8 @@ BeforeAll {
     $script:VecchioWinDir = $env:VMCC_WINDIR
     $script:VecchioLocal = $env:LOCALAPPDATA
     $script:VecchioData = $env:VMCC_DATA
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
     $script:VecchioProfilo = $env:USERPROFILE
     $script:O = [string][char]0x00D2
 
@@ -43,6 +45,7 @@ AfterAll {
     $env:TEMP = $script:VecchioTemp
     $env:VMCC_WINDIR = $script:VecchioWinDir
     $env:LOCALAPPDATA = $script:VecchioLocal
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
     $env:USERPROFILE = $script:VecchioProfilo
 }
@@ -57,7 +60,7 @@ Describe 'Pulizia' {
         $env:TEMP = $script:Temp
         $env:VMCC_WINDIR = $script:Win
         $env:LOCALAPPDATA = $script:Local
-        $env:VMCC_DATA = Join-Path $script:Base 'dati'
+        $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-pul-'
     }
 
     It 'elenca i sette bersagli' {
@@ -227,7 +230,7 @@ Describe 'Pulizia: cartelle non ammesse' {
         $env:TEMP = $script:Temp
         $env:VMCC_WINDIR = $script:Win
         $env:LOCALAPPDATA = $script:Local
-        $env:VMCC_DATA = Join-Path $script:Base 'dati'
+        $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-pul-'
     }
     AfterEach {
         $env:USERPROFILE = $script:VecchioProfilo

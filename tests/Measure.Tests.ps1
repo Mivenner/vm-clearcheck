@@ -5,7 +5,9 @@ BeforeAll {
     if ($PSVersionTable.PSEdition -eq 'Core') { $script:Exe = (Get-Process -Id $PID).Path } else { $script:Exe = 'powershell.exe' }
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
-    $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-misura-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-misura-'
     $script:TaskPath = '\VMCCTest\'
     $script:TaskName = 'MisuraDopoProva'
 
@@ -32,6 +34,7 @@ BeforeAll {
 
 AfterAll {
     Remove-TestTask
+    Remove-TestBaseFidata $script:BaseFidata
     $env:VMCC_DATA = $script:VecchioData
 }
 
@@ -142,17 +145,18 @@ Describe 'Scrittura non riuscita' {
     It 'Get-CCMeasure con salvataggio riuscito ha salvata true' {
         (Get-CCMeasure -Secondi 5).salvata | Should -BeTrue
     }
-    It 'Get-CCDataDir restituisce il percorso anche se la protezione fallisce' {
+    It 'Get-CCDataDir restituisce il percorso ma non crea niente se la protezione fallisce' {
         $vecchio = $env:VMCC_DATA
         try {
-            $env:VMCC_DATA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-prot-' + [guid]::NewGuid().ToString('N'))
+            $env:VMCC_DATA = New-TestPercorsoDati 'vmcc-prot-'
             Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
-            Mock -ModuleName VMClearCheck Protect-CCPath { throw 'non supportato' }
-            $d = Get-CCDataDir -WarningAction SilentlyContinue
-            $d | Should -Be $env:VMCC_DATA
-            Test-Path -LiteralPath $d | Should -BeTrue
+            Mock -ModuleName VMClearCheck New-CCCartellaProtetta { throw 'non supportato' }
+            $d = Get-CCDataDir -Sub 'misure' -WarningAction SilentlyContinue
+            $d | Should -Be (Join-Path $env:VMCC_DATA 'misure')
+            Test-Path -LiteralPath $env:VMCC_DATA | Should -BeFalse
+            { Assert-CCDataDirProtetta } | Should -Throw '*proteggere*'
         }
-        finally { $env:VMCC_DATA = $vecchio }
+        finally { $env:VMCC_DATA = $vecchio; Clear-CCRadiciBloccate }
     }
 }
 
@@ -281,6 +285,7 @@ Describe 'Misura dopo il riavvio' {
         }
         finally {
             $env:VMCC_DATA = $vecchio
+            Clear-CCRadiciBloccate
             if ((Test-Path -LiteralPath $motore) -and (Test-CCReparsePoint -Path $motore)) { [System.IO.Directory]::Delete($motore, $false) }
             foreach ($d in @($radice, $fuori)) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue } }
         }

@@ -14,9 +14,9 @@ BeforeAll {
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:VecchioData = $env:VMCC_DATA
     $script:VecchioNonAdmin = $env:VMCC_FORCE_NONADMIN
-    $base = $TestDrive
-    if (-not $base) { $base = [System.IO.Path]::GetTempPath() }
-    $script:DatiE2E = Join-Path $base ('vmcc-e2e-' + [guid]::NewGuid().ToString('N'))
+    . (Join-Path $PSScriptRoot 'Supporto.ps1')
+    $script:BaseFidata = New-TestBaseFidata
+    $script:DatiE2E = New-TestPercorsoDati 'vmcc-e2e-'
     $env:VMCC_DATA = $script:DatiE2E
     $env:VMCC_FORCE_NONADMIN = $null
 
@@ -44,8 +44,7 @@ AfterAll {
     try { Unregister-CCAfterReboot } catch { $null = $_ }
     $env:VMCC_DATA = $script:VecchioData
     $env:VMCC_FORCE_NONADMIN = $script:VecchioNonAdmin
-    if ($script:DatiE2E -and (Test-Path -LiteralPath $script:DatiE2E)) { Remove-Item -LiteralPath $script:DatiE2E -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($script:DatiE2E -and (Test-Path -LiteralPath ($script:DatiE2E + '-profilo.json'))) { Remove-Item -LiteralPath ($script:DatiE2E + '-profilo.json') -Force -ErrorAction SilentlyContinue }
+    Remove-TestBaseFidata $script:BaseFidata
 }
 
 Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
