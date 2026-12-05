@@ -98,7 +98,13 @@ fn versione() {
     assert!(e.busta.ok, "{}", errori(&e));
     assert_eq!(e.codice, 0);
     assert_eq!(e.busta.comando.as_deref(), Some("versione"));
-    assert_eq!(e.busta.dati["versione"], "0.2.0");
+    // La versione del motore e' la sua (engine/core/Output.ps1), non quella del crate.
+    let versione = e.busta.dati["versione"].as_str().unwrap();
+    assert!(
+        versione.split('.').count() == 3
+            && versione.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())),
+        "{versione:?}"
+    );
     assert!(e.busta.dati["powershell"]
         .as_str()
         .unwrap()
