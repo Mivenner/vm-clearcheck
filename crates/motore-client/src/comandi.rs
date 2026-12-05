@@ -121,23 +121,25 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
                     "il nome del cliente supera {CLIENTE_MAX} caratteri."
                 )));
             }
-            a.extend([
-                "-Sessione".into(),
-                sessione.clone(),
-                "-Cliente".into(),
-                cliente.clone(),
-            ]);
+            a.extend(["-Sessione".into(), sessione.clone()]);
+            // Un valore vuoto non si passa mai (powershell.exe -File lo scarterebbe): per il motore
+            // -Cliente e -Tecnico assenti valgono ''.
+            if !cliente.is_empty() {
+                a.extend(["-Cliente".into(), cliente.clone()]);
+            }
             match c.modalita {
                 // In Cliente il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
-                Modalita::Cliente => {
-                    a.extend(["-Tecnico".into(), String::new(), "-Semplice".into()])
-                }
+                Modalita::Cliente => a.push("-Semplice".into()),
                 Modalita::Tecnico => {
-                    let nome = c.tecnico.as_deref().ok_or_else(|| {
-                        ErroreMotore::ParametroNonValido(
-                            "manca il nome del tecnico nella licenza.".into(),
-                        )
-                    })?;
+                    let nome = c
+                        .tecnico
+                        .as_deref()
+                        .filter(|n| !n.is_empty())
+                        .ok_or_else(|| {
+                            ErroreMotore::ParametroNonValido(
+                                "manca il nome del tecnico nella licenza.".into(),
+                            )
+                        })?;
                     controlla_testo(nome, "nome del tecnico")?;
                     a.extend(["-Tecnico".into(), nome.to_string()]);
                 }
@@ -146,6 +148,10 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         Richiesta::ImportaLicenza { percorso } => {
             a.extend(["-Licenza".into(), testo_percorso(percorso)?]);
         }
+    }
+    // Rete di sicurezza: un argomento vuoto sparirebbe e sposterebbe tutti quelli dopo.
+    if a.iter().any(String::is_empty) {
+        return Err(ErroreMotore::ParametroNonValido("valore vuoto.".into()));
     }
     Ok(a)
 }
@@ -191,8 +197,15 @@ fn aggiungi_profilo(a: &mut Vec<String>, profilo: &Path) -> Result<(), ErroreMot
     Ok(())
 }
 
-/// I percorsi passano come sono; devono solo essere testo valido.
+/// I percorsi passano come sono, ma devono essere completi (assoluti): cosi' non possono
+/// nemmeno cominciare con un trattino. Devono anche essere testo valido.
 fn testo_percorso(p: &Path) -> Result<String, ErroreMotore> {
+    if !p.is_absolute() {
+        return Err(ErroreMotore::ParametroNonValido(format!(
+            "serve il percorso completo del file, non {:?}.",
+            p.display().to_string()
+        )));
+    }
     p.to_str().map(str::to_string).ok_or_else(|| {
         ErroreMotore::ParametroNonValido(format!("percorso non leggibile: {}", p.display()))
     })
@@ -270,6 +283,16 @@ mod test {
         }
     }
 
+    /// Percorsi assoluti per il sistema che fa girare i test.
+    #[cfg(windows)]
+    const PROFILO: &str = r"C:\Dati\profilo 1.json";
+    #[cfg(not(windows))]
+    const PROFILO: &str = "/dati/profilo 1.json";
+    #[cfg(windows)]
+    const LICENZA: &str = r"E:\tecnico.lic";
+    #[cfg(not(windows))]
+    const LICENZA: &str = "/media/chiavetta/tecnico.lic";
+
     fn report(cliente: &str) -> Richiesta {
         Richiesta::Report {
             sessione: SESSIONE.into(),
@@ -304,8 +327,6 @@ mod test {
                 SESSIONE,
                 "-Cliente",
                 "Bar Rossi",
-                "-Tecnico",
-                "",
                 "-Semplice",
             ])
         );
@@ -318,7 +339,7 @@ mod test {
             tecnico: Some("Mario Bianchi".into()),
         };
         let a = argomenti(&report("Bar Rossi"), &c).unwrap();
-        assert_eq!(valore_di(&a, "-Tecnico").as_deref(), Some(""));
+        assert!(!a.iter().any(|x| x == "-Tecnico"));
         assert!(a.iter().any(|x| x == "-Semplice"));
         assert!(!a.iter().any(|x| x.contains("Mario")));
     }
@@ -371,11 +392,11 @@ mod test {
                 intervallo: 30,
             },
             Richiesta::Piano {
-                profilo: PathBuf::from(r"C:\p.json"),
+                profilo: PathBuf::from(PROFILO),
             },
             Richiesta::Applica {
                 azioni: s(&["a"]),
-                profilo: PathBuf::from(r"C:\p.json"),
+                profilo: PathBuf::from(PROFILO),
             },
             Richiesta::Ripristina {
                 sessione: SESSIONE.into(),
@@ -383,7 +404,7 @@ mod test {
             },
             report("x"),
             Richiesta::ImportaLicenza {
-                percorso: PathBuf::from(r"E:\tecnico.lic"),
+                percorso: PathBuf::from(LICENZA),
             },
         ];
         for r in &tutte {
@@ -433,7 +454,7 @@ mod test {
             (report(""), "report"),
             (
                 Richiesta::ImportaLicenza {
-                    percorso: PathBuf::from("x.lic"),
+                    percorso: PathBuf::from(LICENZA),
                 },
                 "importa-licenza",
             ),
@@ -478,7 +499,7 @@ mod test {
         assert_eq!(
             argomenti(
                 &Richiesta::Piano {
-                    profilo: PathBuf::from(r"C:\Dati\profilo 1.json")
+                    profilo: PathBuf::from(PROFILO)
                 },
                 &c
             )
@@ -489,14 +510,14 @@ mod test {
                 "-Modalita",
                 "tecnico",
                 "-Profilo",
-                r"C:\Dati\profilo 1.json"
+                PROFILO
             ])
         );
         assert_eq!(
             argomenti(
                 &Richiesta::Applica {
                     azioni: s(&["svc.sysmain", "avvio.onedrive"]),
-                    profilo: PathBuf::from(r"C:\p.json"),
+                    profilo: PathBuf::from(PROFILO),
                 },
                 &c
             )
@@ -509,7 +530,7 @@ mod test {
                 "-Azioni",
                 "svc.sysmain,avvio.onedrive",
                 "-Profilo",
-                r"C:\p.json",
+                PROFILO,
             ])
         );
         assert_eq!(
@@ -553,7 +574,7 @@ mod test {
         assert_eq!(
             argomenti(
                 &Richiesta::ImportaLicenza {
-                    percorso: PathBuf::from(r"E:\tecnico.lic")
+                    percorso: PathBuf::from(LICENZA)
                 },
                 &c
             )
@@ -564,7 +585,7 @@ mod test {
                 "-Modalita",
                 "tecnico",
                 "-Licenza",
-                r"E:\tecnico.lic"
+                LICENZA
             ])
         );
     }
@@ -600,6 +621,61 @@ mod test {
                 "a"
             ])
         );
+    }
+
+    #[test]
+    fn nessun_valore_vuoto() {
+        // powershell.exe -File scarta gli argomenti vuoti: "-Tecnico ''" si mangerebbe il parametro dopo.
+        let vuoto_in_licenza = Contesto {
+            modalita: Modalita::Cliente,
+            tecnico: Some(String::new()),
+        };
+        for cl in ["", "Bar Rossi"] {
+            for c in [cliente(), tecnico(), vuoto_in_licenza.clone()] {
+                let a = argomenti(&report(cl), &c).unwrap();
+                assert!(a.iter().all(|x| !x.is_empty()), "{a:?}");
+            }
+        }
+        let a = argomenti(&report(""), &tecnico()).unwrap();
+        assert!(!a.iter().any(|x| x == "-Cliente"), "{a:?}");
+        let a = argomenti(&report(""), &cliente()).unwrap();
+        assert!(
+            !a.iter().any(|x| x == "-Cliente" || x == "-Tecnico"),
+            "{a:?}"
+        );
+    }
+
+    #[test]
+    fn tecnico_con_nome_vuoto_rifiutato() {
+        let c = Contesto {
+            modalita: Modalita::Tecnico,
+            tecnico: Some(String::new()),
+        };
+        assert!(non_valido(argomenti(&report("Bar Rossi"), &c)));
+    }
+
+    #[test]
+    fn percorsi_relativi_rifiutati() {
+        let c = tecnico();
+        for p in ["p.json", "-Modalita", r"..\p.json", "dati/p.json"] {
+            let piano = Richiesta::Piano {
+                profilo: PathBuf::from(p),
+            };
+            assert!(non_valido(argomenti(&piano, &c)), "{p:?}");
+            let applica = Richiesta::Applica {
+                azioni: s(&["a"]),
+                profilo: PathBuf::from(p),
+            };
+            assert!(non_valido(argomenti(&applica, &c)), "{p:?}");
+            let lic = Richiesta::ImportaLicenza {
+                percorso: PathBuf::from(p),
+            };
+            assert!(non_valido(argomenti(&lic, &c)), "{p:?}");
+        }
+        let vuota = Richiesta::ImportaLicenza {
+            percorso: PathBuf::new(),
+        };
+        assert!(non_valido(argomenti(&vuota, &c)));
     }
 
     #[test]

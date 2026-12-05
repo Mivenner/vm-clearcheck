@@ -2,7 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::{argomenti, interpreta, richiede_admin, Contesto, ErroreMotore, Esito, Richiesta};
+use crate::{
+    argomenti, interpreta, richiede_admin, riga_di_comando, Contesto, ErroreMotore, Esito,
+    Richiesta,
+};
+
+/// Lunghezza massima della riga di comando per l'avvio con l'UAC (in caratteri).
+const RIGA_ELEVATA_MAX: usize = 2000;
 
 /// Chi lancia davvero il motore. `args` sono quelli di [`argomenti`] (dopo `-File <script>`).
 /// Con `elevato` il motore parte con l'UAC e scrive la busta nel file di `out_id`
@@ -71,6 +77,25 @@ pub(crate) fn argomenti_powershell(
     Ok(tutti)
 }
 
+/// La riga di comando di powershell.exe per l'avvio con l'UAC, con `-Out <id>` in fondo.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn riga_elevata(
+    script: &Path,
+    args: &[String],
+    id: &str,
+) -> Result<String, ErroreMotore> {
+    let mut tutti = argomenti_powershell(script, args)?;
+    tutti.extend(["-Out".to_string(), id.to_string()]);
+    let riga = riga_di_comando(&tutti);
+    // ShellExecuteExW puo' tagliare i parametri troppo lunghi: meglio fermarsi prima di partire.
+    if riga.chars().count() > RIGA_ELEVATA_MAX {
+        return Err(ErroreMotore::ParametroNonValido(
+            "troppe azioni scelte insieme: applicale in due volte.".into(),
+        ));
+    }
+    Ok(riga)
+}
+
 /// Un GUID con i trattini (8-4-4-4-12 cifre esadecimali), come lo vuole `-Out`.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn id_uscita_valido(id: &str) -> bool {
@@ -120,8 +145,11 @@ mod windows {
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
-    use super::{argomenti_powershell, id_uscita_valido, leggi_uscita, percorso_uscita, Esecutore};
-    use crate::{interpreta, riga_di_comando, ErroreMotore, Esito};
+    use super::{
+        argomenti_powershell, id_uscita_valido, leggi_uscita, percorso_uscita, riga_elevata,
+        Esecutore,
+    };
+    use crate::{interpreta, ErroreMotore, Esito};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -148,9 +176,8 @@ mod windows {
             // Il processo elevato parte in System32: lo script va dato con il percorso completo.
             let script = std::path::absolute(&self.script)
                 .map_err(|_| ErroreMotore::MotoreMancante(self.script.clone()))?;
-            let mut tutti = argomenti_powershell(&script, args)?;
             if !elevato {
-                return esegui_normale(&ps, &tutti);
+                return esegui_normale(&ps, &argomenti_powershell(&script, args)?);
             }
             let id = match out_id {
                 Some(id) if id_uscita_valido(id) => id.to_string(),
@@ -161,8 +188,8 @@ mod windows {
                 }
                 None => uuid::Uuid::new_v4().hyphenated().to_string(),
             };
-            tutti.extend(["-Out".to_string(), id.clone()]);
-            let codice = esegui_elevato(&ps, &riga_di_comando(&tutti))?;
+            let riga = riga_elevata(&script, args, &id)?;
+            let codice = esegui_elevato(&ps, &riga)?;
             leggi_uscita(&percorso_uscita(&self.cartella_dati, &id), Some(codice))
         }
     }
@@ -370,6 +397,49 @@ mod test {
     fn argomento_con_nul_rifiutato() {
         let r = argomenti_powershell(Path::new("c.ps1"), &["-Profilo".into(), "a\0b".into()]);
         assert!(matches!(r, Err(ErroreMotore::ParametroNonValido(_))));
+    }
+
+    #[test]
+    fn riga_elevata_con_out_in_fondo() {
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let args: Vec<String> = ["-Comando", "applica", "-Azioni", "a,b"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let riga = riga_elevata(Path::new(r"C:\m\clearcheck.ps1"), &args, id).unwrap();
+        assert_eq!(
+            riga,
+            format!(
+                r"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\m\clearcheck.ps1 -Comando applica -Azioni a,b -Out {id}"
+            )
+        );
+    }
+
+    #[test]
+    fn riga_elevata_troppo_lunga_rifiutata() {
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let azioni: Vec<String> = (0..80)
+            .map(|i| format!("azione.molto-lunga.numero-{i:03}"))
+            .collect();
+        let args = vec![
+            "-Comando".to_string(),
+            "applica".into(),
+            "-Azioni".into(),
+            azioni.join(","),
+        ];
+        match riga_elevata(Path::new(r"C:\m\clearcheck.ps1"), &args, id) {
+            Err(ErroreMotore::ParametroNonValido(m)) => {
+                assert!(m.contains("applicale in due volte"), "{m}")
+            }
+            altro => panic!("{altro:?}"),
+        }
+        let poche = vec![
+            "-Comando".to_string(),
+            "applica".into(),
+            "-Azioni".into(),
+            azioni[..10].join(","),
+        ];
+        assert!(riga_elevata(Path::new(r"C:\m\clearcheck.ps1"), &poche, id).is_ok());
     }
 
     #[test]
