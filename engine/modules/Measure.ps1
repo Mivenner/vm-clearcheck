@@ -283,11 +283,12 @@ function Get-CCOldPcAdvice {
 function Register-CCAfterReboot {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$Sessione,
+        # Facoltativo: l'attivita' e' una sola e misura tutte le sessioni in attesa (misura_dopo_attesa).
+        [string]$Sessione = '',
         [string]$TaskPath = $script:CCTaskPathDopo,
         [string]$TaskName = $script:CCTaskNameDopo
     )
-    if ($Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+    if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
     $dest = Join-Path (Get-CCDataDir) 'motore'
     $sorgente = $script:CCRoot
     $stessa = ([System.IO.Path]::GetFullPath($sorgente).TrimEnd('\', '/') -eq [System.IO.Path]::GetFullPath($dest).TrimEnd('\', '/'))
@@ -310,7 +311,8 @@ function Register-CCAfterReboot {
         }
     }
     $script1 = Join-Path $dest 'clearcheck.ps1'
-    $argomenti = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script1 + '" -Comando misura-dopo -Sessione ' + $Sessione
+    # Nessun id nell'attivita': registrarla di nuovo non fa perdere le sessioni gia' in attesa.
+    $argomenti = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $script1 + '" -Comando misura-dopo'
     $utente = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $azione = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argomenti
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $utente
@@ -327,10 +329,27 @@ function Unregister-CCAfterReboot {
     try { Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue } catch { $null = $_ }
 }
 
+function Test-CCMisuraDopoInAttesa {
+    param($Sessione)
+    if ($null -eq $Sessione) { return $false }
+    $p = $Sessione.PSObject.Properties['misura_dopo_attesa']
+    if ($null -eq $p -or -not [bool]$p.Value) { return $false }
+    $d = $Sessione.PSObject.Properties['misura_dopo']
+    ($null -eq $d -or $null -eq $d.Value)
+}
+
+function Set-CCMisuraDopo {
+    param([Parameter(Mandatory)]$Sessione, [Parameter(Mandatory)]$Misura)
+    $Sessione | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $Misura -Force
+    $Sessione | Add-Member -NotePropertyName misura_dopo_attesa -NotePropertyValue $false -Force
+    Save-CCSession -Sessione $Sessione
+}
+
+# Lanciata dall'attivita' all'accesso: una misura sola per tutte le sessioni in attesa (piu' quella indicata).
 function Invoke-CCAfterRebootMeasure {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][string]$Sessione,
+        [string]$Sessione = '',
         [int]$Secondi = 30,
         [int]$AttesaSecondi = 600,
         [int]$IntervalloSecondi = 30,
@@ -338,7 +357,14 @@ function Invoke-CCAfterRebootMeasure {
         [string]$TaskName = $script:CCTaskNameDopo
     )
     try {
-        if ($Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+        if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+        $indicata = $null
+        if ($Sessione) {
+            $indicata = Get-CCSession -Id $Sessione
+            if ($null -eq $indicata) { throw "Sessione non trovata: $Sessione" }
+        }
+        $inAttesa = @(Get-CCSessions | Where-Object { (Test-CCMisuraDopoInAttesa -Sessione $_) -and [string]$_.id -ne $Sessione })
+        if ($null -eq $indicata -and $inAttesa.Count -eq 0) { return $null }
         # Attende l'evento di avvio dell'avvio in corso (Windows lo scrive qualche minuto dopo l'accesso).
         $inizio = Get-Date
         while ($true) {
@@ -348,15 +374,40 @@ function Invoke-CCAfterRebootMeasure {
             Start-Sleep -Seconds $IntervalloSecondi
         }
         $misura = Get-CCMeasure -Secondi $Secondi
-        $s = Get-CCSession -Id $Sessione
-        if ($null -eq $s) { throw "Sessione non trovata: $Sessione" }
-        $s | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $misura -Force
-        Save-CCSession -Sessione $s
+        if ($null -ne $indicata) { Set-CCMisuraDopo -Sessione $indicata -Misura $misura }
+        foreach ($s in $inAttesa) { Set-CCMisuraDopo -Sessione $s -Misura $misura }
         $misura
     }
     finally {
         Unregister-CCAfterReboot -TaskPath $TaskPath -TaskName $TaskName
     }
+}
+
+# Dopo applica: se serve la misura dopo il riavvio si programma l'attivita' (la sessione resta in attesa),
+# altrimenti si prende subito una misura breve. Restituisce gli avvisi da mettere nella busta.
+function Complete-CCMisuraDopo {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Sessione, [int]$Secondi = 5)
+    $avvisi = New-Object System.Collections.ArrayList
+    $programmata = $false
+    if (Test-CCRichiedeMisuraDopo -Sessione $Sessione) {
+        try {
+            Register-CCAfterReboot -Sessione ([string]$Sessione.id)
+            $programmata = $true
+        }
+        catch { $null = $avvisi.Add('Misura dopo il riavvio non programmata: ' + $_.Exception.Message) }
+    }
+    $Sessione | Add-Member -NotePropertyName misura_dopo_programmata -NotePropertyValue $programmata -Force
+    $Sessione | Add-Member -NotePropertyName misura_dopo_attesa -NotePropertyValue $programmata -Force
+    if (-not $programmata) {
+        try {
+            $misura = Get-CCMeasure -Secondi $Secondi
+            $Sessione | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $misura -Force
+        }
+        catch { $null = $avvisi.Add('Misura dopo non riuscita: ' + $_.Exception.Message) }
+    }
+    Save-CCSession -Sessione $Sessione
+    @($avvisi | ForEach-Object { [string]$_ })
 }
 
 # Ultima misura salvata negli ultimi N ore (o $null): serve ad applica per non rifare la misura "prima".

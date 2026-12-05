@@ -182,7 +182,8 @@ Describe 'Misura dopo il riavvio' {
         $az = @($t.Actions)[0]
         $az.Execute | Should -Match 'powershell'
         $az.Arguments | Should -Match 'misura-dopo'
-        $az.Arguments | Should -Match '20261204-101500-ab12'
+        # Un'attivita' sola per tutte le sessioni in attesa: nessun id negli argomenti.
+        $az.Arguments | Should -Not -Match '-Sessione'
         $az.Arguments | Should -Match '-WindowStyle Hidden'
         $copia = Join-Path (Join-Path $env:VMCC_DATA 'motore') 'clearcheck.ps1'
         Test-Path -LiteralPath $copia | Should -BeTrue
@@ -200,6 +201,45 @@ Describe 'Misura dopo il riavvio' {
         $s.misura_dopo | Should -Not -BeNullOrEmpty
         $s.misura_dopo.PSObject.Properties.Name | Should -Contain 'processi'
         $s.id | Should -Be $id
+    }
+    It 'misura-dopo riempie tutte le sessioni in attesa; registrare di nuovo non le perde' {
+        foreach ($id in '20261204-102000-aa01', '20261204-102100-aa02') {
+            Save-CCSession -Sessione ([pscustomobject]@{ id = $id; creata = '2026-12-04T10:20:00.000'; voci = @(); misura_dopo_attesa = $true })
+            Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
+        }
+        Save-CCSession -Sessione ([pscustomobject]@{ id = '20261204-102200-aa03'; creata = '2026-12-04T10:22:00.000'; voci = @() })
+        Get-TestTask | Should -Not -BeNullOrEmpty
+        $m = Invoke-CCAfterRebootMeasure -Secondi 5 -AttesaSecondi 0 -TaskPath $script:TaskPath -TaskName $script:TaskName
+        $m | Should -Not -BeNullOrEmpty
+        foreach ($id in '20261204-102000-aa01', '20261204-102100-aa02') {
+            $s = Get-CCSession -Id $id
+            $s.misura_dopo | Should -Not -BeNullOrEmpty -Because $id
+            $s.misura_dopo_attesa | Should -BeFalse -Because $id
+        }
+        (Get-CCSession -Id '20261204-102200-aa03').PSObject.Properties['misura_dopo'] | Should -BeNullOrEmpty
+        Get-TestTask | Should -BeNullOrEmpty
+    }
+    It 'dopo applica: misura subito se non serve il riavvio, altrimenti attivita e sessione in attesa' {
+        Mock -ModuleName VMClearCheck Get-CCMeasure { [pscustomobject]@{ data = '2026-12-04T11:00:00'; processi = 42 } }
+        Mock -ModuleName VMClearCheck Register-CCAfterReboot { }
+        $voceReg = [pscustomobject]@{ esito = 'fatto'; riavvio = $false; tipo = 'registro'; azione = [pscustomobject]@{ modulo = 'impostazioni' } }
+        $subito = [pscustomobject]@{ id = '20261204-103000-bb01'; creata = '2026-12-04T10:30:00.000'; voci = @($voceReg) }
+        $avvisi = @(Complete-CCMisuraDopo -Sessione $subito)
+        $avvisi.Count | Should -Be 0
+        $letta = Get-CCSession -Id '20261204-103000-bb01'
+        $letta.misura_dopo.processi | Should -Be 42
+        $letta.misura_dopo_attesa | Should -BeFalse
+        $letta.misura_dopo_programmata | Should -BeFalse
+        Should -Invoke Register-CCAfterReboot -ModuleName VMClearCheck -Times 0 -Exactly
+
+        $voceSvc = [pscustomobject]@{ esito = 'fatto'; riavvio = $false; tipo = 'servizio'; azione = [pscustomobject]@{ modulo = 'servizi' } }
+        $dopo = [pscustomobject]@{ id = '20261204-103100-bb02'; creata = '2026-12-04T10:31:00.000'; voci = @($voceSvc) }
+        $null = Complete-CCMisuraDopo -Sessione $dopo
+        $letta = Get-CCSession -Id '20261204-103100-bb02'
+        $letta.misura_dopo_attesa | Should -BeTrue
+        $letta.misura_dopo_programmata | Should -BeTrue
+        $letta.PSObject.Properties['misura_dopo'] | Should -BeNullOrEmpty
+        Should -Invoke Register-CCAfterReboot -ModuleName VMClearCheck -Times 1 -Exactly
     }
     It 'la cartella motore e protetta: proprietario Administrators, utenti solo lettura' {
         if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }

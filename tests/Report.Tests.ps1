@@ -123,6 +123,20 @@ Describe 'New-CCReport' {
         $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
         $h | Should -Match 'Come annullare'
         $h | Should -Match '<b[^>]*>53</b>'
+        # Nessuna misura programmata: il report non promette quella dopo il riavvio.
+        $h | Should -Match 'disponibile per questa sessione'
+        $h | Should -Not -Match 'prossimo accesso'
+    }
+    It 'con la misura dopo il riavvio in attesa il report lo dice' {
+        $id = '20261204-121500-cd35'
+        $s = Save-TestSessioneRep -Id $id
+        $s.PSObject.Properties.Remove('misura_dopo')
+        $s | Add-Member -NotePropertyName misura_dopo_attesa -NotePropertyValue $true
+        Save-CCSession -Sessione $s
+        $r = New-CCReport -Sessione $id
+        $h = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $h | Should -Match 'prossimo accesso'
+        (Get-Content -LiteralPath $r.json -Raw -Encoding UTF8 | ConvertFrom-Json).misura_dopo_attesa | Should -BeTrue
     }
 }
 

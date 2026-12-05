@@ -121,8 +121,8 @@ try {
             $codice = Get-CCCodiceDiagnosi -Elementi $el
         }
         'misura-dopo' {
-            if (-not $Sessione) { throw 'Manca -Sessione.' }
-            Assert-CCSessionId -Id $Sessione
+            # Senza -Sessione misura tutte le sessioni in attesa (e' come la lancia l'attivita' programmata).
+            if ($Sessione) { Assert-CCSessionId -Id $Sessione }
             Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCAfterRebootMeasure -Sessione $Sessione -Secondi $nSecondi)
         }
         'rete' {
@@ -175,16 +175,8 @@ try {
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
             $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis
-            $programmata = $false
-            if (Test-CCRichiedeMisuraDopo -Sessione $sess) {
-                try {
-                    Register-CCAfterReboot -Sessione $sess.id
-                    $programmata = $true
-                }
-                catch { $avvisi += ("Misura dopo il riavvio non programmata: " + $_.Exception.Message) }
-            }
-            $sess | Add-Member -NotePropertyName misura_dopo_programmata -NotePropertyValue $programmata -Force
-            Save-CCSession -Sessione $sess
+            # Misura "dopo": al prossimo accesso se serve il riavvio (o e' cambiato un servizio o l'avvio), altrimenti subito.
+            $avvisi += @(Complete-CCMisuraDopo -Sessione $sess -Secondi ([math]::Min($nSecondi, 5)))
             Write-CCEnvelope -Comando $Comando -Dati $sess -Avvisi $avvisi
             if (@($sess.voci | Where-Object { $_.esito -ne 'fatto' }).Count -gt 0) { $codice = 1 }
         }

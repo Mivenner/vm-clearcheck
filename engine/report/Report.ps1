@@ -122,6 +122,7 @@ function Get-CCStorico {
             punto_ripristino        = [bool]$pr
             punto_ripristino_motivo = [string](Get-CCProprieta $s 'punto_ripristino_motivo')
             misura_dopo             = ($null -ne (Get-CCProprieta $s 'misura_dopo'))
+            misura_dopo_attesa      = [bool](Get-CCProprieta $s 'misura_dopo_attesa')
             voci                    = @($r.voci)
         }
     }
@@ -247,7 +248,12 @@ function New-CCReport {
         [void]$sb.Append('</table></div>' + "`n")
     }
     elseif ($null -ne $prima) {
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Misura dopo' -Messaggio "La misura dopo non e' ancora disponibile: viene presa dopo il riavvio del PC."))
+        # Il testo dice quello che e' stato davvero programmato.
+        if ([bool](Get-CCProprieta $s 'misura_dopo_attesa')) {
+            $msgDopo = "La misura dopo non e' ancora disponibile: viene presa da sola al prossimo accesso, dopo il riavvio del PC."
+        }
+        else { $msgDopo = "La misura dopo non e' disponibile per questa sessione." }
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Misura dopo' -Messaggio $msgDopo))
     }
     else {
         [void]$sb.Append((New-CCReportRiga -Stato 'NA' -Titolo 'Misure' -Messaggio 'Nessuna misura salvata per questa sessione.'))
@@ -351,6 +357,7 @@ function New-CCReport {
         punteggio_dopo          = $pDopo
         misura_prima            = $prima
         misura_dopo             = $dopo
+        misura_dopo_attesa      = [bool](Get-CCProprieta $s 'misura_dopo_attesa')
         confronto               = @($confronto)
         azioni                  = @($riep.voci)
         azioni_fatte            = $riep.fatte
