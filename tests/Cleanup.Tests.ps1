@@ -8,6 +8,7 @@ BeforeAll {
     $script:VecchioWinDir = $env:VMCC_WINDIR
     $script:VecchioLocal = $env:LOCALAPPDATA
     $script:VecchioData = $env:VMCC_DATA
+    $script:VecchioProfilo = $env:USERPROFILE
     $script:O = [string][char]0x00D2
 
     function New-TestFile {
@@ -43,6 +44,7 @@ AfterAll {
     $env:VMCC_WINDIR = $script:VecchioWinDir
     $env:LOCALAPPDATA = $script:VecchioLocal
     $env:VMCC_DATA = $script:VecchioData
+    $env:USERPROFILE = $script:VecchioProfilo
 }
 
 Describe 'Pulizia' {
@@ -199,6 +201,81 @@ Describe 'Pulizia' {
         $s.voci[0].esito | Should -Be 'fatto'
         $s.voci[0].reversibile | Should -BeFalse
         Test-Path -LiteralPath (Join-Path $expl 'thumbcache_96.db') | Should -BeFalse
+    }
+}
+
+Describe 'Pulizia: cartelle non ammesse' {
+    BeforeEach {
+        $script:Base = Join-Path $TestDrive ('r' + [guid]::NewGuid().ToString('N'))
+        $script:Temp = Join-Path $script:Base 'Temp'
+        $script:Win = Join-Path $script:Base 'Win'
+        $script:Local = Join-Path $script:Base 'Local'
+        $null = New-Item -ItemType Directory -Path $script:Temp, $script:Win, $script:Local -Force
+        $env:TEMP = $script:Temp
+        $env:VMCC_WINDIR = $script:Win
+        $env:LOCALAPPDATA = $script:Local
+        $env:VMCC_DATA = Join-Path $script:Base 'dati'
+    }
+    AfterEach {
+        $env:USERPROFILE = $script:VecchioProfilo
+    }
+
+    It 'TEMP sulla radice di un disco: non proposto e Apply rifiuta' {
+        $finta = Join-Path $script:Base 'disco'
+        New-TestFile -Percorso (Join-Path $finta 'vecchio.txt') -Byte 10 -Ore 48
+        $lettera = $null
+        foreach ($l in 'Z', 'Y', 'X', 'W', 'V', 'U', 'T', 'S', 'R', 'Q') { if (-not (Test-Path -LiteralPath ($l + ':\'))) { $lettera = $l; break } }
+        if (-not $lettera) { Set-ItResult -Skipped -Because 'nessuna lettera di unita'' libera'; return }
+        $null = & subst.exe ($lettera + ':') $finta
+        try {
+            Test-Path -LiteralPath ($lettera + ':\vecchio.txt') | Should -BeTrue
+            $env:TEMP = $lettera + ':\'
+            (Get-TestBersaglio -Id 'temp-utente').file | Should -Be 0
+            [bool](Invoke-TestFase -Fase 'Esiste' -Azione (New-TestAzione 'temp-utente')) | Should -BeFalse
+            { Invoke-TestFase -Fase 'Apply' -Azione (New-TestAzione 'temp-utente') } | Should -Throw '*non ammessa*'
+            Test-Path -LiteralPath (Join-Path $finta 'vecchio.txt') | Should -BeTrue
+        }
+        finally {
+            $env:TEMP = $script:Temp
+            $null = & subst.exe ($lettera + ':') /D
+        }
+    }
+
+    It 'TEMP uguale al profilo: non proposto e Apply rifiuta' {
+        # Il profilo finto si chiama Temp: conta solo la regola del profilo, non quella del nome.
+        $profilo = Join-Path $script:Base 'Profilo\Temp'
+        New-TestFile -Percorso (Join-Path $profilo 'Documents\lettera.txt') -Byte 10 -Ore 48
+        New-TestFile -Percorso (Join-Path $profilo 'vecchio.txt') -Byte 10 -Ore 48
+        $env:USERPROFILE = $profilo
+        $env:TEMP = $profilo
+        (Get-TestBersaglio -Id 'temp-utente').file | Should -Be 0
+        [bool](Invoke-TestFase -Fase 'Esiste' -Azione (New-TestAzione 'temp-utente')) | Should -BeFalse
+        { Invoke-TestFase -Fase 'Apply' -Azione (New-TestAzione 'temp-utente') } | Should -Throw '*non ammessa*'
+        Test-Path -LiteralPath (Join-Path $profilo 'Documents\lettera.txt') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $profilo 'vecchio.txt') | Should -BeTrue
+    }
+
+    It 'TEMP dentro Documenti o sopra il profilo viene rifiutato' {
+        $profilo = Join-Path $script:Base 'Utenti\mario'
+        $null = New-Item -ItemType Directory -Path (Join-Path $profilo 'Documents\Temp') -Force
+        $env:USERPROFILE = $profilo
+        Test-CCRadicePulizia -Percorso (Join-Path $profilo 'Documents\Temp') -Bersaglio 'temp-utente' | Should -BeFalse
+        Test-CCRadicePulizia -Percorso (Join-Path $script:Base 'Utenti') -Bersaglio 'temp-sistema' | Should -BeFalse
+        Test-CCRadicePulizia -Percorso (Join-Path $profilo 'AppData\Local\Temp') -Bersaglio 'temp-utente' | Should -BeTrue
+        Test-CCRadicePulizia -Percorso (Join-Path $profilo 'AppData\Local\Altro') -Bersaglio 'temp-utente' | Should -BeFalse
+        Test-CCRadicePulizia -Percorso 'C:\' -Bersaglio 'temp-sistema' | Should -BeFalse
+        Test-CCRadicePulizia -Percorso '' -Bersaglio 'temp-sistema' | Should -BeFalse
+    }
+
+    It 'una radice da VMCC_WINDIR dentro Documenti non viene proposta' {
+        $profilo = Join-Path $script:Base 'Utenti\anna'
+        $win = Join-Path $profilo 'Documents'
+        New-TestFile -Percorso (Join-Path $win 'Temp\vecchio.txt') -Byte 10 -Ore 48
+        $env:USERPROFILE = $profilo
+        $env:VMCC_WINDIR = $win
+        (Get-TestBersaglio -Id 'temp-sistema').file | Should -Be 0
+        { Invoke-TestFase -Fase 'Apply' -Azione (New-TestAzione 'temp-sistema') } | Should -Throw '*non ammessa*'
+        Test-Path -LiteralPath (Join-Path $win 'Temp\vecchio.txt') | Should -BeTrue
     }
 }
 
