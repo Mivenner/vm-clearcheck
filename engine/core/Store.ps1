@@ -47,7 +47,7 @@ $script:CCSidTrustedInstaller = 'S-1-5-80-956008885-3425602040-1418180046-254939
 # proprietario tra quelli ammessi. Restituisce la maniglia aperta; se qualcosa non va la chiude e throw.
 function Open-CCCartellaControllata {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi)
+    param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi, [switch]$AmmettiServizi)
     Initialize-CCInfoFile
     try { $maniglia = [VMClearCheck.InfoFile]::ApriCartella($Path) }
     catch { throw "cartella non apribile in modo sicuro ($($_.Exception.Message))" }
@@ -56,7 +56,8 @@ function Open-CCCartellaControllata {
         if ($attributi -band [System.IO.FileAttributes]::ReparsePoint) { throw "e' un collegamento (junction o link): $Path" }
         if (-not ($attributi -band [System.IO.FileAttributes]::Directory)) { throw "non e' una cartella: $Path" }
         $proprietario = [string][VMClearCheck.InfoFile]::Proprietario($maniglia)
-        if ($Ammessi -notcontains $proprietario) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
+        $diServizio = $AmmettiServizi -and ($proprietario -like 'S-1-5-80-*')
+        if ($Ammessi -notcontains $proprietario -and -not $diServizio) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
     }
     catch {
         $maniglia.Dispose()
@@ -90,7 +91,10 @@ function Assert-CCAntenatiAffidabili {
     $ammessi = @($script:CCProprietariAmmessi) + $script:CCSidTrustedInstaller
     $corrente = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($Path).TrimEnd('\'))
     while ($corrente) {
-        try { $m = Open-CCCartellaControllata -Path $corrente -Ammessi $ammessi; $m.Dispose() }
+        # La radice del disco puo' essere anche di un servizio di Windows (SID NT SERVICE, S-1-5-80-...): nessun
+        # utente normale puo' averne uno, come per TrustedInstaller.
+        $radiceDisco = -not [System.IO.Path]::GetDirectoryName($corrente)
+        try { $m = Open-CCCartellaControllata -Path $corrente -Ammessi $ammessi -AmmettiServizi:$radiceDisco; $m.Dispose() }
         catch { throw "cartella dati sotto una cartella non attendibile ($($_.Exception.Message))" }
         $corrente = [System.IO.Path]::GetDirectoryName($corrente)
     }
