@@ -714,6 +714,14 @@ function Write-CCUscitaFile {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
     if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    # Da amministratore non si scrive ne' si cancella in una radice dati non protetta: uscite potrebbe essere
+    # un collegamento o una cartella messa li' da un utente.
+    if (Test-CCAdmin) {
+        $base = Get-CCDataDir -WarningAction SilentlyContinue
+        if (-not ($script:CCRadiciProtette.ContainsKey($base) -and $script:CCRadiciProtette[$base])) {
+            throw "cartella dati non protetta: nessuna uscita scritta ($base)"
+        }
+    }
     $dir = Get-CCCartellaUscite
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
     $limite = (Get-Date).AddHours(-1)

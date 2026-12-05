@@ -71,7 +71,6 @@ try {
     if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
     # -Out va controllato per primo: un valore non valido ferma tutto e non crea nessun file.
     if ($PSBoundParameters.ContainsKey('Out')) {
-        if (-not (Test-CCUscitaId -Id $Out)) { throw 'Parametro -Out non valido.' }
         Set-CCUscita -Id $Out
     }
     if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }

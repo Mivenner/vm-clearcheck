@@ -189,6 +189,27 @@ Describe 'CLI uscita su file e importa-licenza' {
             (Get-FileHash -LiteralPath $dest).Hash | Should -Be (Get-FileHash -LiteralPath $f).Hash
         }
     }
+    It 'Write-CCUscitaFile non scrive ne cancella se la radice dati non e protetta' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $radice = New-TestPercorsoDati 'nonprot-'
+        $uscite = Join-Path $radice 'uscite'
+        $null = New-Item -ItemType Directory -Path $uscite -Force
+        $vecchio = Join-Path $uscite ([guid]::NewGuid().ToString() + '.json')
+        [System.IO.File]::WriteAllText($vecchio, '{}')
+        (Get-Item -LiteralPath $vecchio).LastWriteTime = (Get-Date).AddHours(-2)
+        $guid = [guid]::NewGuid().ToString()
+        $prima = $env:VMCC_DATA
+        try {
+            $env:VMCC_DATA = $radice
+            { InModuleScope VMClearCheck -Parameters @{ R = $radice; G = $guid } {
+                    $script:CCRadiciProtette[$R] = $false
+                    Write-CCUscitaFile -Id $G -Json '{}'
+                } } | Should -Throw '*non protetta*'
+        }
+        finally { $env:VMCC_DATA = $prima }
+        Test-Path -LiteralPath $vecchio | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $uscite ($guid + '.json')) | Should -BeFalse
+    }
     It 'uscite e licenze ereditano la lettura per gli Utenti' {
         if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $guid = [guid]::NewGuid().ToString()
