@@ -4,6 +4,7 @@ import { el } from './dom.js';
 import { creaFlusso } from './flusso.js';
 import { giorno } from './formato.js';
 import { vaiA } from './schermate-cliente.js';
+import { aggiornaMenu } from './occupato.js';
 import './storico.js';
 import './schermate-tecnico.js';
 
@@ -51,6 +52,8 @@ export function disegnaBarra(ctx) {
       pulsante('Storico', () => vaiA(ctx, 'storico')),
     ]
     : [pulsante('Storico', () => vaiA(ctx, 'storico'))]));
+  // Se il motore sta applicando o ripristinando, i bottoni nuovi nascono gia' spenti.
+  aggiornaMenu();
   // Una licenza scaduta o non valida (es. accanto all'exe) si segnala; la sua assenza no.
   const motivo = stato?.motivo_licenza;
   avviso(!t && motivo && motivo !== NESSUNA_LICENZA ? motivo : null);

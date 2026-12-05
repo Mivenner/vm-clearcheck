@@ -7,6 +7,7 @@ import { barreConfronto } from './grafici.js';
 import {
   registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, righeConfronto, sostituisci, bottone, ancoraSu, torna,
 } from './schermate-cliente.js';
+import { mentreOccupato } from './occupato.js';
 
 // Gli esiti di Invoke-CCRestore (engine/core/Apply.ps1) in parole semplici.
 const ESITI = {
@@ -24,8 +25,10 @@ export function sessioniDallaPiuRecente(sessioni) {
 }
 
 const annullabile = (v) => v.annullabile !== false && v.ripristinata !== true;
-// Per voce si annulla solo quello che e' stato applicato; "Annulla tutta la sessione" prova anche le altre
-// (il motore ripristina una voce in errore solo se ne ha lo stato di prima).
+// Applicata come per il motore: 'fatto' o 'in-corso' (interrotta a meta'); Get-CCVoceEtichetta chiama "non applicata"
+// tutto il resto e Invoke-CCRestore prova a ripristinare anche le 'in-corso'. Per voce si annulla solo quello che e'
+// applicato; "Annulla tutta la sessione" prova anche le altre (il motore ripristina una voce in errore solo se ne ha
+// lo stato di prima).
 const applicata = (v) => v.esito === 'fatto' || v.esito === 'in-corso';
 
 function schermataStorico(ctx) {
@@ -48,7 +51,9 @@ function schermataStorico(ctx) {
 
   async function ripristina(richiesta) {
     sostituisci(esiti, el('p', {}, 'Annullo le modifiche...'));
-    const r = await chiedi(richiesta);
+    // Un ripristino alla volta: i bottoni dello storico restano spenti finche' il motore lavora.
+    for (const b of elenco.querySelectorAll('button')) b.disabled = true;
+    const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, 'storico')) return;
     if (!r.ok) sostituisci(esiti, riquadroErrore(r.errori));
     else {
@@ -68,7 +73,7 @@ function schermataStorico(ctx) {
     return el('li', { class: 'voce-storico' },
       el('span', { class: 'voce-titolo' }, v.titolo ?? v.id_azione ?? ''),
       stato ? el('span', { class: 'livello' }, stato) : null,
-      v.esito !== 'fatto' ? el('span', { class: 'nota' }, ` non applicata${v.errore ? `: ${v.errore}` : ''}`) : null,
+      !applicata(v) ? el('span', { class: 'nota' }, ` non applicata${v.errore ? `: ${v.errore}` : ''}`) : null,
       annullabile(v) && applicata(v)
         ? bottone('Annulla', () => conferma(domanda, `Vuoi annullare "${v.titolo ?? v.id_azione}"?`,
           () => ripristina({ tipo: 'ripristina', sessione: s.id, voce: v.id_azione })), { class: 'secondario piccolo' })

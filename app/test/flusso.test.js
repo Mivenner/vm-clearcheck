@@ -45,12 +45,17 @@ describe('flusso', () => {
     expect(f.stato.passo).toBe('colloquio');
   });
 
-  it('storico_da_applico_ritorna_ad_applico', () => {
+  it('storico_da_applico_non_torna_ad_applico', () => {
+    // Tornare su applico rifarebbe partire l'applicazione: si torna al risultato.
     const f = creaFlusso();
     f.vai('applico');
     f.vai('storico');
     f.indietro();
-    expect(f.stato.passo).toBe('applico');
+    expect(f.stato.passo).toBe('prima-dopo');
+    f.vai('tecnico-applico');
+    f.vai('storico');
+    f.indietro();
+    expect(f.stato.passo).toBe('tecnico');
   });
 
   it('passo_sconosciuto_lancia', () => {

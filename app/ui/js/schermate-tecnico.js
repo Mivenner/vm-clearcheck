@@ -262,6 +262,9 @@ function schermataApplicoTecnico(ctx) {
       vaiA(ctx, 'tecnico-piano');
       return;
     }
+    // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato).
+    delete d.piano;
+    delete d.scelte;
     const s = esito.sessione ?? {};
     sostituisci(corpo,
       tabella([

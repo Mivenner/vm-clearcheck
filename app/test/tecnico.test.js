@@ -306,6 +306,89 @@ describe('schermate tecnico', () => {
     expect(ctx.flusso.stato.passo).toBe('tecnico-report');
   });
 
+  async function applicaDalPianoTecnico(ctx) {
+    vaiA(ctx, 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    bottone('Prepara il piano', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le modifiche scelte', schermo())).toBeTruthy());
+    bottone('Applica le modifiche scelte', schermo()).click();
+    bottone('Ho capito, procedi', schermo()).click();
+  }
+
+  it('tecnico_storico_e_indietro_non_riapplica', async () => {
+    const ctx = nuovoCtx();
+    await applicaDalPianoTecnico(ctx);
+    await vi.waitFor(() => expect(bottone('Crea il report', schermo())).toBeTruthy());
+    bottone('Storico', schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('storico');
+    await vi.waitFor(() => expect(bottone('Indietro', schermo())).toBeTruthy());
+    bottone('Indietro', schermo()).click();
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(chiamate('applica')).toHaveLength(1);
+    expect(ctx.flusso.stato.passo).not.toBe('tecnico-applico');
+    // Ridisegnare il risultato non riapplica.
+    vaiA(ctx, 'tecnico-applico');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(chiamate('applica')).toHaveLength(1);
+  });
+
+  it('tecnico_dopo_applica_il_piano_si_ricarica', async () => {
+    const ctx = nuovoCtx();
+    await applicaDalPianoTecnico(ctx);
+    await vi.waitFor(() => expect(bottone('Crea il report', schermo())).toBeTruthy());
+    expect(ctx.dati.piano).toBeUndefined();
+    expect(ctx.dati.scelte).toBeUndefined();
+    vaiA(ctx, 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    expect(schermo().querySelector('.elenco-piano')).toBeNull();
+    // Un nuovo piano confermato si applica di nuovo.
+    bottone('Prepara il piano', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le modifiche scelte', schermo())).toBeTruthy());
+    bottone('Applica le modifiche scelte', schermo()).click();
+    bottone('Ho capito, procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(2));
+  });
+
+  it('menu_spento_mentre_applica', async () => {
+    risposte.stato_app = TECNICO;
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    const ctx = await avvia();
+    await applicaDalPianoTecnico(ctx);
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    const menu = bottoni(document.getElementById('menu'));
+    expect(menu.length).toBe(3);
+    for (const b of menu) expect(b.disabled).toBe(true);
+    concludi(busta(fx('applica')));
+    await vi.waitFor(() => expect(bottone('Crea il report', schermo())).toBeTruthy());
+    for (const b of bottoni(document.getElementById('menu'))) expect(b.disabled).toBe(false);
+  });
+
+  it('cliente_storico_dal_menu_e_indietro_non_riapplica', async () => {
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    const ctx = await avvia();
+    Object.assign(ctx.dati, { piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] } });
+    ctx.flusso.vai('piano');
+    vaiA(ctx, 'applico');
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    // Mentre applica il menu e lo sblocco sono spenti.
+    expect(bottone('Storico', document.getElementById('menu')).disabled).toBe(true);
+    expect(bottone("Sblocca modalita' Tecnico...").disabled).toBe(true);
+    // Un secondo disegno della schermata non lancia un'altra applicazione.
+    vaiA(ctx, 'applico');
+    concludi(busta(fx('applica')));
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('prima-dopo'));
+    expect(bottone('Storico', document.getElementById('menu')).disabled).toBe(false);
+    bottone('Storico', document.getElementById('menu')).click();
+    await vi.waitFor(() => expect(bottone('Indietro', schermo())).toBeTruthy());
+    bottone('Indietro', schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('prima-dopo');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(chiamate('applica')).toHaveLength(1);
+  });
+
   it('report_tecnico_nome_non_modificabile', async () => {
     const ctx = nuovoCtx();
     vaiA(ctx, 'tecnico-report');

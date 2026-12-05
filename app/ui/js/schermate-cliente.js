@@ -6,6 +6,7 @@ import { el, svg, mostra } from './dom.js';
 import { byte } from './formato.js';
 import { barreConfronto } from './grafici.js';
 import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
+import { mentreOccupato } from './occupato.js';
 
 // Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
 export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
@@ -366,14 +367,20 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
       sostituisci(conferma);
       aggiorna();
     };
+    // Ogni conferma vale per una sola applicazione: qui si rimette in gioco (vedi applicaScelte).
+    const confermato = () => {
+      if (d.applicazione?.inCorso) return;
+      delete d.applicazione;
+      dopo();
+    };
     applica.addEventListener('click', () => {
       const nonAnnullabili = scelteNonAnnullabili(piano, d.scelte);
       if (nonAnnullabili.length === 0) {
-        dopo();
+        confermato();
         return;
       }
       sostituisci(conferma, pannelloNonAnnullabili(nonAnnullabili, {
-        procedi: () => dopo(),
+        procedi: confermato,
         annulla: () => sostituisci(conferma),
       }));
     });
@@ -420,7 +427,23 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
 
 // Applica le scelte del piano (o le azioni indicate) e poi rifa' il punteggio per il "dopo".
 // Restituisce { ok:true, sessione, avvisi } oppure { ok:false, uac, errori }; non lancia mai.
-export async function applicaScelte(ctx, { azioni, profilo, punteggioDopo = true } = {}) {
+// Una sola applicazione per conferma: d.applicazione tiene la promessa (in corso o gia' riuscita) e una
+// seconda chiamata la restituisce senza richiamare il motore. Se fallisce si toglie, cosi' dal piano si riprova;
+// la conferma nel piano la toglie prima di un'applicazione nuova.
+export function applicaScelte(ctx, opzioni = {}) {
+  const d = ctx.dati;
+  if (d.applicazione) return d.applicazione.promessa;
+  const stato = { inCorso: true };
+  stato.promessa = mentreOccupato(eseguiApplica(ctx, opzioni)).then((esito) => {
+    stato.inCorso = false;
+    if (!esito.ok && d.applicazione === stato) delete d.applicazione;
+    return esito;
+  });
+  d.applicazione = stato;
+  return stato.promessa;
+}
+
+async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
   const d = ctx.dati;
   const richiesta = {
     tipo: 'applica',

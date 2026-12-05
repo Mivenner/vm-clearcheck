@@ -116,6 +116,31 @@ describe('storico', () => {
     expect(schermo().querySelector('[role="alert"]').textContent).toContain('Serve il permesso di amministratore');
   });
 
+  it('storico_bottoni_spenti_mentre_ripristina', async () => {
+    let concludi;
+    risposte.ripristina = () => new Promise((r) => { concludi = r; });
+    await apriStorico();
+    bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
+    bottone("Si'").click();
+    await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
+    const annulla = [...schermo().querySelectorAll('.elenco-storico button')];
+    expect(annulla.length).toBeGreaterThan(0);
+    for (const b of annulla) expect(b.disabled).toBe(true);
+    concludi(busta([]));
+    await vi.waitFor(() => expect(chiamate('sessioni')).toHaveLength(2));
+    await vi.waitFor(() => expect(bottone('Annulla', voce('Niente suggerimenti nel menu Start')).disabled).toBe(false));
+  });
+
+  it('storico_voce_in_corso_si_annulla_e_non_e_non_applicata', async () => {
+    const dati = fx('sessioni');
+    Object.assign(dati.sessioni[0].voci[2], { esito: 'in-corso', etichetta: 'annullabile' });
+    risposte.sessioni = busta(dati);
+    await apriStorico();
+    const v = voce("Disattiva l'invio dei dati di utilizzo a Microsoft");
+    expect(v.textContent).not.toContain('non applicata');
+    expect(bottone('Annulla', v)).toBeTruthy();
+  });
+
   it('storico_dopo_riavvio_apre_confronto', async () => {
     await apriStorico();
     const [recente, vecchia] = sessioni();

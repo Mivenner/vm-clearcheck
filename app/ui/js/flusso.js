@@ -4,6 +4,9 @@
 export const PASSI = ['benvenuto', 'misura', 'colloquio', 'piano', 'applico', 'prima-dopo', 'report'];
 const PRIMO_BLOCCATO = PASSI.indexOf('applico');
 const TECNICO = /^tecnico(-[a-z]+)?$/;
+// Dallo storico non si torna mai su un passo che applica (ridisegnarlo rifarebbe partire l'applicazione):
+// si torna al risultato.
+const RITORNO = { applico: 'prima-dopo', 'tecnico-applico': 'tecnico' };
 
 export function creaFlusso() {
   const stato = { passo: PASSI[0], ritorno: null };
@@ -12,7 +15,7 @@ export function creaFlusso() {
     if (passo !== 'storico' && !PASSI.includes(passo) && !TECNICO.test(passo)) {
       throw new Error(`Passo sconosciuto: ${passo}`);
     }
-    if (passo === 'storico' && stato.passo !== 'storico') stato.ritorno = stato.passo;
+    if (passo === 'storico' && stato.passo !== 'storico') stato.ritorno = RITORNO[stato.passo] ?? stato.passo;
     stato.passo = passo;
   }
 
