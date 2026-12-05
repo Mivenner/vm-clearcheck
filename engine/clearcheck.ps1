@@ -10,6 +10,7 @@ param(
     [string]$Sessione,
     [string]$Voce,
     [string]$Out,
+    [string]$Licenza,
     [switch]$Completa,
     [string]$Secondi = '30',
     [string]$Minuti = '5',
@@ -68,6 +69,11 @@ if ([string]::IsNullOrWhiteSpace($nomeComando)) { $nomeComando = '(nessuno)' }
 try {
     Import-Module (Join-Path $PSScriptRoot 'VMClearCheck.psd1') -Force -DisableNameChecking
     if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
+    # -Out va controllato per primo: un valore non valido ferma tutto e non crea nessun file.
+    if ($PSBoundParameters.ContainsKey('Out')) {
+        if (-not (Test-CCUscitaId -Id $Out)) { throw 'Parametro -Out non valido.' }
+        Set-CCUscita -Id $Out
+    }
     if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
     $Modalita = $Modalita.ToLowerInvariant()
     if (@('cliente', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente o tecnico)." }
@@ -191,6 +197,11 @@ try {
             $esiti = @(Invoke-CCRestore -Sessione $Sessione -Voce $Voce)
             Write-CCEnvelope -Comando $Comando -Dati $esiti
             if (@($esiti | Where-Object { $_.esito -eq 'errore' }).Count -gt 0) { $codice = 1 }
+        }
+        'importa-licenza' {
+            if (-not (Test-CCAdmin)) { throw 'Importare la licenza richiede i diritti di amministratore: nessuna modifica fatta.' }
+            $dest = Import-CCLicenza -Percorso $Licenza
+            Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ percorso = $dest })
         }
         'sessioni' {
             $elencoAvvisi = New-Object System.Collections.ArrayList

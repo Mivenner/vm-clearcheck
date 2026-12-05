@@ -27,6 +27,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure) o `tecnico`; `-Profilo file.json`. Ogni voce dice se e' `annullabile`; la pulizia anche `file` e `byte` | no |
 | `applica` | applica le azioni indicate con `-Azioni id1,id2` | si' |
 | `ripristina` | annulla una sessione (`-Sessione`) o una sola azione (`-Voce`) | si' |
+| `importa-licenza` | copia il file di licenza del tecnico (`-Licenza file`, al massimo 16 KB, JSON con `formato`, `licenza`, `firma`) in `%ProgramData%\VM ClearCheck\licenze\tecnico.lic`; la firma non si verifica qui | si' |
 | `sessioni` | storico delle sessioni, con le azioni "non annullabili" segnate | no |
 | `misura` | misura del PC (`-Secondi 30`) | no |
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
@@ -56,6 +57,14 @@ Esempi:
 
 I report finiscono in `%ProgramData%\VM ClearCheck\report\` come `<computer>_<data>.html` e `.json`. Gli id di sessione
 hanno il formato `AAAAMMGG-OOMMSS-xxxx`; un id diverso viene rifiutato.
+
+### Uscita su file
+
+Con `-Out <guid>` la busta JSON viene scritta, oltre che su stdout, anche in `<cartella dati>\uscite\<guid>.json`
+(UTF-8 senza BOM). Serve all'app, che lancia il motore con i diritti di amministratore e legge il risultato dal file.
+Il valore deve essere un GUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`): altrimenti il comando esce con 3 e
+`Parametro -Out non valido.` senza fare altro. La cartella `uscite` eredita i permessi della cartella dati (gli utenti
+leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora.
 
 ### Codici d'uscita
 

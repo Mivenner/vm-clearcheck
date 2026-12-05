@@ -11,6 +11,16 @@ function Get-CCVersion {
 # con powershell.exe -File e l'uscita rediretta, gli avvisi finirebbero mescolati al JSON su stdout.
 $script:CCAvvisiRaccolti = New-Object System.Collections.ArrayList
 
+# GUID di -Out: se impostato, Write-CCEnvelope scrive la busta anche in uscite\<guid>.json.
+$script:CCUscitaId = ''
+
+function Set-CCUscita {
+    [CmdletBinding()]
+    param([string]$Id = '')
+    if ($Id -and -not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    $script:CCUscitaId = $Id
+}
+
 function Write-CCAvviso {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Testo)
@@ -76,4 +86,9 @@ function Write-CCEnvelope {
     }
     $json = ConvertTo-Json -InputObject $busta -Depth 10
     [Console]::Out.WriteLine($json)
+    # Prima la busta su stdout, poi (se richiesto con -Out) su file; un errore di scrittura non rovina l'uscita.
+    if ($script:CCUscitaId) {
+        try { Write-CCUscitaFile -Id $script:CCUscitaId -Json $json }
+        catch { [Console]::Error.WriteLine('Impossibile scrivere la busta su file (-Out): ' + $_.Exception.Message) }
+    }
 }

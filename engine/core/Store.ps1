@@ -687,3 +687,84 @@ function Get-CCSessions {
     }
     @($elenco | Sort-Object -Property @{ Expression = { [string]$_.creata }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true })
 }
+
+# Sottocartelle della cartella dati per l'app: nascono con lo stesso percorso sicuro delle altre (Get-CCDataDir -Sub)
+# e ereditano l'ACL della radice (Utenti: sola lettura).
+function Get-CCCartellaUscite {
+    [CmdletBinding()]
+    param()
+    Get-CCDataDir -Sub 'uscite'
+}
+
+function Get-CCCartellaLicenze {
+    [CmdletBinding()]
+    param()
+    Get-CCDataDir -Sub 'licenze'
+}
+
+# -Out: l'identificatore della busta su file e' un GUID, mai un percorso.
+function Test-CCUscitaId {
+    [CmdletBinding()]
+    param([string]$Id)
+    [bool]($Id -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\z')
+}
+
+# Scrive la busta (UTF-8 senza BOM) in uscite\<guid>.json e toglie le uscite vecchie di oltre un'ora.
+function Write-CCUscitaFile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
+    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    $dir = Get-CCCartellaUscite
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
+    $limite = (Get-Date).AddHours(-1)
+    foreach ($vecchio in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue)) {
+        if ($vecchio.LastWriteTime -lt $limite) { Remove-Item -LiteralPath $vecchio.FullName -Force -ErrorAction SilentlyContinue }
+    }
+    $file = Join-Path $dir ($Id + '.json')
+    $tmp = $file + '.tmp'
+    [System.IO.File]::WriteAllText($tmp, $Json, (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $file -Force
+}
+
+# Importa la licenza del tecnico: file di al massimo 16384 byte, JSON con le chiavi di testo formato, licenza e firma.
+# La firma NON si verifica qui (lo fa l'app alla lettura). Restituisce il percorso di destinazione.
+function Import-CCLicenza {
+    [CmdletBinding()]
+    param([string]$Percorso)
+    if ([string]::IsNullOrWhiteSpace($Percorso)) { throw 'Manca -Licenza.' }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "File di licenza non trovato: $Percorso" }
+    $massimo = 16384
+    $byte = New-Object byte[] ($massimo + 1)
+    $letti = 0
+    $flusso = [System.IO.File]::Open($Percorso, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        while ($letti -lt $byte.Length) {
+            $n = $flusso.Read($byte, $letti, $byte.Length - $letti)
+            if ($n -le 0) { break }
+            $letti += $n
+        }
+    }
+    finally { $flusso.Dispose() }
+    if ($letti -gt $massimo) { throw "File di licenza troppo grande (massimo $massimo byte)." }
+    $contenuto = New-Object byte[] $letti
+    [System.Array]::Copy($byte, $contenuto, $letti)
+    $json = $null
+    try {
+        $testo = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($contenuto).TrimStart([char]0xFEFF)
+        $json = ConvertFrom-Json -InputObject $testo
+    }
+    catch { throw 'File di licenza non valido: non e'' JSON.' }
+    foreach ($chiave in 'formato', 'licenza', 'firma') {
+        $p = $null
+        if ($null -ne $json) { $p = $json.PSObject.Properties[$chiave] }
+        if ($null -eq $p -or $p.Value -isnot [string]) { throw "File di licenza non valido: manca la chiave di testo '$chiave'." }
+    }
+    Assert-CCDataDirProtetta
+    $dir = Get-CCCartellaLicenze
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella licenze non disponibile: $dir" }
+    $destinazione = Join-Path $dir 'tecnico.lic'
+    $tmp = $destinazione + '.tmp'
+    [System.IO.File]::WriteAllBytes($tmp, $contenuto)
+    Move-Item -LiteralPath $tmp -Destination $destinazione -Force
+    $destinazione
+}
