@@ -42,18 +42,44 @@ pub fn cerca_licenza() -> StatoApp {
     let cartella_dati = cartella_dati_predefinita();
     let cartella_exe = std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .and_then(|p| cartella_di(&p))
         .unwrap_or_else(|| cartella_dati.clone());
-    let oggi = time::OffsetDateTime::now_local()
-        .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
-        .date();
     let chiave = licenza::chiave_pubblica_incorporata();
     stato_da(licenza::cerca(
         &cartella_exe,
         &cartella_dati,
         chiave.as_ref(),
-        oggi,
+        oggi(),
     ))
+}
+
+/// La cartella che contiene `file`, senza il prefisso `\\?\` (dunce).
+fn cartella_di(file: &Path) -> Option<PathBuf> {
+    dunce::simplified(file).parent().map(Path::to_path_buf)
+}
+
+fn oggi() -> time::Date {
+    time::OffsetDateTime::now_local()
+        .unwrap_or_else(|_| time::OffsetDateTime::now_utc())
+        .date()
+}
+
+/// Prima dell'UAC: la licenza scelta deve essere un percorso completo e una licenza valida (firma e
+/// date). Altrimenti il motivo in italiano, e nessuna richiesta di permessi.
+pub fn licenza_importabile(
+    percorso: &Path,
+    chiave: Option<&[u8; 32]>,
+    oggi: time::Date,
+) -> Result<(), String> {
+    if !percorso.is_absolute() {
+        return Err(format!(
+            "Serve il percorso completo del file di licenza, non {:?}.",
+            percorso.display().to_string()
+        ));
+    }
+    licenza::verifica_file(percorso, chiave, oggi)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 const ERRORE_INTERNO: &str = "Errore interno di VM ClearCheck";
@@ -81,12 +107,16 @@ pub async fn motore(
     let contesto = licenza.leggi().contesto();
     let script = script_motore(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let r = richiesta_da_json(richiesta, scrivi_profilo)?;
-        let esito = esegui_bloccante(&script, &r, &contesto);
-        // Il motore copia il profilo nella sessione: il file temporaneo non serve piu'.
-        if let Richiesta::Piano { profilo } | Richiesta::Applica { profilo, .. } = &r {
-            let _ = std::fs::remove_file(profilo);
-        }
+        // Profilo e misura "prima" passano al motore in file temporanei: si tolgono sempre dopo la
+        // chiamata (il motore copia nella sessione quello che serve), anche se qualcosa va storto.
+        let mut scritti = Vec::new();
+        let r = richiesta_da_json(richiesta, |nome, valore| {
+            let p = scrivi_json(nome, valore)?;
+            scritti.push(p.clone());
+            Ok(p)
+        });
+        let esito = r.and_then(|r| esegui_bloccante(&script, &r, &contesto));
+        togli_file(&scritti);
         esito
     })
     .await
@@ -101,13 +131,16 @@ pub async fn importa_licenza(
 ) -> Result<StatoApp, String> {
     let contesto = licenza.leggi().contesto();
     let script = script_motore(&app)?;
-    let r = Richiesta::ImportaLicenza {
-        percorso: PathBuf::from(percorso),
-    };
-    let busta =
-        tauri::async_runtime::spawn_blocking(move || esegui_bloccante(&script, &r, &contesto))
-            .await
-            .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))??;
+    let percorso = PathBuf::from(percorso);
+    let busta = tauri::async_runtime::spawn_blocking(move || {
+        // Una licenza non valida si rifiuta qui, senza chiedere il permesso di amministratore.
+        let chiave = licenza::chiave_pubblica_incorporata();
+        licenza_importabile(&percorso, chiave.as_ref(), oggi())?;
+        let r = Richiesta::ImportaLicenza { percorso };
+        esegui_bloccante(&script, &r, &contesto)
+    })
+    .await
+    .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))??;
     if !busta.ok {
         return Err(if busta.errori.is_empty() {
             "Importazione della licenza non riuscita.".to_string()
@@ -167,7 +200,14 @@ fn script_motore(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .resource_dir()
         .map_err(|e| format!("Cartella del programma non trovata: {e}"))?;
-    Ok(risorse.join("motore").join("clearcheck.ps1"))
+    Ok(percorso_script(&risorse))
+}
+
+/// `<risorse>/motore/clearcheck.ps1` senza il prefisso `\\?\`: `-File` di powershell.exe non lo vuole.
+fn percorso_script(risorse: &Path) -> PathBuf {
+    dunce::simplified(risorse)
+        .join("motore")
+        .join("clearcheck.ps1")
 }
 
 #[cfg(windows)]
@@ -188,31 +228,39 @@ fn esegui_bloccante(_script: &Path, r: &Richiesta, c: &Contesto) -> Result<Busta
     Err("Il motore di VM ClearCheck funziona solo su Windows.".into())
 }
 
-/// Scrive il profilo del cliente in `%LOCALAPPDATA%\VM ClearCheck\profilo-<guid>.json`.
-fn scrivi_profilo(profilo: &Value) -> Result<PathBuf, String> {
+/// Scrive `valore` in `%LOCALAPPDATA%\VM ClearCheck\<nome>-<guid>.json` (profilo o misura "prima").
+fn scrivi_json(nome: &str, valore: &Value) -> Result<PathBuf, String> {
     let cartella = dirs::data_local_dir()
         .filter(|p| p.is_absolute())
         .ok_or("Cartella dei dati locali dell'utente non trovata.")?
         .join("VM ClearCheck");
-    std::fs::create_dir_all(&cartella)
+    scrivi_json_in(&cartella, nome, valore)
+}
+
+fn scrivi_json_in(cartella: &Path, nome: &str, valore: &Value) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(cartella)
         .map_err(|e| format!("Non si riesce a creare {}: {e}", cartella.display()))?;
-    let percorso = cartella.join(format!(
-        "profilo-{}.json",
-        uuid::Uuid::new_v4().hyphenated()
-    ));
-    let testo = serde_json::to_vec(profilo).map_err(|e| format!("Profilo non valido: {e}"))?;
+    let percorso = cartella.join(format!("{nome}-{}.json", uuid::Uuid::new_v4().hyphenated()));
+    let testo = serde_json::to_vec(valore).map_err(|e| format!("Dati non validi ({nome}): {e}"))?;
     std::fs::write(&percorso, testo)
         .map_err(|e| format!("Non si riesce a scrivere {}: {e}", percorso.display()))?;
     Ok(percorso)
 }
 
+fn togli_file(percorsi: &[PathBuf]) {
+    for p in percorsi {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 /// La `Richiesta` del motore dal JSON dell'interfaccia: `{ tipo, ...campi }`, con `tipo` il nome
 /// della variante in snake_case e i campi con i nomi di `Richiesta` (tranne `importa_licenza`,
-/// rifiutato: ha il suo comando). Per `piano` e `applica`
-/// `profilo` e' un oggetto JSON: lo salva `salva_profilo`, che restituisce il percorso del file.
+/// rifiutato: ha il suo comando). Per `piano` e `applica` `profilo` e' un oggetto JSON; per
+/// `applica` anche `misura_prima` (facoltativo: un oggetto, oppure assente o `null`). Li salva
+/// `salva(nome, valore)` (`nome` e' `"profilo"` o `"misura"`), che restituisce il percorso del file.
 pub fn richiesta_da_json(
     v: Value,
-    salva_profilo: impl FnOnce(&Value) -> Result<PathBuf, String>,
+    mut salva: impl FnMut(&str, &Value) -> Result<PathBuf, String>,
 ) -> Result<Richiesta, String> {
     let Value::Object(campi) = v else {
         return Err(format!("{NON_VALIDA}: serve un oggetto JSON."));
@@ -240,13 +288,24 @@ pub fn richiesta_da_json(
             intervallo: campo(&campi, "intervallo", "un numero intero", intero)?,
         },
         "piano" => Richiesta::Piano {
-            profilo: salva_profilo(profilo(&campi)?)?,
+            profilo: salva("profilo", profilo(&campi)?)?,
         },
         "applica" => {
             let azioni = campo(&campi, "azioni", "un elenco di testi", elenco_di_testi)?;
+            let misura = match campi.get("misura_prima") {
+                None | Some(Value::Null) => None,
+                Some(m) if m.is_object() => Some(m),
+                Some(_) => {
+                    return Err(format!(
+                        "{NON_VALIDA}: il campo \"misura_prima\" deve essere un oggetto."
+                    ))
+                }
+            };
+            let profilo = salva("profilo", profilo(&campi)?)?;
             Richiesta::Applica {
                 azioni,
-                profilo: salva_profilo(profilo(&campi)?)?,
+                profilo,
+                misura_prima: misura.map(|m| salva("misura", m)).transpose()?,
             }
         }
         "ripristina" => Richiesta::Ripristina {
@@ -362,13 +421,158 @@ mod test {
 
     use super::*;
 
-    fn senza_profilo(_: &Value) -> Result<PathBuf, String> {
+    fn senza_profilo(_: &str, _: &Value) -> Result<PathBuf, String> {
         panic!("il profilo non doveva essere salvato")
     }
 
-    fn profilo_finto(p: &Value) -> Result<PathBuf, String> {
+    fn profilo_finto(nome: &str, p: &Value) -> Result<PathBuf, String> {
+        assert_eq!(nome, "profilo");
         assert!(p.is_object());
         Ok(PathBuf::from("C:/dati/profilo-1.json"))
+    }
+
+    /// Salva profilo e misura in finto e ricorda cosa e' stato salvato.
+    fn salva_finto(
+        salvati: &mut Vec<(String, Value)>,
+    ) -> impl FnMut(&str, &Value) -> Result<PathBuf, String> + '_ {
+        |nome, v| {
+            salvati.push((nome.to_string(), v.clone()));
+            Ok(PathBuf::from(format!("C:/dati/{nome}-1.json")))
+        }
+    }
+
+    #[test]
+    fn applica_con_misura_prima_la_salva_a_parte() {
+        let mut salvati = Vec::new();
+        let misura = json!({"data": "2026-12-05T10:00:00", "processi": 120});
+        let r = richiesta_da_json(
+            json!({"tipo": "applica", "azioni": ["a"], "profilo": {}, "misura_prima": misura}),
+            salva_finto(&mut salvati),
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            Richiesta::Applica {
+                azioni: vec!["a".into()],
+                profilo: PathBuf::from("C:/dati/profilo-1.json"),
+                misura_prima: Some(PathBuf::from("C:/dati/misura-1.json")),
+            }
+        );
+        assert_eq!(salvati.len(), 2);
+        assert_eq!(salvati[1], ("misura".to_string(), misura));
+    }
+
+    #[test]
+    fn applica_senza_misura_prima_non_la_passa() {
+        for v in [
+            json!({"tipo": "applica", "azioni": ["a"], "profilo": {}}),
+            json!({"tipo": "applica", "azioni": ["a"], "profilo": {}, "misura_prima": null}),
+        ] {
+            let mut salvati = Vec::new();
+            let r = richiesta_da_json(v.clone(), salva_finto(&mut salvati)).unwrap();
+            assert!(
+                matches!(
+                    r,
+                    Richiesta::Applica {
+                        misura_prima: None,
+                        ..
+                    }
+                ),
+                "{v}"
+            );
+            assert_eq!(salvati.len(), 1, "{v}");
+        }
+    }
+
+    #[test]
+    fn applica_con_misura_prima_non_oggetto_rifiutata() {
+        for m in [json!("C:/misura.json"), json!(5), json!([1])] {
+            let mut salvati = Vec::new();
+            let e = richiesta_da_json(
+                json!({"tipo": "applica", "azioni": ["a"], "profilo": {}, "misura_prima": m}),
+                salva_finto(&mut salvati),
+            )
+            .unwrap_err();
+            assert!(e.contains("\"misura_prima\""), "{e}");
+        }
+    }
+
+    #[test]
+    fn file_json_scritto_e_tolto() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = scrivi_json_in(dir.path(), "misura", &json!({"processi": 3})).unwrap();
+        assert!(p.is_absolute());
+        let nome = p.file_name().unwrap().to_str().unwrap().to_string();
+        assert!(
+            nome.starts_with("misura-") && nome.ends_with(".json"),
+            "{nome}"
+        );
+        let letto: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
+        assert_eq!(letto, json!({"processi": 3}));
+        togli_file(std::slice::from_ref(&p));
+        assert!(!p.exists());
+    }
+
+    #[test]
+    fn licenza_da_importare_controllata_prima_dell_uac() {
+        use ed25519_dalek::SigningKey;
+        let seme = [9u8; 32];
+        let chiave = SigningKey::from_bytes(&seme).verifying_key().to_bytes();
+        let oggi = time::macros::date!(2026 - 12 - 05);
+        let dati = |scadenza: &str| licenza::DatiLicenza {
+            nome: "Mario Rossi".into(),
+            id: "VM-0001".into(),
+            emessa: "2026-01-01".into(),
+            scadenza: scadenza.into(),
+            permessi: vec!["tecnico".into()],
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let buona = dir.path().join("buona.lic");
+        std::fs::write(&buona, licenza::emetti(&seme, &dati("2027-01-01"))).unwrap();
+        assert!(licenza_importabile(&buona, Some(&chiave), oggi).is_ok());
+        let scaduta = dir.path().join("scaduta.lic");
+        std::fs::write(&scaduta, licenza::emetti(&seme, &dati("2026-12-04"))).unwrap();
+        assert_eq!(
+            licenza_importabile(&scaduta, Some(&chiave), oggi).unwrap_err(),
+            "Licenza scaduta il 04/12/2026."
+        );
+        let altra = dir.path().join("altra.lic");
+        std::fs::write(&altra, licenza::emetti(&[1u8; 32], &dati("2027-01-01"))).unwrap();
+        assert_eq!(
+            licenza_importabile(&altra, Some(&chiave), oggi).unwrap_err(),
+            "Firma della licenza non valida."
+        );
+        assert!(licenza_importabile(&buona, None, oggi)
+            .unwrap_err()
+            .contains("chiave pubblica"));
+        let e = licenza_importabile(Path::new("tecnico.lic"), Some(&chiave), oggi).unwrap_err();
+        assert!(e.contains("percorso completo"), "{e}");
+    }
+
+    #[test]
+    fn script_del_motore_nella_cartella_risorse() {
+        let base = if cfg!(windows) {
+            r"C:\Programmi\VM ClearCheck"
+        } else {
+            "/opt/vm"
+        };
+        assert_eq!(
+            percorso_script(Path::new(base)),
+            Path::new(base).join("motore").join("clearcheck.ps1")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn script_del_motore_senza_prefisso_esteso() {
+        // -File di powershell.exe non deve mai ricevere un percorso \\?\.
+        let p = percorso_script(Path::new(r"\\?\C:\Programmi\VM ClearCheck"));
+        assert_eq!(
+            p,
+            Path::new(r"C:\Programmi\VM ClearCheck\motore\clearcheck.ps1")
+        );
+        let exe = cartella_di(Path::new(r"\\?\E:\chiavetta\vm-clearcheck.exe")).unwrap();
+        assert_eq!(exe, Path::new(r"E:\chiavetta"));
     }
 
     #[test]
@@ -508,13 +712,14 @@ mod test {
             Richiesta::Applica {
                 azioni: vec!["a1".into(), "a2".into()],
                 profilo: PathBuf::from("C:/dati/profilo-1.json"),
+                misura_prima: None,
             }
         );
     }
 
     #[test]
     fn errore_nel_salvare_il_profilo_arriva_all_interfaccia() {
-        let e = richiesta_da_json(json!({"tipo": "piano", "profilo": {}}), |_| {
+        let e = richiesta_da_json(json!({"tipo": "piano", "profilo": {}}), |_, _| {
             Err("disco pieno".to_string())
         })
         .unwrap_err();

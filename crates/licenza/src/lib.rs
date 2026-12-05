@@ -179,6 +179,15 @@ fn leggi_limitato(percorso: &Path) -> Result<Vec<u8>, ErroreLicenza> {
     Ok(buffer)
 }
 
+/// Legge (al massimo [`DIMENSIONE_MAX`] byte) e verifica un file di licenza.
+pub fn verifica_file(
+    percorso: &Path,
+    chiave: Option<&[u8; 32]>,
+    oggi: Date,
+) -> Result<DatiLicenza, ErroreLicenza> {
+    leggi_limitato(percorso).and_then(|b| verifica(&b, chiave, oggi))
+}
+
 /// Cerca `tecnico.lic` accanto all'eseguibile, poi in `<cartella_dati>/licenze`.
 pub fn cerca(
     cartella_exe: &Path,
@@ -195,8 +204,7 @@ pub fn cerca(
         if !percorso.is_file() {
             continue;
         }
-        let esito = leggi_limitato(&percorso).and_then(|b| verifica(&b, chiave, oggi));
-        match esito {
+        match verifica_file(&percorso, chiave, oggi) {
             Ok(dati) => {
                 return EsitoRicerca {
                     licenza: Some((dati, percorso)),
@@ -448,6 +456,34 @@ mod tests {
         let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
         assert!(e.licenza.is_none());
         assert_eq!(e.motivo, Some(ErroreLicenza::TroppoGrande.to_string()));
+    }
+
+    #[test]
+    fn verifica_file_valida_scaduta_e_mancante() {
+        let k = pubblica(&SEME);
+        let dir = tempfile::tempdir().unwrap();
+        let buona = dir.path().join("buona.lic");
+        scrivi(&buona, &lic("2026-01-01", "2027-01-01"));
+        assert_eq!(
+            verifica_file(&buona, Some(&k), OGGI),
+            Ok(dati("2026-01-01", "2027-01-01"))
+        );
+        let vecchia = dir.path().join("vecchia.lic");
+        scrivi(&vecchia, &lic("2024-01-01", "2025-01-01"));
+        assert_eq!(
+            verifica_file(&vecchia, Some(&k), OGGI).unwrap_err().to_string(),
+            "Licenza scaduta il 01/01/2025."
+        );
+        let grande = dir.path().join("grande.lic");
+        std::fs::write(&grande, vec![b'x'; 16385]).unwrap();
+        assert_eq!(
+            verifica_file(&grande, Some(&k), OGGI),
+            Err(ErroreLicenza::TroppoGrande)
+        );
+        assert!(matches!(
+            verifica_file(&dir.path().join("manca.lic"), Some(&k), OGGI),
+            Err(ErroreLicenza::Formato(_))
+        ));
     }
 
     #[test]

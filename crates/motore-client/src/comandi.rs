@@ -38,6 +38,9 @@ pub enum Richiesta {
     Applica {
         azioni: Vec<String>,
         profilo: PathBuf,
+        /// La misura "prima" che l'app ha gia' mostrato (file JSON scritto dall'app): il motore elevato
+        /// la usa al posto di rifarla. Il motore la tratta come dati non fidati.
+        misura_prima: Option<PathBuf>,
     },
     Ripristina {
         sessione: String,
@@ -91,7 +94,11 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             a.extend(["-Intervallo".into(), intervallo.to_string()]);
         }
         Richiesta::Piano { profilo } => aggiungi_profilo(&mut a, profilo)?,
-        Richiesta::Applica { azioni, profilo } => {
+        Richiesta::Applica {
+            azioni,
+            profilo,
+            misura_prima,
+        } => {
             if azioni.is_empty() {
                 return Err(ErroreMotore::ParametroNonValido(
                     "nessuna azione scelta.".into(),
@@ -103,6 +110,10 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             // Il motore divide -Azioni sulle virgole: gli id non ne contengono (controllato sopra).
             a.extend(["-Azioni".into(), azioni.join(",")]);
             aggiungi_profilo(&mut a, profilo)?;
+            if let Some(m) = misura_prima {
+                // Qui un percorso vuoto e' un errore: chi non ha la misura passa None.
+                a.extend(["-MisuraPrima".into(), testo_percorso(m)?]);
+            }
         }
         Richiesta::Ripristina { sessione, voce } => {
             controlla_sessione(sessione)?;
@@ -218,7 +229,8 @@ fn controlla_testo(t: &str, cosa: &str) -> Result<(), ErroreMotore> {
             "il {cosa} contiene caratteri non ammessi (a capo, tabulazioni...)."
         )));
     }
-    if t.starts_with('-') {
+    // Anche le lineette (en dash, em dash, horizontal bar): PowerShell le legge come il trattino dei parametri.
+    if t.starts_with(['-', '\u{2013}', '\u{2014}', '\u{2015}']) {
         return Err(ErroreMotore::ParametroNonValido(format!(
             "il {cosa} non puo' cominciare con un trattino."
         )));
@@ -226,12 +238,16 @@ fn controlla_testo(t: &str, cosa: &str) -> Result<(), ErroreMotore> {
     Ok(())
 }
 
-/// `^[a-z0-9][a-z0-9._-]{0,79}$`
+/// Lunghezza massima di un id di azione. Il motore ne genera fino a 89 caratteri (vedi il test
+/// `id_piu_lunghi_del_motore_accettati`): 128 lascia margine.
+const ID_AZIONE_MAX: usize = 128;
+
+/// `^[a-z0-9][a-z0-9._-]{0,127}$`: gli id del catalogo e quelli generati dal motore (`ConvertTo-CCIdAscii`).
 fn controlla_id_azione(id: &str, errore: &str) -> Result<(), ErroreMotore> {
     let ammesso = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
     let b = id.as_bytes();
     let valido = !b.is_empty()
-        && b.len() <= 80
+        && b.len() <= ID_AZIONE_MAX
         && ammesso(b[0])
         && b[1..]
             .iter()
@@ -288,6 +304,10 @@ mod test {
     const PROFILO: &str = r"C:\Dati\profilo 1.json";
     #[cfg(not(windows))]
     const PROFILO: &str = "/dati/profilo 1.json";
+    #[cfg(windows)]
+    const MISURA: &str = "C:\\Utenti\\Prova \u{e8}\\misura-1.json";
+    #[cfg(not(windows))]
+    const MISURA: &str = "/dati/prova \u{e8}/misura-1.json";
     #[cfg(windows)]
     const LICENZA: &str = r"E:\tecnico.lic";
     #[cfg(not(windows))]
@@ -397,6 +417,7 @@ mod test {
             Richiesta::Applica {
                 azioni: s(&["a"]),
                 profilo: PathBuf::from(PROFILO),
+                misura_prima: None,
             },
             Richiesta::Ripristina {
                 sessione: SESSIONE.into(),
@@ -518,6 +539,7 @@ mod test {
                 &Richiesta::Applica {
                     azioni: s(&["svc.sysmain", "avvio.onedrive"]),
                     profilo: PathBuf::from(PROFILO),
+                    misura_prima: None,
                 },
                 &c
             )
@@ -607,7 +629,8 @@ mod test {
             argomenti(
                 &Richiesta::Applica {
                     azioni: s(&["a"]),
-                    profilo: PathBuf::new()
+                    profilo: PathBuf::new(),
+                    misura_prima: None,
                 },
                 &cliente()
             )
@@ -665,6 +688,7 @@ mod test {
             let applica = Richiesta::Applica {
                 azioni: s(&["a"]),
                 profilo: PathBuf::from(p),
+                misura_prima: None,
             };
             assert!(non_valido(argomenti(&applica, &c)), "{p:?}");
             let lic = Richiesta::ImportaLicenza {
@@ -713,6 +737,7 @@ mod test {
         let r = Richiesta::Applica {
             azioni: s(&["a,b"]),
             profilo: PathBuf::new(),
+            misura_prima: None,
         };
         assert!(non_valido(argomenti(&r, &tecnico())));
     }
@@ -728,19 +753,111 @@ mod test {
             ".a",
             "a/b",
             r"a\b",
-            &"a".repeat(81),
+            &"a".repeat(129),
+            "a\u{17f}",
+            "\u{212a}a",
         ] {
             let r = Richiesta::Applica {
                 azioni: s(&["ok", id]),
                 profilo: PathBuf::new(),
+                misura_prima: None,
             };
             assert!(non_valido(argomenti(&r, &cliente())), "{id:?}");
         }
         let r = Richiesta::Applica {
-            azioni: s(&[&"a".repeat(80), "x.y_z-1"]),
+            azioni: s(&[&"a".repeat(128), "x.y_z-1"]),
             profilo: PathBuf::new(),
+            misura_prima: None,
         };
         assert!(argomenti(&r, &cliente()).is_ok());
+    }
+
+    /// Il piu' lungo id che il motore puo' generare: `Get-CCAvvioId` (engine/modules/Startup.ps1) con
+    /// origine `run-macchina` e `Run32` (o `cartella-comune`) piu' `ConvertTo-CCIdAscii` al massimo
+    /// (60 caratteri, un trattino e 6 cifre esadecimali dell'impronta) = 89 caratteri.
+    #[test]
+    fn id_piu_lunghi_del_motore_accettati() {
+        let nome = format!("{}-a1b2c3", "x".repeat(60));
+        let ids = [
+            format!("avvio-run-macchina-32-{nome}"),
+            format!("avvio-cartella-comune-{nome}"),
+            format!("avvio-servizio-terzi-{nome}"),
+            format!("avvio-attivita-{nome}"),
+            format!("app-desktop-hklm32-{nome}"),
+            format!("app-store-{nome}"),
+            format!("app-appx-{nome}"),
+            "rete-proxy-utente-off".to_string(),
+        ];
+        assert_eq!(ids[0].len(), 89);
+        let r = Richiesta::Applica {
+            azioni: ids.to_vec(),
+            profilo: PathBuf::new(),
+            misura_prima: None,
+        };
+        assert!(argomenti(&r, &cliente()).is_ok());
+        for v in &ids {
+            let rip = Richiesta::Ripristina {
+                sessione: SESSIONE.into(),
+                voce: Some(v.clone()),
+            };
+            assert!(argomenti(&rip, &tecnico()).is_ok(), "{v}");
+        }
+    }
+
+    #[test]
+    fn nome_cliente_con_lineetta_iniziale_rifiutato() {
+        // PowerShell tratta en dash, em dash e horizontal bar come il trattino dei parametri.
+        for t in ["\u{2013}Tecnico", "\u{2014}Semplice", "\u{2015}x"] {
+            assert!(non_valido(argomenti(&report(t), &tecnico())), "{t:?}");
+            assert!(non_valido(argomenti(&report(t), &cliente())), "{t:?}");
+        }
+        // In mezzo al nome vanno bene.
+        assert!(argomenti(&report("Bar \u{2013} Rossi"), &tecnico()).is_ok());
+    }
+
+    #[test]
+    fn misura_prima_passata_come_percorso_completo() {
+        let r = Richiesta::Applica {
+            azioni: s(&["a"]),
+            profilo: PathBuf::from(PROFILO),
+            misura_prima: Some(PathBuf::from(MISURA)),
+        };
+        assert_eq!(
+            argomenti(&r, &cliente()).unwrap(),
+            s(&[
+                "-Comando",
+                "applica",
+                "-Modalita",
+                "cliente",
+                "-Azioni",
+                "a",
+                "-Profilo",
+                PROFILO,
+                "-MisuraPrima",
+                MISURA,
+            ])
+        );
+        let senza = Richiesta::Applica {
+            azioni: s(&["a"]),
+            profilo: PathBuf::new(),
+            misura_prima: None,
+        };
+        assert!(!argomenti(&senza, &cliente())
+            .unwrap()
+            .iter()
+            .any(|x| x == "-MisuraPrima"));
+    }
+
+    #[test]
+    fn misura_prima_relativa_o_vuota_rifiutata() {
+        for p in ["", "misura.json", "-Azioni", r"..\m.json"] {
+            let r = Richiesta::Applica {
+                azioni: s(&["a"]),
+                profilo: PathBuf::new(),
+                misura_prima: Some(PathBuf::from(p)),
+            };
+            assert!(non_valido(argomenti(&r, &cliente())), "{p:?}");
+        }
     }
 
     #[test]
@@ -748,6 +865,7 @@ mod test {
         let r = Richiesta::Applica {
             azioni: vec![],
             profilo: PathBuf::new(),
+            misura_prima: None,
         };
         assert!(non_valido(argomenti(&r, &tecnico())));
     }
@@ -797,6 +915,7 @@ mod test {
             Richiesta::Applica {
                 azioni: s(&["a"]),
                 profilo: PathBuf::new(),
+                misura_prima: None,
             },
             Richiesta::Ripristina {
                 sessione: SESSIONE.into(),

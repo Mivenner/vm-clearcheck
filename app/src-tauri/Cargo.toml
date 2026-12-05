@@ -22,3 +22,4 @@ motore-client = { path = "../../crates/motore-client" }
 
 [dev-dependencies]
 tempfile = "3"
+ed25519-dalek = "2"

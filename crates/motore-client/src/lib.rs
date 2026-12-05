@@ -53,7 +53,7 @@ impl fmt::Display for ErroreMotore {
             }
             ErroreMotore::UscitaMancante => write!(
                 f,
-                "Il motore non ha lasciato il risultato dell'operazione: controllare lo storico delle sessioni per sapere se le modifiche sono state fatte."
+                "Il motore non ha restituito una risposta: l'operazione potrebbe non essere stata completata. Se riguardava modifiche al PC, controlla lo Storico."
             ),
             ErroreMotore::ParametroNonValido(d) => write!(f, "Valore non accettato: {d}"),
             ErroreMotore::Io(d) => write!(f, "Errore di lettura o di avvio del motore: {d}"),
@@ -76,6 +76,15 @@ mod test {
     }
 
     #[test]
+    fn uscita_mancante_vale_per_ogni_comando_elevato() {
+        // applica, ripristina, report e importa-licenza: non solo le modifiche.
+        assert_eq!(
+            ErroreMotore::UscitaMancante.to_string(),
+            "Il motore non ha restituito una risposta: l'operazione potrebbe non essere stata completata. Se riguardava modifiche al PC, controlla lo Storico."
+        );
+    }
+
+    #[test]
     fn ogni_errore_ha_un_testo_in_italiano() {
         let casi = [
             (ErroreMotore::PowershellMancante, "PowerShell"),
@@ -84,7 +93,7 @@ mod test {
                 "X:/motore/clearcheck.ps1",
             ),
             (ErroreMotore::UscitaNonValida("boh".into()), "boh"),
-            (ErroreMotore::UscitaMancante, "risultato"),
+            (ErroreMotore::UscitaMancante, "risposta"),
             (ErroreMotore::ParametroNonValido("nome".into()), "nome"),
             (ErroreMotore::Io("disco".into()), "disco"),
         ];
