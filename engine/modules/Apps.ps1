@@ -312,7 +312,7 @@ function New-CCAppsAzioni {
     )
     if (-not $PSBoundParameters.ContainsKey('Apps')) { $Apps = @(Get-CCInstalledApps) }
     $regole = Get-CCBloatware
-    $predisposti = $null
+    $elencoPredisposti = $null
     $visti = @{}
     foreach ($app in @($Apps)) {
         if ($null -eq $app) { continue }
@@ -321,8 +321,8 @@ function New-CCAppsAzioni {
         $nome = [string]$app.nome
         if ([string]$app.tipo -eq 'store') {
             if ($segnali -notcontains 'bloatware' -or -not $app.pacchetto) { continue }
-            if ($null -eq $predisposti) {
-                if ($PSBoundParameters.ContainsKey('Predisposti')) { $predisposti = @($Predisposti) } else { $predisposti = @(Get-CCPacchettiPredisposti) }
+            if ($null -eq $elencoPredisposti) {
+                if ($PSBoundParameters.ContainsKey('Predisposti')) { $elencoPredisposti = @($Predisposti) } else { $elencoPredisposti = @(Get-CCPacchettiPredisposti) }
             }
             $pacchetto = [string]$app.pacchetto
             $voceB = Find-CCVoceBloatware -Nome $pacchetto -Store $regole.store_voci
@@ -332,7 +332,7 @@ function New-CCAppsAzioni {
             if ($pacchetto -match '(?i)xbox' -and $bloccata -notcontains 'gaming') { $bloccata += 'gaming' }
             # Sicura solo se l'app e' arrivata con Windows (predisposta per ogni utente); altrimenti puo' essere
             # stata installata apposta (Netflix, Spotify...) e la decide il tecnico.
-            if ($predisposti -contains $pacchetto) {
+            if ($elencoPredisposti -contains $pacchetto) {
                 $livello = 'sicura'
                 $spiegazione = "Questa app e' preinstallata con Windows (pubblicita', giochi o programmi non piu' aggiornati) e di solito non serve. Viene tolta solo per il tuo utente; se la rivuoi, si reinstalla gratis dallo Store di Microsoft."
             }
