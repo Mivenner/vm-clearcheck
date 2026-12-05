@@ -1,59 +1,224 @@
 {
   "store": [
-    "Microsoft.3DBuilder",
-    "Microsoft.Microsoft3DViewer",
-    "Microsoft.MSPaint",
-    "Microsoft.Print3D",
-    "Microsoft.MixedReality.Portal",
-    "Microsoft.SkypeApp",
-    "Microsoft.Getstarted",
-    "Microsoft.549981C3F5F10",
-    "Microsoft.BingFinance",
-    "Microsoft.BingSports",
-    "Microsoft.BingTravel",
-    "Microsoft.BingFoodAndDrink",
-    "Microsoft.BingHealthAndFitness",
-    "Microsoft.BingTranslator",
-    "Microsoft.BingNews",
-    "Microsoft.Office.OneNote",
-    "Microsoft.OneConnect",
-    "Microsoft.Messaging",
-    "Microsoft.People",
-    "Microsoft.WindowsMaps",
-    "Microsoft.ZuneVideo",
-    "Microsoft.MicrosoftPowerBIForWindows",
-    "Microsoft.Windows.DevHome",
-    "Microsoft.XboxApp",
-    "king.com.CandyCrushSaga",
-    "king.com.CandyCrushSodaSaga",
-    "king.com.BubbleWitch3Saga",
-    "BytedancePte.Ltd.TikTok",
-    "FACEBOOK.FACEBOOK",
-    "Facebook.Instagram",
-    "4DF9E0F8.Netflix",
-    "Disney.37853FC22B2CE",
-    "AmazonVideo.PrimeVideo",
-    "Amazon.com.Amazon",
-    "HULULLC.HULUPLUS",
-    "SpotifyAB.SpotifyMusic",
-    "CaesarsSlotsFreeCasino",
-    "COOKINGFEVER",
-    "DisneyMagicKingdoms",
-    "FarmVille2CountryEscape",
-    "HiddenCity",
-    "MarchofEmpires",
-    "Asphalt8Airborne",
-    "flaregamesGmbH.RoyalRevolt",
-    "PhototasticCollage",
-    "PicsArt-PhotoStudio",
-    "Flipboard",
-    "TuneInRadio",
-    "iHeartRadio",
-    "PandoraMediaInc",
-    "SlingTV",
-    "NYTCrossword",
-    "Duolingo-LearnLanguagesforFree",
-    "LinkedInforWindows"
+    {
+      "pacchetto": "Microsoft.3DBuilder",
+      "nome": "3D Builder"
+    },
+    {
+      "pacchetto": "Microsoft.Microsoft3DViewer",
+      "nome": "Visualizzatore 3D"
+    },
+    {
+      "pacchetto": "Microsoft.MSPaint",
+      "nome": "Paint 3D"
+    },
+    {
+      "pacchetto": "Microsoft.Print3D",
+      "nome": "Print 3D"
+    },
+    {
+      "pacchetto": "Microsoft.MixedReality.Portal",
+      "nome": "Portale realtà mista"
+    },
+    {
+      "pacchetto": "Microsoft.SkypeApp",
+      "nome": "Skype"
+    },
+    {
+      "pacchetto": "Microsoft.Getstarted",
+      "nome": "Suggerimenti"
+    },
+    {
+      "pacchetto": "Microsoft.549981C3F5F10",
+      "nome": "Cortana"
+    },
+    {
+      "pacchetto": "Microsoft.BingFinance",
+      "nome": "MSN Money"
+    },
+    {
+      "pacchetto": "Microsoft.BingSports",
+      "nome": "MSN Sport"
+    },
+    {
+      "pacchetto": "Microsoft.BingTravel",
+      "nome": "MSN Viaggi"
+    },
+    {
+      "pacchetto": "Microsoft.BingFoodAndDrink",
+      "nome": "MSN Cibo e bevande"
+    },
+    {
+      "pacchetto": "Microsoft.BingHealthAndFitness",
+      "nome": "MSN Salute e benessere"
+    },
+    {
+      "pacchetto": "Microsoft.BingTranslator",
+      "nome": "Traduttore Microsoft"
+    },
+    {
+      "pacchetto": "Microsoft.BingNews",
+      "nome": "Microsoft News"
+    },
+    {
+      "pacchetto": "Microsoft.Office.OneNote",
+      "nome": "OneNote per Windows 10"
+    },
+    {
+      "pacchetto": "Microsoft.OneConnect",
+      "nome": "Piani dati mobili"
+    },
+    {
+      "pacchetto": "Microsoft.Messaging",
+      "nome": "Messaggi"
+    },
+    {
+      "pacchetto": "Microsoft.People",
+      "nome": "Contatti"
+    },
+    {
+      "pacchetto": "Microsoft.WindowsMaps",
+      "nome": "Mappe"
+    },
+    {
+      "pacchetto": "Microsoft.ZuneVideo",
+      "nome": "Film e TV"
+    },
+    {
+      "pacchetto": "Microsoft.MicrosoftPowerBIForWindows",
+      "nome": "Power BI"
+    },
+    {
+      "pacchetto": "Microsoft.Windows.DevHome",
+      "nome": "Dev Home"
+    },
+    {
+      "pacchetto": "Microsoft.XboxApp",
+      "nome": "Xbox Console Companion",
+      "bloccata_da": [
+        "gaming"
+      ]
+    },
+    {
+      "pacchetto": "king.com.CandyCrushSaga",
+      "nome": "Candy Crush Saga"
+    },
+    {
+      "pacchetto": "king.com.CandyCrushSodaSaga",
+      "nome": "Candy Crush Soda Saga"
+    },
+    {
+      "pacchetto": "king.com.BubbleWitch3Saga",
+      "nome": "Bubble Witch 3 Saga"
+    },
+    {
+      "pacchetto": "BytedancePte.Ltd.TikTok",
+      "nome": "TikTok"
+    },
+    {
+      "pacchetto": "FACEBOOK.FACEBOOK",
+      "nome": "Facebook"
+    },
+    {
+      "pacchetto": "Facebook.Instagram",
+      "nome": "Instagram"
+    },
+    {
+      "pacchetto": "4DF9E0F8.Netflix",
+      "nome": "Netflix"
+    },
+    {
+      "pacchetto": "Disney.37853FC22B2CE",
+      "nome": "Disney+"
+    },
+    {
+      "pacchetto": "AmazonVideo.PrimeVideo",
+      "nome": "Prime Video"
+    },
+    {
+      "pacchetto": "Amazon.com.Amazon",
+      "nome": "Amazon"
+    },
+    {
+      "pacchetto": "HULULLC.HULUPLUS",
+      "nome": "Hulu"
+    },
+    {
+      "pacchetto": "SpotifyAB.SpotifyMusic",
+      "nome": "Spotify"
+    },
+    {
+      "pacchetto": "CaesarsSlotsFreeCasino",
+      "nome": "Caesars Slots"
+    },
+    {
+      "pacchetto": "COOKINGFEVER",
+      "nome": "Cooking Fever"
+    },
+    {
+      "pacchetto": "DisneyMagicKingdoms",
+      "nome": "Disney Magic Kingdoms"
+    },
+    {
+      "pacchetto": "FarmVille2CountryEscape",
+      "nome": "FarmVille 2: Country Escape"
+    },
+    {
+      "pacchetto": "HiddenCity",
+      "nome": "Hidden City"
+    },
+    {
+      "pacchetto": "MarchofEmpires",
+      "nome": "March of Empires"
+    },
+    {
+      "pacchetto": "Asphalt8Airborne",
+      "nome": "Asphalt 8: Airborne"
+    },
+    {
+      "pacchetto": "flaregamesGmbH.RoyalRevolt",
+      "nome": "Royal Revolt"
+    },
+    {
+      "pacchetto": "PhototasticCollage",
+      "nome": "Phototastic Collage"
+    },
+    {
+      "pacchetto": "PicsArt-PhotoStudio",
+      "nome": "PicsArt"
+    },
+    {
+      "pacchetto": "Flipboard",
+      "nome": "Flipboard"
+    },
+    {
+      "pacchetto": "TuneInRadio",
+      "nome": "TuneIn Radio"
+    },
+    {
+      "pacchetto": "iHeartRadio",
+      "nome": "iHeartRadio"
+    },
+    {
+      "pacchetto": "PandoraMediaInc",
+      "nome": "Pandora"
+    },
+    {
+      "pacchetto": "SlingTV",
+      "nome": "Sling TV"
+    },
+    {
+      "pacchetto": "NYTCrossword",
+      "nome": "NYT Crossword"
+    },
+    {
+      "pacchetto": "Duolingo-LearnLanguagesforFree",
+      "nome": "Duolingo"
+    },
+    {
+      "pacchetto": "LinkedInforWindows",
+      "nome": "LinkedIn"
+    }
   ],
   "da_evitare": [
     "(?i)registry\\s*(cleaner|booster|optimi[sz]er|mechanic|repair|fix)",

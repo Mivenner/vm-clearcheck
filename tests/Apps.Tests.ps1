@@ -107,6 +107,32 @@ Describe 'Programmi installati' {
         @(Get-CCNomiAntivirusDoppi -Prodotti @()).Count | Should -Be 0
         $regole = Get-CCBloatware
         @(Get-CCSegnaliDesktop -Nome 'Acme Antivirus' -Editore 'Acme' -InstallatoIl $null -Regole $regole -NomiAntivirus @('Acme Antivirus')) | Should -Contain 'antivirus-doppio'
+        @(Get-CCSegnaliDesktop -Nome 'Acme' -Editore 'Acme' -InstallatoIl $null -Regole $regole -NomiAntivirus @('Acme Antivirus')) | Should -Contain 'antivirus-doppio'
+        # Nomi corti non bastano: 'Go' e' dentro 'Google Antivirus Pro' ma non e' quel prodotto.
+        @(Get-CCSegnaliDesktop -Nome 'Go' -Editore 'x' -InstallatoIl $null -Regole $regole -NomiAntivirus @('Google Antivirus Pro')) | Should -Not -Contain 'antivirus-doppio'
+        @(Get-CCSegnaliDesktop -Nome 'PC' -Editore 'x' -InstallatoIl $null -Regole $regole -NomiAntivirus @('Acme PC Protection')) | Should -Not -Contain 'antivirus-doppio'
+    }
+
+    It 'app dello Store: nome leggibile, sicura solo se arrivata con Windows, Xbox bloccata dal gioco' {
+        $mk = { param($p) [pscustomobject]@{ id = 'app-store-x'; nome = $p; versione = '1'; editore = 'x'; installato_il = $null
+                dimensione_mb = $null; tipo = 'store'; pacchetto = $p; disinstalla = $null; disinstalla_silenziosa = $null; segnali = @('bloatware') } }
+        $apps = @((& $mk '4DF9E0F8.Netflix'), (& $mk 'king.com.CandyCrushSaga'), (& $mk 'Microsoft.XboxApp'))
+        $az = @(New-CCAppsAzioni -Modalita tecnico -Apps $apps -Predisposti @('king.com.CandyCrushSaga', 'Microsoft.XboxApp'))
+        $az.Count | Should -Be 3
+        $netflix = @($az | Where-Object { $_.parametri.pacchetto -eq '4DF9E0F8.Netflix' })[0]
+        $netflix.titolo | Should -Be "Rimuovi l'app Netflix"
+        $netflix.livello | Should -Be 'avanzata'
+        $netflix.spiegazione | Should -Not -Match 'preinstallata'
+        $candy = @($az | Where-Object { $_.parametri.pacchetto -eq 'king.com.CandyCrushSaga' })[0]
+        $candy.titolo | Should -Be "Rimuovi l'app Candy Crush Saga"
+        $candy.livello | Should -Be 'sicura'
+        $candy.spiegazione | Should -Match 'preinstallata con Windows'
+        @($candy.bloccata_da).Count | Should -Be 0
+        $xbox = @($az | Where-Object { $_.parametri.pacchetto -eq 'Microsoft.XboxApp' })[0]
+        @($xbox.bloccata_da) | Should -Contain 'gaming'
+        # Se non si sa quali app sono arrivate con Windows, nessuna e' sicura.
+        Mock -ModuleName VMClearCheck Get-CCPacchettiPredisposti { @() }
+        @(New-CCAppsAzioni -Modalita tecnico -Apps $apps | Where-Object { $_.livello -eq 'sicura' }).Count | Should -Be 0
     }
 
     It 'appx: Remove-AppxPackage viene chiamato per l utente corrente' {
@@ -129,6 +155,7 @@ Describe 'Programmi installati' {
 
     It 'appx non installato: non compare nel piano' {
         Mock -ModuleName VMClearCheck Get-AppxPackage { $null }
+        Mock -ModuleName VMClearCheck Get-CCPacchettiPredisposti { @('VMCC.Finto') }
         $app = [pscustomobject]@{ id = 'app-store-vmcc-finto'; nome = 'VMCC.Finto'; versione = '1'; editore = 'x'; installato_il = $null
             dimensione_mb = $null; tipo = 'store'; pacchetto = 'VMCC.Finto'; disinstalla = $null; disinstalla_silenziosa = $null; segnali = @('bloatware') }
         $az = @(New-CCAppsAzioni -Modalita cliente -Apps @($app))
@@ -199,9 +226,16 @@ Describe 'Programmi installati' {
     It 'bloatware.json non contiene pacchetti di sistema' {
         $b = Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\bloatware.json')
         @($b.store).Count | Should -BeGreaterThan 20
+        # Ogni voce e' { pacchetto, nome }: il nome leggibile va nel titolo dell'azione.
+        $pacchetti = @($b.store | ForEach-Object { [string]$_.pacchetto })
+        foreach ($x in @($b.store)) {
+            [string]$x.pacchetto | Should -Not -BeNullOrEmpty
+            [string]$x.nome | Should -Not -BeNullOrEmpty -Because $x.pacchetto
+        }
         $vietati = @('Microsoft.WindowsStore', 'Microsoft.WindowsCalculator', 'Microsoft.Windows.Photos', 'Microsoft.WindowsNotepad',
             'Microsoft.WindowsTerminal', 'Microsoft.DesktopAppInstaller', 'Microsoft.SecHealthUI')
-        foreach ($v in $vietati) { @($b.store) | Should -Not -Contain $v }
+        foreach ($v in $vietati) { $pacchetti | Should -Not -Contain $v }
+        foreach ($x in @($b.store | Where-Object { $_.pacchetto -match '(?i)xbox' })) { @($x.bloccata_da) | Should -Contain 'gaming' }
         foreach ($r in @($b.da_evitare) + @($b.abbandonati)) { { [regex]::new([string]$r) } | Should -Not -Throw }
         @($b.da_evitare).Count | Should -BeGreaterThan 2
         @($b.abbandonati).Count | Should -BeGreaterThan 2

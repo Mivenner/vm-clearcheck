@@ -11,25 +11,56 @@ function Get-CCBloatware {
     param([string]$Percorso)
     if (-not $Percorso) { $Percorso = Join-Path $script:CCRoot 'catalog\bloatware.json' }
     $b = @(Read-CCJson -Percorso $Percorso)[0]
+    # Ogni voce dello Store: { pacchetto, nome (leggibile), bloccata_da }. Le app Xbox sono sempre bloccate da 'gaming'.
+    $voci = New-Object System.Collections.ArrayList
+    foreach ($x in @($b.store)) {
+        if ($null -eq $x) { continue }
+        if ($x -is [string]) { $pacchetto = $x; $nome = $x; $bloccata = @() }
+        else {
+            $pacchetto = [string]$x.pacchetto
+            $nome = [string]$x.nome
+            $bloccata = @(ConvertTo-CCList $x.bloccata_da)
+        }
+        if (-not $pacchetto) { continue }
+        if (-not $nome) { $nome = $pacchetto }
+        if ($pacchetto -match '(?i)xbox' -and $bloccata -notcontains 'gaming') { $bloccata += 'gaming' }
+        $null = $voci.Add([pscustomobject]@{ pacchetto = $pacchetto; nome = $nome; bloccata_da = @($bloccata) })
+    }
     [pscustomobject]@{
-        store       = @(ConvertTo-CCList $b.store)
+        store       = @($voci | ForEach-Object { $_.pacchetto })
+        store_voci  = @($voci)
         da_evitare  = @(ConvertTo-CCList $b.da_evitare)
         abbandonati = @(ConvertTo-CCList $b.abbandonati)
     }
 }
 
 # Nomi con il punto (nome completo del pacchetto): uguaglianza esatta. Senza punto: il nome contiene la parola.
-function Test-CCNomeBloatware {
-    param([AllowEmptyString()][string]$Nome, [string[]]$Store)
-    if (-not $Nome) { return $false }
-    foreach ($s in @($Store)) {
+# Restituisce la voce di bloatware.json corrispondente (oppure $null); Store accetta testi o voci { pacchetto }.
+function Find-CCVoceBloatware {
+    param([AllowEmptyString()][string]$Nome, [object[]]$Store)
+    if (-not $Nome) { return $null }
+    foreach ($voce in @($Store)) {
+        if ($null -eq $voce) { continue }
+        if ($voce -is [string]) { $s = $voce } else { $s = [string]$voce.pacchetto }
         if (-not $s) { continue }
         if ($s.Contains('.')) {
-            if ($Nome -ieq $s) { return $true }
+            if ($Nome -ieq $s) { return $voce }
         }
-        elseif ($Nome.IndexOf($s, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+        elseif ($Nome.IndexOf($s, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $voce }
     }
-    $false
+    $null
+}
+
+function Test-CCNomeBloatware {
+    param([AllowEmptyString()][string]$Nome, [object[]]$Store)
+    $null -ne (Find-CCVoceBloatware -Nome $Nome -Store $Store)
+}
+
+# Pacchetti predisposti in Windows per ogni nuovo utente (installati insieme al sistema). Se non si riesce a
+# saperlo (per esempio senza diritti di amministratore) l'elenco e' vuoto: le app diventano 'avanzata'.
+function Get-CCPacchettiPredisposti {
+    try { @(Get-AppxProvisionedPackage -Online -ErrorAction Stop | ForEach-Object { [string]$_.DisplayName } | Where-Object { $_ }) }
+    catch { @() }
 }
 
 # InstallDate dei programmi e' yyyyMMdd; qualsiasi altra cosa non e' una data utilizzabile.
@@ -87,7 +118,11 @@ function Get-CCSegnaliDesktop {
     }
     foreach ($av in @($NomiAntivirus)) {
         if (-not $av -or $av.Length -lt 4) { continue }
-        if ($Nome.IndexOf($av, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or $av.IndexOf($Nome, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        # Al contrario (nome del programma dentro quello dell'antivirus) solo con nomi di almeno 4 lettere:
+        # 'Go' o 'PC' sono dentro troppi nomi.
+        $dentro = ($Nome.IndexOf($av, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+        if (-not $dentro -and $Nome.Length -ge 4) { $dentro = ($av.IndexOf($Nome, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) }
+        if ($dentro) {
             $null = $segnali.Add('antivirus-doppio')
             break
         }
@@ -270,9 +305,12 @@ function New-CCAppsAzioni {
     [CmdletBinding()]
     param(
         [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
-        [object[]]$Apps
+        [object[]]$Apps,
+        [AllowEmptyCollection()][string[]]$Predisposti
     )
     if (-not $PSBoundParameters.ContainsKey('Apps')) { $Apps = @(Get-CCInstalledApps) }
+    $regole = Get-CCBloatware
+    $predisposti = $null
     $visti = @{}
     foreach ($app in @($Apps)) {
         if ($null -eq $app) { continue }
@@ -281,13 +319,32 @@ function New-CCAppsAzioni {
         $nome = [string]$app.nome
         if ([string]$app.tipo -eq 'store') {
             if ($segnali -notcontains 'bloatware' -or -not $app.pacchetto) { continue }
+            if ($null -eq $predisposti) {
+                if ($PSBoundParameters.ContainsKey('Predisposti')) { $predisposti = @($Predisposti) } else { $predisposti = @(Get-CCPacchettiPredisposti) }
+            }
+            $pacchetto = [string]$app.pacchetto
+            $voceB = Find-CCVoceBloatware -Nome $pacchetto -Store $regole.store_voci
+            $leggibile = $pacchetto
+            $bloccata = @()
+            if ($null -ne $voceB) { $leggibile = [string]$voceB.nome; $bloccata = @($voceB.bloccata_da) }
+            if ($pacchetto -match '(?i)xbox' -and $bloccata -notcontains 'gaming') { $bloccata += 'gaming' }
+            # Sicura solo se l'app e' arrivata con Windows (predisposta per ogni utente); altrimenti puo' essere
+            # stata installata apposta (Netflix, Spotify...) e la decide il tecnico.
+            if ($predisposti -contains $pacchetto) {
+                $livello = 'sicura'
+                $spiegazione = "Questa app e' preinstallata con Windows (pubblicita', giochi o programmi non piu' aggiornati) e di solito non serve. Viene tolta solo per il tuo utente; se la rivuoi, si reinstalla gratis dallo Store di Microsoft."
+            }
+            else {
+                $livello = 'avanzata'
+                $spiegazione = "Questa app non risulta arrivata con Windows: potrebbe essere stata installata apposta. Toglierla solo se chi usa il computer conferma che non la usa. Viene tolta solo per l'utente corrente; si reinstalla gratis dallo Store di Microsoft."
+            }
             $azione = [pscustomobject]@{
-                id = 'app-appx-' + (ConvertTo-CCIdAscii -Testo ([string]$app.pacchetto)); modulo = 'programmi'
-                titolo = "Rimuovi l'app $nome"
-                spiegazione = "Questa app e' stata installata insieme a Windows (pubblicita', giochi o programmi non piu' aggiornati) e di solito non serve. Viene tolta solo per il tuo utente; se la rivuoi, si reinstalla gratis dallo Store di Microsoft."
-                livello = 'sicura'; tipo = 'appx'
-                parametri = [pscustomobject]@{ pacchetto = [string]$app.pacchetto }
-                bloccata_da = @(); sintomi = @(); riavvio = $false
+                id = 'app-appx-' + (ConvertTo-CCIdAscii -Testo $pacchetto); modulo = 'programmi'
+                titolo = "Rimuovi l'app $leggibile"
+                spiegazione = $spiegazione
+                livello = $livello; tipo = 'appx'
+                parametri = [pscustomobject]@{ pacchetto = $pacchetto }
+                bloccata_da = @($bloccata); sintomi = @(); riavvio = $false
             }
         }
         elseif ([string]$app.tipo -eq 'desktop') {
