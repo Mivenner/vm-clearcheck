@@ -1,0 +1,142 @@
+name: Rilascio
+
+# Un tag vX.Y.Z (creato da GitHub: Releases, Draft a new release) costruisce una BOZZA di rilascio con
+# l'installer NSIS, i pacchetti dell'updater (solo se esiste il segreto TAURI_SIGNING_PRIVATE_KEY) e lo zip portatile.
+# Con "prova" (avvio manuale con prova=true) si costruisce e si controllano le versioni, senza creare nulla.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag del rilascio (per esempio v0.3.0)'
+        required: true
+        type: string
+      prova:
+        description: 'Prova: costruisce e controlla, senza creare rilasci ne'' caricare file'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  rilascio:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    env:
+      # I segreti non si possono leggere nelle condizioni "if": li riduco a un si'/no.
+      CHIAVE_UPDATER_PRESENTE: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide tag e modalita'
+        shell: pwsh
+        env:
+          EVENTO: ${{ github.event_name }}
+          TAG_INPUT: ${{ inputs.tag }}
+          PROVA_INPUT: ${{ inputs.prova }}
+          RIF: ${{ github.ref_name }}
+        run: |
+          $tag = if ($env:EVENTO -eq 'workflow_dispatch') { $env:TAG_INPUT } else { $env:RIF }
+          $prova = ($env:EVENTO -eq 'workflow_dispatch') -and ($env:PROVA_INPUT -eq 'true')
+          "TAG=$tag" >> $env:GITHUB_ENV
+          "PROVA=$($prova.ToString().ToLower())" >> $env:GITHUB_ENV
+          Write-Host "Tag: $tag - prova: $prova"
+      - name: Controlla che il tag corrisponda alla versione
+        shell: pwsh
+        run: |
+          $versione = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $dalTag = $env:TAG -replace '^v', ''
+          if ($dalTag -ne $versione) {
+            Write-Host "::error::La versione del tag ($dalTag) non corrisponde a tauri.conf.json ($versione)."
+            exit 1
+          }
+          "VERSIONE=$versione" >> $env:GITHUB_ENV
+          Write-Host "Versione $versione, tag $env:TAG: corrispondono."
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test di tutti i crate
+        run: cargo test --workspace
+      - name: Test dell'interfaccia
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+      - name: Pacchetti dell'updater
+        shell: pwsh
+        run: |
+          if ($env:CHIAVE_UPDATER_PRESENTE -eq 'true') {
+            # tauri.conf.json ha createUpdaterArtifacts=false: senza chiave la build fallirebbe. Qui si accende.
+            $percorso = 'app/src-tauri/tauri.conf.json'
+            $conf = Get-Content $percorso -Raw | ConvertFrom-Json
+            $conf.bundle.createUpdaterArtifacts = $true
+            $conf | ConvertTo-Json -Depth 20 | Set-Content $percorso -Encoding utf8
+            Write-Host 'Chiave dell''updater presente: si preparano i pacchetti dell''updater (.sig e latest.json).'
+            if (-not $conf.plugins.updater.pubkey) {
+              Write-Host '::warning::plugins.updater.pubkey in tauri.conf.json e'' vuota: l''app non potra'' usare gli aggiornamenti.'
+            }
+          } else {
+            Write-Host '::notice::Segreto TAURI_SIGNING_PRIVATE_KEY assente: build SENZA pacchetti dell''updater, il rilascio non avra'' latest.json.'
+          }
+      - name: Build (prova, senza rilascio)
+        if: env.PROVA == 'true'
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VMCC_FIRMA: ${{ secrets.VMCC_FIRMA }}
+          VMCC_FIRMA_TIMESTAMP: ${{ secrets.VMCC_FIRMA_TIMESTAMP }}
+          VMCC_FIRMA_ARGOMENTI: ${{ secrets.VMCC_FIRMA_ARGOMENTI }}
+        run: npx tauri build
+      - name: Build e bozza di rilascio
+        if: env.PROVA != 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Firma opzionale: senza i segreti scripts/firma.ps1 non firma e non fallisce.
+          VMCC_FIRMA: ${{ secrets.VMCC_FIRMA }}
+          VMCC_FIRMA_TIMESTAMP: ${{ secrets.VMCC_FIRMA_TIMESTAMP }}
+          VMCC_FIRMA_ARGOMENTI: ${{ secrets.VMCC_FIRMA_ARGOMENTI }}
+        with:
+          projectPath: app
+          tagName: ${{ env.TAG }}
+          releaseName: 'VM ClearCheck ${{ env.TAG }}'
+          releaseBody: |
+            VM ClearCheck ${{ env.TAG }}.
+
+            Installer per Windows (`*-setup.exe`) e versione portatile (`*-portatile.zip`, per la chiavetta).
+            Gli eseguibili NON sono firmati, a meno che nel repository siano configurati i segreti di firma
+            (`VMCC_FIRMA*`): Windows SmartScreen puo' mostrare un avviso all'avvio.
+          releaseDraft: true
+          includeUpdaterJson: ${{ env.CHIAVE_UPDATER_PRESENTE == 'true' }}
+      - name: Zip portatile
+        shell: pwsh
+        run: |
+          $nome = "vm-clearcheck-$env:VERSIONE-portatile"
+          $port = Join-Path $env:RUNNER_TEMP $nome
+          New-Item -ItemType Directory -Force $port | Out-Null
+          Copy-Item target/release/vm-clearcheck.exe $port
+          Copy-Item engine (Join-Path $port 'motore') -Recurse
+          Copy-Item packaging/portatile/portatile, packaging/portatile/LEGGIMI.txt $port
+          foreach ($f in 'vm-clearcheck.exe', 'motore/clearcheck.ps1', 'portatile', 'LEGGIMI.txt') {
+            if (-not (Test-Path (Join-Path $port $f))) { throw "$f mancante nel portatile" }
+          }
+          $zip = Join-Path $env:RUNNER_TEMP "$nome.zip"
+          Compress-Archive -Path $port -DestinationPath $zip -Force
+          if (-not (Test-Path $zip)) { throw 'zip portatile non creato' }
+          Write-Host "Creato $zip ($((Get-Item $zip).Length) byte)"
+          "ZIP_PORTATILE=$zip" >> $env:GITHUB_ENV
+      - name: Allega lo zip portatile alla bozza
+        if: env.PROVA != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload $env:TAG $env:ZIP_PORTATILE --clobber
+          if ($LASTEXITCODE -ne 0) { throw "caricamento dello zip fallito (codice $LASTEXITCODE)" }
