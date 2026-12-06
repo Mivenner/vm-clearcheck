@@ -9,6 +9,7 @@ Describe 'firma.ps1' {
         $salvata = $env:VMCC_FIRMA
         try {
             $env:VMCC_FIRMA = ''
+            $ErrorActionPreference = 'Continue'
             $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Firma 'C:\prova\app.exe' 2>&1
             $LASTEXITCODE | Should -Be 0
             (($out | ForEach-Object { "$_" }) -join "`n") | Should -Match 'Firma non configurata: C:\\prova\\app\.exe non firmato\.'
@@ -31,6 +32,7 @@ Describe 'firma.ps1' {
             $env:VMCC_FIRMA_TIMESTAMP = 'http://timestamp.example.test'
             # Il PATH e' una cartella vuota: l'eseguibile di PowerShell si lancia col percorso intero.
             $env:PATH = $script:VuotaDir
+            $ErrorActionPreference = 'Continue'
             $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Firma 'C:\prova\app.exe' 2>&1
             $codice = $LASTEXITCODE
             $codice | Should -Not -Be 0
@@ -41,6 +43,7 @@ Describe 'firma.ps1' {
             # Finto signtool nel PATH: l'errore deve venire dal timestamp, non dalla sua assenza.
             Set-Content -Path (Join-Path $script:VuotaDir 'signtool.cmd') -Value '@exit /b 0'
             $env:PATH = $script:VuotaDir
+            $ErrorActionPreference = 'Continue'
             $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Firma 'C:\prova\app.exe' 2>&1
             $codice = $LASTEXITCODE
             $codice | Should -Not -Be 0
