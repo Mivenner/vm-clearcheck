@@ -100,7 +100,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "report-diagnosi: codice $LASTEXITCODE`n$out" }
           $busta = ($out -join "`n") | ConvertFrom-Json
           if (-not $busta.ok) { throw "report-diagnosi non riuscito: $($busta.errori -join '; ')" }
-          $sessione = Join-Path $dati ('sessioni\' + $busta.dati.sessione + '.json')
+          $sessione = Join-Path $dati ('sessioni\' + $busta.dati.sessione + '\sessione.json')
           if (-not (Test-Path $sessione)) { throw "sessione non creata: $sessione" }
           Write-Host "Sessione creata: $sessione"
           Write-Host 'Disinstallo'
