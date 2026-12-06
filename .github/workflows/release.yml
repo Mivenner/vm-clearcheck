@@ -6,6 +6,10 @@ name: Rilascio
 on:
   push:
     tags: ['v*']
+    # Prova permanente e innocua: un push che tocca questo file su un ramo claude/** costruisce e controlla,
+    # sempre in prova (nessun rilascio, nessun caricamento). Il tag simulato e' v<versione di tauri.conf.json>.
+    branches: ['claude/**']
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       tag:
@@ -35,9 +39,14 @@ jobs:
           TAG_INPUT: ${{ inputs.tag }}
           PROVA_INPUT: ${{ inputs.prova }}
           RIF: ${{ github.ref_name }}
+          REF_TIPO: ${{ github.ref_type }}
         run: |
-          $tag = if ($env:EVENTO -eq 'workflow_dispatch') { $env:TAG_INPUT } else { $env:RIF }
-          $prova = ($env:EVENTO -eq 'workflow_dispatch') -and ($env:PROVA_INPUT -eq 'true')
+          $daTag = ($env:REF_TIPO -eq 'tag')
+          if ($daTag) { $tag = $env:RIF }
+          elseif ($env:EVENTO -eq 'workflow_dispatch') { $tag = $env:TAG_INPUT }
+          else { $tag = 'v' + (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version }
+          # Solo un tag vero (o un avvio manuale con prova=false) crea la bozza; ogni altro caso e' una prova.
+          $prova = -not $daTag -and -not (($env:EVENTO -eq 'workflow_dispatch') -and ($env:PROVA_INPUT -eq 'false'))
           "TAG=$tag" >> $env:GITHUB_ENV
           "PROVA=$($prova.ToString().ToLower())" >> $env:GITHUB_ENV
           Write-Host "Tag: $tag - prova: $prova"
