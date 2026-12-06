@@ -29,6 +29,8 @@ pub struct StatoApp {
     /// Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
     /// degli aggiornamenti lo ricontrollano.
     pub aggiornamenti_disponibili: bool,
+    /// La sessione da confrontare se l'app si e' riaperta dopo il riavvio (`--confronto <id>`).
+    pub confronto: Option<String>,
 }
 
 impl StatoApp {
@@ -61,6 +63,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             versione: VERSIONE,
             portatile: false,
             aggiornamenti_disponibili: false,
+            confronto: None,
         },
         None => StatoApp {
             modalita: "cliente",
@@ -69,6 +72,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             versione: VERSIONE,
             portatile: false,
             aggiornamenti_disponibili: false,
+            confronto: None,
         },
     }
 }
@@ -133,7 +137,8 @@ mod test {
                 "motivo_licenza": null,
                 "versione": "0.3.0",
                 "portatile": false,
-                "aggiornamenti_disponibili": false
+                "aggiornamenti_disponibili": false,
+                "confronto": null
             })
         );
     }
@@ -147,6 +152,20 @@ mod test {
         assert!(!s.portatile);
         s.portatile = true;
         assert_eq!(serde_json::to_value(&s).unwrap()["portatile"], true);
+    }
+
+    #[test]
+    fn stato_app_espone_confronto() {
+        let mut s = stato_da(EsitoRicerca {
+            licenza: None,
+            motivo: None,
+        });
+        assert_eq!(s.confronto, None);
+        s.confronto = Some("20261206-101500-ab12".into());
+        assert_eq!(
+            serde_json::to_value(&s).unwrap()["confronto"],
+            "20261206-101500-ab12"
+        );
     }
 
     #[test]

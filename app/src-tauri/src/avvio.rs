@@ -105,6 +105,30 @@ pub fn portatile(cartella_exe: &Path) -> bool {
     cartella_exe.join("portatile").is_file()
 }
 
+/// L'id di una sessione del motore (`Test-CCSessionId`): `^\d{8}-\d{6}-[A-Za-z0-9]{4}$`. Finisce in un
+/// percorso e in una riga di comando: niente altro.
+pub fn id_sessione_valido(id: &str) -> bool {
+    let b = id.as_bytes();
+    let cifre = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    b.len() == 20
+        && cifre(0..8)
+        && b[8] == b'-'
+        && cifre(9..15)
+        && b[15] == b'-'
+        && b[16..].iter().all(u8::is_ascii_alphanumeric)
+}
+
+/// La sessione da confrontare se l'app e' stata aperta con `--confronto <id>` (dalla riapertura dopo il
+/// riavvio). `args` come `std::env::args()`, con l'eseguibile per primo. Qualsiasi altra cosa: None.
+pub fn sessione_da_argomenti(args: &[String]) -> Option<String> {
+    match args {
+        [_exe, opzione, id] if opzione == "--confronto" && id_sessione_valido(id) => {
+            Some(id.clone())
+        }
+        _ => None,
+    }
+}
+
 /// Il messaggio se la pagina di WebView2 non si apre: l'indirizzo da scrivere a mano.
 pub fn testo_installa_non_riuscito() -> String {
     format!("Non si riesce ad aprire la pagina per installare WebView2. Indirizzo:\n{URL_WEBVIEW2}")
@@ -216,6 +240,44 @@ mod test {
         // Una cartella con quel nome non e' il marcatore.
         std::fs::create_dir(d.path().join("portatile")).unwrap();
         assert!(!portatile(d.path()));
+    }
+
+    fn argomenti(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn argomento_confronto_valido() {
+        assert_eq!(
+            sessione_da_argomenti(&argomenti(&[
+                "vm-clearcheck.exe",
+                "--confronto",
+                "20261206-101500-Ab12"
+            ])),
+            Some("20261206-101500-Ab12".to_string())
+        );
+        assert!(id_sessione_valido("20261206-101500-ab12"));
+    }
+
+    #[test]
+    fn argomento_confronto_non_valido_ignorato() {
+        for a in [
+            &["exe", "--confronto", "../x"][..],
+            &["exe", "--confronto"],
+            &["exe", "--altro", "20261206-101500-ab12"],
+            &["exe"],
+            &[],
+            &["exe", "--confronto", "20261206-101500-ab12", "--altro"],
+            &["exe", "--confronto", "20261206-101500-ab1"],
+            &["exe", "--confronto", "20261206-101500-ab12\n"],
+            &["exe", "--confronto", "20261206-101500-ab1\\"],
+            &["exe", "--confronto", "2026120a-101500-ab12"],
+            &["exe", "--confronto", "20261206-101500-ab12 "],
+            &["exe", "--confronto", "20261206-101500-àb1"],
+            &["exe", "--confronto", "20261206_101500-ab12"],
+        ] {
+            assert_eq!(sessione_da_argomenti(&argomenti(a)), None, "{a:?}");
+        }
     }
 
     #[test]

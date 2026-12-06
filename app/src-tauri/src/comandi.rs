@@ -21,6 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::aggiornamenti::disponibili;
 use crate::avvio::portatile;
 use crate::chiavetta::{copia_dalla_busta, nome_computer};
+use crate::riapertura::{dopo_applica, riapri_dopo_riavvio};
 use crate::stato::{stato_da, StatoApp};
 
 /// Lo stato della licenza, deciso all'avvio e a ogni `ricarica_licenza`, con la chiave pubblica
@@ -48,7 +49,12 @@ impl Licenza {
     fn scrivi(&self, mut stato: StatoApp) -> StatoApp {
         stato.aggiornamenti_disponibili =
             disponibili(stato.modalita, stato.portatile, &self.chiave_aggiornamenti);
-        *self.stato.lock().unwrap_or_else(|e| e.into_inner()) = stato.clone();
+        let mut attuale = self.stato.lock().unwrap_or_else(|e| e.into_inner());
+        // La sessione da confrontare viene dagli argomenti dell'avvio: ricaricare la licenza non la cambia.
+        if stato.confronto.is_none() {
+            stato.confronto = attuale.confronto.clone();
+        }
+        *attuale = stato.clone();
         stato
     }
 }
@@ -145,6 +151,10 @@ pub async fn motore(
         });
         let esito = r.and_then(|r| {
             let mut busta = esegui_bloccante(&script, &r, &contesto)?;
+            // Misura "dopo" al prossimo accesso: l'app si riapre una volta sul confronto (non portatile).
+            if matches!(r, Richiesta::Applica { .. }) {
+                dopo_applica(&mut busta, portatile, riapri_dopo_riavvio);
+            }
             if portatile {
                 let sessione = match &r {
                     Richiesta::Report { sessione, .. } => Some(sessione.as_str()),
@@ -915,7 +925,27 @@ mod test {
             versione: crate::stato::VERSIONE,
             portatile,
             aggiornamenti_disponibili: false,
+            confronto: None,
         }
+    }
+
+    #[test]
+    fn ricaricando_la_licenza_resta_il_confronto() {
+        let mut iniziale = stato_tecnico(false);
+        iniziale.confronto = Some("20261206-101500-ab12".into());
+        let licenza = Licenza::nuova(iniziale, String::new());
+        let cliente = crate::stato::stato_da(licenza::EsitoRicerca {
+            licenza: None,
+            motivo: None,
+        });
+        assert_eq!(
+            licenza.scrivi(cliente).confronto.as_deref(),
+            Some("20261206-101500-ab12")
+        );
+        assert_eq!(
+            licenza.leggi().confronto.as_deref(),
+            Some("20261206-101500-ab12")
+        );
     }
 
     #[test]

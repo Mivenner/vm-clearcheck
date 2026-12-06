@@ -7,6 +7,7 @@ import { giorno } from './formato.js';
 import { vaiA } from './schermate-cliente.js';
 import './storico.js';
 import './schermate-tecnico.js';
+import './confronto.js';
 
 const STATO_PREDEFINITO = { modalita: 'cliente', tecnico: null, motivo_licenza: null };
 // Il motivo che Rust da' quando non c'e' nessuna licenza: non e' un problema, quindi niente avviso.
@@ -72,7 +73,8 @@ export async function avvia() {
   }
   const ctx = { flusso: creaFlusso(), stato, dati: {} };
   disegnaBarra(ctx);
-  vaiA(ctx, casa(stato));
+  // Riaperta dopo il riavvio (--confronto <id>, deciso in Rust): prima il confronto prima/dopo.
+  vaiA(ctx, stato?.confronto ? 'confronto' : casa(stato));
   return ctx;
 }
 
