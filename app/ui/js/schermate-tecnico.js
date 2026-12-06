@@ -10,6 +10,7 @@ import {
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
 import { mentreOccupato } from './occupato.js';
+import { aggiornamentiDisponibili } from './aggiornamenti.js';
 
 const MAX_CLIENTE = 80;
 // Limiti del motore: Invoke-CCNetMonitor accetta da 1 a 720 minuti e almeno 10 secondi di intervallo.
@@ -366,13 +367,16 @@ const TESSERE = [
   { titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
   { titolo: 'Storico', passo: 'storico', nota: 'Modifiche fatte e ripristino.' },
 ];
+// Solo con stato.aggiornamenti_disponibili (Tecnico, app installata, chiave dell'updater presente).
+const TESSERA_AGGIORNAMENTI = { titolo: 'Aggiornamenti', passo: 'tecnico-aggiornamenti', nota: 'Nuove versioni di VM ClearCheck.' };
 
 function schermataHome(ctx) {
   const t = ctx.stato?.tecnico;
+  const tessere = aggiornamentiDisponibili(ctx.stato) ? [...TESSERE, TESSERA_AGGIORNAMENTI] : TESSERE;
   return el('section', { class: 'schermata tecnico home-tecnico' },
     el('h1', {}, 'Home tecnico'),
     t ? el('p', { class: 'nota' }, `Licenza di ${t.nome} (${t.id}), valida fino al ${giorno(t.scadenza)}.`) : null,
-    el('ul', { class: 'tessere' }, TESSERE.map((x) => el('li', { class: 'tessera' },
+    el('ul', { class: 'tessere' }, tessere.map((x) => el('li', { class: 'tessera' },
       bottone(x.titolo, () => vaiA(ctx, x.passo)),
       el('p', { class: 'nota' }, x.nota)))));
 }

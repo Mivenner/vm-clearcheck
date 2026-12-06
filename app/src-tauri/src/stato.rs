@@ -26,6 +26,9 @@ pub struct StatoApp {
     pub versione: &'static str,
     /// Versione portatile (c'e' il file `portatile` accanto all'exe).
     pub portatile: bool,
+    /// Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
+    /// degli aggiornamenti lo ricontrollano.
+    pub aggiornamenti_disponibili: bool,
 }
 
 impl StatoApp {
@@ -57,6 +60,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             motivo_licenza: None,
             versione: VERSIONE,
             portatile: false,
+            aggiornamenti_disponibili: false,
         },
         None => StatoApp {
             modalita: "cliente",
@@ -64,6 +68,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             motivo_licenza: Some(esito.motivo.unwrap_or_else(|| NESSUNA_LICENZA.to_string())),
             versione: VERSIONE,
             portatile: false,
+            aggiornamenti_disponibili: false,
         },
     }
 }
@@ -127,7 +132,8 @@ mod test {
                 "tecnico": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
                 "motivo_licenza": null,
                 "versione": "0.3.0",
-                "portatile": false
+                "portatile": false,
+                "aggiornamenti_disponibili": false
             })
         );
     }

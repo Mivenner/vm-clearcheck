@@ -18,24 +18,38 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::aggiornamenti::disponibili;
 use crate::avvio::portatile;
 use crate::chiavetta::{copia_dalla_busta, nome_computer};
 use crate::stato::{stato_da, StatoApp};
 
-/// Lo stato della licenza, deciso all'avvio e a ogni `ricarica_licenza`.
-pub struct Licenza(Mutex<StatoApp>);
+/// Lo stato della licenza, deciso all'avvio e a ogni `ricarica_licenza`, con la chiave pubblica
+/// dell'updater letta dalla configurazione all'avvio: da qui `aggiornamenti_disponibili`.
+pub struct Licenza {
+    stato: Mutex<StatoApp>,
+    chiave_aggiornamenti: String,
+}
 
 impl Licenza {
-    pub fn nuova(stato: StatoApp) -> Self {
-        Licenza(Mutex::new(stato))
+    pub fn nuova(stato: StatoApp, chiave_aggiornamenti: String) -> Self {
+        let licenza = Licenza {
+            stato: Mutex::new(stato.clone()),
+            chiave_aggiornamenti,
+        };
+        licenza.scrivi(stato);
+        licenza
     }
 
-    fn leggi(&self) -> StatoApp {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    pub fn leggi(&self) -> StatoApp {
+        self.stato.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn scrivi(&self, stato: StatoApp) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = stato;
+    /// Salva lo stato con `aggiornamenti_disponibili` deciso qui e lo restituisce.
+    fn scrivi(&self, mut stato: StatoApp) -> StatoApp {
+        stato.aggiornamenti_disponibili =
+            disponibili(stato.modalita, stato.portatile, &self.chiave_aggiornamenti);
+        *self.stato.lock().unwrap_or_else(|e| e.into_inner()) = stato.clone();
+        stato
     }
 }
 
@@ -107,8 +121,7 @@ pub async fn ricarica_licenza(licenza: State<'_, Licenza>) -> Result<StatoApp, S
     let stato = tauri::async_runtime::spawn_blocking(cerca_licenza)
         .await
         .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))?;
-    licenza.scrivi(stato.clone());
-    Ok(stato)
+    Ok(licenza.scrivi(stato))
 }
 
 #[tauri::command]
@@ -888,5 +901,56 @@ mod test {
         } else {
             PathBuf::from(p.replacen("C:", "", 1))
         }
+    }
+
+    fn stato_tecnico(portatile: bool) -> StatoApp {
+        StatoApp {
+            modalita: "tecnico",
+            tecnico: Some(crate::stato::Tecnico {
+                nome: "Mario Rossi".into(),
+                id: "VM-0001".into(),
+                scadenza: "2027-12-31".into(),
+            }),
+            motivo_licenza: None,
+            versione: crate::stato::VERSIONE,
+            portatile,
+            aggiornamenti_disponibili: false,
+        }
+    }
+
+    #[test]
+    fn licenza_decide_aggiornamenti_in_rust() {
+        let chiave = "dW50cnVzdGVkIGNvbW1lbnQ=".to_string();
+        assert!(
+            Licenza::nuova(stato_tecnico(false), chiave.clone())
+                .leggi()
+                .aggiornamenti_disponibili
+        );
+        assert!(
+            !Licenza::nuova(stato_tecnico(true), chiave.clone())
+                .leggi()
+                .aggiornamenti_disponibili
+        );
+        assert!(
+            !Licenza::nuova(stato_tecnico(false), String::new())
+                .leggi()
+                .aggiornamenti_disponibili
+        );
+        // Un flag acceso da fuori non conta: lo ricalcola sempre Licenza.
+        let mut acceso = stato_tecnico(false);
+        acceso.aggiornamenti_disponibili = true;
+        assert!(
+            !Licenza::nuova(acceso, " ".into())
+                .leggi()
+                .aggiornamenti_disponibili
+        );
+        // Ricaricando la licenza (es. ora Cliente) il flag segue lo stato nuovo.
+        let licenza = Licenza::nuova(stato_tecnico(false), chiave);
+        let cliente = crate::stato::stato_da(licenza::EsitoRicerca {
+            licenza: None,
+            motivo: None,
+        });
+        assert!(!licenza.scrivi(cliente).aggiornamenti_disponibili);
+        assert!(!licenza.leggi().aggiornamenti_disponibili);
     }
 }

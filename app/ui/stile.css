@@ -206,3 +206,4 @@ button.risposta[aria-pressed="true"] .nota { color: var(--notte); }
     scroll-behavior: auto !important;
   }
 }
+.note-versione { white-space: pre-line; }

@@ -49,6 +49,30 @@ GitHub imposta i segreti del repository (Settings, Secrets and variables, Action
 
 `firma.ps1` lancia `signtool sign /fd sha256 /tr <timestamp> /td sha256 <argomenti> <file>` e restituisce il codice di `signtool`.
 
+### Aggiornamenti
+
+Solo in modalita' **Tecnico** e solo nell'app installata (mai nella portatile): nella home tecnico c'e' la tessera
+**Aggiornamenti**. L'app non controlla mai da sola: si collega a GitHub solo quando premi **Cerca aggiornamenti**.
+Se c'e' una versione nuova la mostra con le note; **Installa e riavvia** (dopo una conferma) scarica il pacchetto,
+ne verifica la firma, lo installa e riapre l'app. I pacchetti vengono da GitHub Releases
+(`https://github.com/Mivenner/vm-clearcheck/releases/latest/download/latest.json`) e sono firmati con la chiave
+dell'updater di Tauri: un pacchetto con una firma diversa viene rifiutato.
+
+Finche' in `app/src-tauri/tauri.conf.json` la chiave pubblica (`plugins.updater.pubkey`) e' vuota, la tessera non
+compare e i comandi rispondono `Aggiornamenti non disponibili in questa versione.` Per attivarli (una volta sola):
+
+1. genera la coppia di chiavi **fuori dal repository**, con una password:
+   `cd app && npx tauri signer generate -w C:\chiavi\vmcc-updater.key` (il percorso e' un esempio: non dentro il repository);
+2. in GitHub (Settings, Secrets and variables, Actions) crea i segreti `TAURI_SIGNING_PRIVATE_KEY` (il contenuto del
+   file `.key`, la chiave privata) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (la password scelta). La chiave privata non
+   va mai nel repository;
+3. incolla la chiave pubblica (il contenuto del file `.key.pub`) in `plugins.updater.pubkey` di
+   `app/src-tauri/tauri.conf.json` e fai il commit: la chiave pubblica non e' un segreto.
+
+I pacchetti per l'updater (`.sig` e `latest.json`) li prepara il workflow di rilascio, che usa i due segreti; la
+build normale dell'app non li crea (`bundle.createUpdaterArtifacts` e' `false` in `tauri.conf.json`, perche' senza
+`TAURI_SIGNING_PRIVATE_KEY` la build fallirebbe).
+
 ### Cliente e Tecnico
 
 - **Cliente** (sempre all'avvio, se non c'e' una licenza valida): un percorso guidato per chi non e' esperto. Mike

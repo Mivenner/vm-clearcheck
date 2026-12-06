@@ -3,6 +3,7 @@
 // In release niente finestra della console dietro all'app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod aggiornamenti;
 mod avvio;
 mod chiavetta;
 mod comandi;
@@ -16,10 +17,19 @@ fn main() {
     if !avvio::webview2_presente() {
         std::process::exit(fallback::esegui_fallback(&comandi::cartella_exe()));
     }
+    let contesto = tauri::generate_context!();
+    // La chiave dell'updater si legge una volta, all'avvio: vuota = niente aggiornamenti. Il plugin
+    // non fa nessuna richiesta di rete da solo (solo i comandi, su clic del tecnico).
+    let chiave_aggiornamenti = aggiornamenti::chiave_da_config(contesto.config());
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(comandi::Licenza::nuova(comandi::cerca_licenza()))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .manage(comandi::Licenza::nuova(
+            comandi::cerca_licenza(),
+            chiave_aggiornamenti,
+        ))
         .invoke_handler(tauri::generate_handler![
             comandi::stato_app,
             comandi::ricarica_licenza,
@@ -27,7 +37,9 @@ fn main() {
             comandi::importa_licenza,
             comandi::apri_percorso,
             comandi::salva_copia,
+            aggiornamenti::cerca_aggiornamento,
+            aggiornamenti::installa_aggiornamento,
         ])
-        .run(tauri::generate_context!())
+        .run(contesto)
         .expect("avvio di VM ClearCheck non riuscito");
 }

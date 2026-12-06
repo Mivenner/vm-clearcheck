@@ -26,3 +26,6 @@ export const salvaCopia = (origine, destinazione) => chiama('salva_copia', { ori
 
 export const scegliFile = (opzioni = {}) => esegui((t) => t.dialog.open(opzioni));
 export const scegliDestinazione = (opzioni = {}) => esegui((t) => t.dialog.save(opzioni));
+// Aggiornamenti: solo su clic del tecnico. Rust li rifiuta se non sono disponibili in questa versione.
+export const cercaAggiornamento = () => chiama('cerca_aggiornamento');
+export const installaAggiornamento = () => chiama('installa_aggiornamento');
