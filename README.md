@@ -17,15 +17,37 @@ connessioni sono le prove di rete, complete nei comandi `rete` e `monitora` e un
 
 L'app (Windows, 64 bit) e' l'interfaccia grafica del motore: chi la usa non vede mai la riga di comando.
 
-### Come averla
+### Installazione
 
-Per ora non c'e' un installatore. L'app si prende dalla build automatica:
+L'installer si prende dalla build automatica:
 
 1. su GitHub apri **Actions**, workflow **App**, l'ultima esecuzione riuscita del ramo che ti interessa;
-2. in fondo alla pagina, in **Artifacts**, scarica `vm-clearcheck-app` (uno zip);
-3. estrai lo zip in una cartella (anche su una chiavetta). Dentro ci sono `vm-clearcheck.exe` e la cartella `motore\`:
-   **devono restare insieme**, nella stessa cartella. Senza `motore\` accanto l'app non funziona;
-4. avvia `vm-clearcheck.exe`. Serve WebView2, gia' presente in Windows 11 e nei Windows 10 aggiornati.
+2. in fondo alla pagina, in **Artifacts**, scarica `vm-clearcheck-installer` (uno zip con il file `...-setup.exe`);
+3. avvia il file `...-setup.exe` (servono i diritti di amministratore: l'installazione e' per tutti gli utenti del PC).
+   Il programma si installa in `C:\Program Files\VM ClearCheck\`, in italiano;
+4. se manca WebView2 (gia' presente in Windows 11 e nei Windows 10 aggiornati) l'installer lo scarica e lo installa: serve la rete.
+
+La disinstallazione non cancella mai `%ProgramData%\VM ClearCheck\`: li' ci sono i backup per annullare le modifiche.
+
+### Versione portatile
+
+Per la chiavetta: dalla stessa pagina scarica `vm-clearcheck-portatile` (uno zip) ed estrailo in una cartella, anche su una chiavetta. Dentro ci sono
+`vm-clearcheck.exe`, la cartella `motore\`, il file vuoto `portatile` e `LEGGIMI.txt`: devono restare insieme, nella stessa cartella.
+Senza `motore\` accanto l'app non funziona; senza il file `portatile` non lavora in modalita' portatile. I report si copiano anche
+in `dati\report\` accanto all'exe. Non cerca aggiornamenti.
+
+### Firma del codice
+
+La prima versione esce non firmata (Windows SmartScreen puo' mostrare un avviso). La pipeline e' gia' pronta: `scripts/firma.ps1` e' il
+`signCommand` di Tauri e, senza segreti, scrive `Firma non configurata: <file> non firmato.` e non fa nulla. Per attivare la firma, in
+GitHub imposta i segreti del repository (Settings, Secrets and variables, Actions):
+
+- `VMCC_FIRMA` = `1` (accende la firma);
+- `VMCC_FIRMA_TIMESTAMP` = l'indirizzo del server di marca temporale (per Azure Artifact Signing, `http://timestamp.acs.microsoft.com`);
+- `VMCC_FIRMA_ARGOMENTI` = gli argomenti di `signtool` per il certificato o per Azure Artifact Signing (per esempio `/f certificato.pfx /p password`,
+  oppure `/dlib ... /dmdf ...`); `signtool` deve essere disponibile sul runner.
+
+`firma.ps1` lancia `signtool sign /fd sha256 /tr <timestamp> /td sha256 <argomenti> <file>` e restituisce il codice di `signtool`.
 
 ### Cliente e Tecnico
 

@@ -4,7 +4,7 @@ use licenza::EsitoRicerca;
 use motore_client::{Contesto, Modalita};
 use serde::Serialize;
 
-pub const VERSIONE: &str = "0.2.0";
+pub const VERSIONE: &str = "0.3.0";
 
 const NESSUNA_LICENZA: &str = "Nessuna licenza tecnico trovata.";
 
@@ -88,7 +88,7 @@ mod test {
             s.motivo_licenza.as_deref(),
             Some("Nessuna licenza tecnico trovata.")
         );
-        assert_eq!(s.versione, "0.2.0");
+        assert_eq!(s.versione, "0.3.0");
         assert_eq!(s.contesto().modalita, Modalita::Cliente);
         assert_eq!(s.contesto().tecnico, None);
     }
@@ -126,7 +126,7 @@ mod test {
                 "modalita": "tecnico",
                 "tecnico": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
                 "motivo_licenza": null,
-                "versione": "0.2.0",
+                "versione": "0.3.0",
                 "portatile": false
             })
         );
