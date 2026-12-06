@@ -45,7 +45,7 @@ GitHub imposta i segreti del repository (Settings, Secrets and variables, Action
 - `VMCC_FIRMA` = `1` (accende la firma);
 - `VMCC_FIRMA_TIMESTAMP` = l'indirizzo del server di marca temporale (per Azure Artifact Signing, `http://timestamp.acs.microsoft.com`);
 - `VMCC_FIRMA_ARGOMENTI` = gli argomenti di `signtool` per il certificato o per Azure Artifact Signing (per esempio `/f certificato.pfx /p password`,
-  oppure `/dlib ... /dmdf ...`); `signtool` deve essere disponibile sul runner.
+  oppure `/dlib ... /dmdf ...`); `signtool` deve essere disponibile sul runner. `VMCC_FIRMA_ARGOMENTI` si divide sugli spazi: gli argomenti non possono contenere spazi (niente percorsi con spazi). Con `VMCC_FIRMA=1`, se `signtool` manca, il timestamp e' vuoto o la firma fallisce, la build fallisce.
 
 `firma.ps1` lancia `signtool sign /fd sha256 /tr <timestamp> /td sha256 <argomenti> <file>` e restituisce il codice di `signtool`.
 

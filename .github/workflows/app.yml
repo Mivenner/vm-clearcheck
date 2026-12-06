@@ -96,6 +96,7 @@ jobs:
             Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $motore) { throw 'motore\clearcheck.ps1 non trovato ne'' in motore\ ne'' in resources\motore\' }
           Write-Host "Motore trovato: $motore"
+          if (Test-Path (Join-Path $dir 'portatile')) { throw 'il marcatore portatile non deve stare nell''installazione' }
           $out = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $motore -Comando report-diagnosi -Secondi 3
           if ($LASTEXITCODE -ne 0) { throw "report-diagnosi: codice $LASTEXITCODE`n$out" }
           $busta = ($out -join "`n") | ConvertFrom-Json
