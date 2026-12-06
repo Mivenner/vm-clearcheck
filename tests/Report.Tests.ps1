@@ -201,3 +201,25 @@ Describe 'Misura dopo il riavvio dopo applica' {
         (Get-CCMisuraRecente).processi | Should -Be 2
     }
 }
+
+Describe 'Invoke-CCReportDiagnosi' {
+    It 'il report di diagnosi contiene la diagnosi rete e i consigli' {
+        Mock -ModuleName VMClearCheck Get-CCMeasure { [pscustomobject]@{ data = '2026-12-04T10:00:00'; avvio_s = $null; avvio_principale_s = $null; ram_usata_pct = 50; ram_totale_gb = 8; processi = 100; avvio_attivi = 5; servizi_automatici_attivi = 40; spazio_libero_gb = 100; spazio_libero_pct = 50; rete = $null } }
+        Mock -ModuleName VMClearCheck Invoke-CCNetDiagnosi { [pscustomobject]@{ risultati = @(New-CCResult -Categoria 'Rete' -Titolo 'Proxy di prova' -Stato 'WARN' -Messaggio 'Un proxy e acceso.'); dati = [pscustomobject]@{}; suggerimenti = @() } }
+        Mock -ModuleName VMClearCheck Get-CCOldPcAdvice { @(New-CCResult -Categoria 'PC vecchio' -Titolo 'Disco lento di prova' -Stato 'WARN' -Messaggio 'Passare a un SSD.') }
+        Mock -ModuleName VMClearCheck Register-CCAfterReboot { throw 'non deve registrare nulla' }
+        $r = Invoke-CCReportDiagnosi -Secondi 1 -Cliente 'Mario Rossi'
+        Test-CCSessionId -Id $r.sessione | Should -BeTrue
+        $h = [System.IO.File]::ReadAllText($r.html)
+        $h | Should -Match 'Proxy di prova'
+        $h | Should -Match 'Disco lento di prova'
+        $s = Get-CCSession -Id $r.sessione
+        @($s.voci).Count | Should -Be 0
+        $s.descrizione | Should -Be 'diagnosi senza modifiche'
+        @($s.diagnosi).Count | Should -Be 2
+        $st = @(Get-CCStorico | Where-Object { $_.id -eq $r.sessione })
+        $st.Count | Should -Be 1
+        $st[0].azioni | Should -Be 0
+        Should -Not -Invoke -ModuleName VMClearCheck -CommandName Register-CCAfterReboot
+    }
+}

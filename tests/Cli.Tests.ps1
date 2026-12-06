@@ -205,6 +205,42 @@ Describe 'CLI uscita su file e importa-licenza' {
             (Get-FileHash -LiteralPath $dest).Hash | Should -Be (Get-FileHash -LiteralPath $f).Hash
         }
     }
+    It 'report-diagnosi senza admin esce con 3' {
+        if (Test-SupportoAdmin) { Set-ItResult -Skipped -Because 'il test gira da amministratore'; return }
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'report-diagnosi', '-Secondi', '1')
+        $r.Codice | Should -Be 3
+        $j = $r.Testo | ConvertFrom-Json
+        $j.ok | Should -BeFalse
+        ($j.errori -join ' ') | Should -Match 'diritti di amministratore'
+    }
+    It 'report-diagnosi crea una sessione senza voci e il report' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'report-diagnosi', '-Secondi', '1', '-Cliente', 'Mario Rossi', '-Semplice')
+        $r.Codice | Should -BeIn 0, 1, 2 -Because $r.Testo
+        $j = $r.Testo | ConvertFrom-Json
+        $j.ok | Should -BeTrue
+        $script:DiagId = [string]$j.dati.sessione
+        Test-CCSessionId -Id $script:DiagId | Should -BeTrue
+        Test-Path -LiteralPath $j.dati.html | Should -BeTrue
+        Test-Path -LiteralPath $j.dati.json | Should -BeTrue
+        $sess = Get-Content -LiteralPath (Join-Path $script:Dati "sessioni\$($script:DiagId)\sessione.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        @($sess.voci).Count | Should -Be 0
+        $sess.descrizione | Should -Be 'diagnosi senza modifiche'
+        $sess.misura_prima | Should -Not -BeNullOrEmpty
+        @($sess.diagnosi).Count | Should -BeGreaterThan 0
+    }
+    It 'report-diagnosi compare nello storico con zero voci' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $script:DiagId | Should -Not -BeNullOrEmpty
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'sessioni')
+        $r.Codice | Should -Be 0
+        $j = $r.Testo | ConvertFrom-Json
+        @($j.dati.avvisi).Count | Should -Be 0
+        $x = @($j.dati.sessioni | Where-Object { $_.id -eq $script:DiagId })
+        $x.Count | Should -Be 1
+        $x[0].azioni | Should -Be 0
+        @($x[0].voci).Count | Should -Be 0
+    }
     It 'Write-CCUscitaFile non scrive ne cancella se la radice dati non e protetta' {
         if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
         $radice = New-TestPercorsoDati 'nonprot-'
