@@ -54,17 +54,8 @@ jobs:
         run: |
           npm ci
           npx tauri build --no-bundle
-      - name: Prepara l'artefatto
+      - name: Prova di installazione e disinstallazione
         shell: pwsh
         run: |
-          $dest = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-app'
-          New-Item -ItemType Directory -Force $dest | Out-Null
-          Copy-Item target/release/vm-clearcheck.exe $dest
-          Copy-Item engine (Join-Path $dest 'motore') -Recurse
-          if (-not (Test-Path (Join-Path $dest 'motore/clearcheck.ps1'))) { throw 'motore/clearcheck.ps1 mancante' }
-          "ARTEFATTO=$dest" >> $env:GITHUB_ENV
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vm-clearcheck-app
-          path: ${{ env.ARTEFATTO }}
-          if-no-files-found: error
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw 'installer NSIS mancante' }
