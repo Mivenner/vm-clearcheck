@@ -118,14 +118,20 @@ emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
 I rilasci li crea Mike da GitHub, mai a mano dalla riga di comando:
 
 1. porta `version` in `app/src-tauri/tauri.conf.json` al numero del rilascio e fai il commit;
-2. in GitHub: Releases, **Draft a new release**, scegli o crea il tag `vX.Y.Z` (per esempio `v0.3.0`);
-3. il workflow `Rilascio` (`.github/workflows/release.yml`) parte dal tag. Controlla che il tag senza la `v` sia uguale
-   a `version` (altrimenti si ferma con `La versione del tag (X) non corrisponde a tauri.conf.json (Y).`), esegue tutti
-   i test, costruisce l'installer NSIS e prepara una **bozza** con l'installer, lo zip portatile
-   `vm-clearcheck-<versione>-portatile.zip` e, solo se esiste il segreto `TAURI_SIGNING_PRIVATE_KEY`, anche i pacchetti
-   dell'updater (`.sig` e `latest.json`). Senza quel segreto la build funziona lo stesso, senza `latest.json`;
-4. controlla la bozza (file allegati, note) e pubblicala. Gli eseguibili restano non firmati finche' non configuri i
-   segreti `VMCC_FIRMA*` (vedi "Firma del codice").
+2. in GitHub: Releases, **Draft a new release**, scrivi un tag nuovo `vX.Y.Z` (per esempio `v0.3.0`), spunta
+   **Set as a pre-release** e **Publish release**. Il tag nasce solo alla pubblicazione (con "Save draft" non succede
+   nulla) e la sua creazione fa partire il workflow `Rilascio` (`.github/workflows/release.yml`);
+3. il workflow controlla che il tag senza la `v` sia uguale a `version` (altrimenti si ferma con `La versione del tag
+   (X) non corrisponde a tauri.conf.json (Y).`), esegue tutti i test, costruisce l'installer NSIS e **allega a quel
+   rilascio** l'installer, lo zip portatile `vm-clearcheck-<versione>-portatile.zip` e, solo se esiste il segreto
+   `TAURI_SIGNING_PRIVATE_KEY`, anche i pacchetti dell'updater (`.sig` e `latest.json`). Senza quel segreto la build
+   funziona lo stesso, senza `latest.json`;
+4. controlla gli allegati e le note, poi togli la spunta di pre-release: da quel momento il rilascio e' il piu'
+   recente (`releases/latest`) e l'updater lo vede. Finche' e' pre-release nessuna app installata lo trova. Gli
+   eseguibili restano non firmati finche' non configuri i segreti `VMCC_FIRMA*` (vedi "Firma del codice").
+
+Avviare il workflow a mano (Actions, Rilascio, Run workflow) con `prova` spento serve solo per rifare gli allegati di un
+tag che esiste gia': se il tag non esiste fallisce con `Il tag vX non esiste: crealo prima su GitHub.`
 
 Un push che modifica `release.yml` su un ramo `claude/**` fa solo una prova: costruisce e controlla le versioni, senza
 creare rilasci ne' caricare file.

@@ -1,7 +1,9 @@
 name: Rilascio
 
-# Un tag vX.Y.Z (creato da GitHub: Releases, Draft a new release) costruisce una BOZZA di rilascio con
-# l'installer NSIS, i pacchetti dell'updater (solo se esiste il segreto TAURI_SIGNING_PRIVATE_KEY) e lo zip portatile.
+# Mike crea da GitHub un rilascio con un tag nuovo vX.Y.Z, spuntato "Set as a pre-release", e lo pubblica: il tag fa
+# partire questo workflow, che allega a quel rilascio l'installer NSIS, i pacchetti dell'updater (solo se esiste il
+# segreto TAURI_SIGNING_PRIVATE_KEY) e lo zip portatile. Mike controlla gli allegati e toglie "pre-release": solo
+# allora il rilascio diventa "latest" e l'updater lo vede (releases/latest ignora i pre-release).
 # Con "prova" (avvio manuale con prova=true) si costruisce e si controllano le versioni, senza creare nulla.
 on:
   push:
@@ -47,9 +49,23 @@ jobs:
           else { $tag = 'v' + (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version }
           # Solo un tag vero (o un avvio manuale con prova=false) crea la bozza; ogni altro caso e' una prova.
           $prova = -not $daTag -and -not (($env:EVENTO -eq 'workflow_dispatch') -and ($env:PROVA_INPUT -eq 'false'))
+          if (-not $prova -and -not $daTag) {
+            # Avvio manuale non in prova: il tag deve esistere gia' (lo crea Mike da GitHub), altrimenti non si costruisce nulla.
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "::error::Il tag $tag non esiste: crealo prima su GitHub."
+              exit 1
+            }
+          }
           "TAG=$tag" >> $env:GITHUB_ENV
+          "DA_TAG_ESISTENTE=$((-not $prova -and -not $daTag).ToString().ToLower())" >> $env:GITHUB_ENV
           "PROVA=$($prova.ToString().ToLower())" >> $env:GITHUB_ENV
           Write-Host "Tag: $tag - prova: $prova"
+      - name: Prende il codice esatto del tag (avvio manuale)
+        if: env.DA_TAG_ESISTENTE == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - name: Controlla che il tag corrisponda alla versione
         shell: pwsh
         run: |
@@ -101,7 +117,7 @@ jobs:
           VMCC_FIRMA_TIMESTAMP: ${{ secrets.VMCC_FIRMA_TIMESTAMP }}
           VMCC_FIRMA_ARGOMENTI: ${{ secrets.VMCC_FIRMA_ARGOMENTI }}
         run: npx tauri build
-      - name: Build e bozza di rilascio
+      - name: Build e allegati al rilascio
         if: env.PROVA != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
@@ -122,7 +138,11 @@ jobs:
             Installer per Windows (`*-setup.exe`) e versione portatile (`*-portatile.zip`, per la chiavetta).
             Gli eseguibili NON sono firmati, a meno che nel repository siano configurati i segreti di firma
             (`VMCC_FIRMA*`): Windows SmartScreen puo' mostrare un avviso all'avvio.
-          releaseDraft: true
+          # Il rilascio esiste gia' (pubblicato da Mike come pre-release): tauri-action lo trova per tag
+          # (getReleaseByTag, solo con releaseDraft false) e ci carica gli allegati. Se mancasse, lo creerebbe
+          # come pre-release, mai come "latest".
+          releaseDraft: false
+          prerelease: true
           includeUpdaterJson: ${{ env.CHIAVE_UPDATER_PRESENTE == 'true' }}
       - name: Zip portatile
         shell: pwsh
