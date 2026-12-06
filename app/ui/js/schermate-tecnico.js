@@ -328,7 +328,7 @@ function schermataReportTecnico(ctx) {
         sostituisci(risultato, riquadroErrore(r.ok ? 'Il report non e\' stato creato.' : r.errori));
         return;
       }
-      sostituisci(risultato, pannelloReport(r.dati.html));
+      sostituisci(risultato, pannelloReport(r.dati.html, r.avvisi));
     });
     sostituisci(corpo,
       el('div', { class: 'modulo' },

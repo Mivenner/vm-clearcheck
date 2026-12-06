@@ -18,6 +18,8 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::avvio::portatile;
+use crate::chiavetta::{copia_dalla_busta, nome_computer};
 use crate::stato::{stato_da, StatoApp};
 
 /// Lo stato della licenza, deciso all'avvio e a ogni `ricarica_licenza`.
@@ -45,12 +47,14 @@ pub fn cerca_licenza() -> StatoApp {
 /// Come [`cerca_licenza`], con la cartella dell'eseguibile gia' nota.
 pub fn cerca_licenza_in(cartella_exe: &Path) -> StatoApp {
     let chiave = licenza::chiave_pubblica_incorporata();
-    stato_da(licenza::cerca(
+    let mut stato = stato_da(licenza::cerca(
         cartella_exe,
         &cartella_dati_predefinita(),
         chiave.as_ref(),
         oggi(),
-    ))
+    ));
+    stato.portatile = portatile(cartella_exe);
+    stato
 }
 
 /// La cartella dell'eseguibile (la chiavetta nella versione portatile). Se non si trova, la
@@ -113,7 +117,9 @@ pub async fn motore(
     licenza: State<'_, Licenza>,
     richiesta: Value,
 ) -> Result<Busta, String> {
-    let contesto = licenza.leggi().contesto();
+    let stato = licenza.leggi();
+    let contesto = stato.contesto();
+    let portatile = stato.portatile;
     let script = script_motore(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         // Profilo e misura "prima" passano al motore in file temporanei: si tolgono sempre dopo la
@@ -124,7 +130,18 @@ pub async fn motore(
             scritti.push(p.clone());
             Ok(p)
         });
-        let esito = r.and_then(|r| esegui_bloccante(&script, &r, &contesto));
+        let esito = r.and_then(|r| {
+            let mut busta = esegui_bloccante(&script, &r, &contesto)?;
+            if portatile {
+                let sessione = match &r {
+                    Richiesta::Report { sessione, .. } => Some(sessione.as_str()),
+                    Richiesta::ReportDiagnosi { .. } => None,
+                    _ => return Ok(busta),
+                };
+                copia_dalla_busta(&mut busta, &cartella_exe(), &nome_computer(), sessione);
+            }
+            Ok(busta)
+        });
         togli_file(&scritti);
         esito
     })

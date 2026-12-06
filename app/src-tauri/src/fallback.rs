@@ -16,6 +16,7 @@ use crate::avvio::{
     html_del_report, scelta_da_codice, script_motore_accanto, testo_dialogo,
     testo_installa_non_riuscito, testo_report_pronto, SceltaFallback, ID_NO, ID_SI, URL_WEBVIEW2,
 };
+use crate::chiavetta::{copia_dalla_busta, nome_computer};
 use crate::comandi::{cerca_licenza_in, esegui_bloccante};
 
 // `scelta_da_codice` usa questi valori senza dipendere da windows-sys.
@@ -41,16 +42,26 @@ pub fn esegui_fallback(cartella_exe: &Path) -> i32 {
 
 /// `report-diagnosi` con la modalita' della licenza (come l'app), poi apre il report.
 fn report_offline(cartella_exe: &Path) -> i32 {
-    let contesto = cerca_licenza_in(cartella_exe).contesto();
+    let stato = cerca_licenza_in(cartella_exe);
+    let contesto = stato.contesto();
+    let contesto_portatile = stato.portatile;
     let script = script_motore_accanto(cartella_exe, Path::is_file);
     let richiesta = Richiesta::ReportDiagnosi {
         cliente: String::new(),
     };
-    match html_del_report(esegui_bloccante(&script, &richiesta, &contesto)) {
+    let busta = esegui_bloccante(&script, &richiesta, &contesto).map(|mut b| {
+        if contesto_portatile {
+            copia_dalla_busta(&mut b, cartella_exe, &nome_computer(), None);
+        }
+        b
+    });
+    // Gli avvisi della copia vanno nel messaggio finale.
+    let avvisi = busta.as_ref().map(|b| b.avvisi.clone()).unwrap_or_default();
+    match html_del_report(busta) {
         Ok(html) => {
             let aperto = apri(html.as_os_str());
             messaggio(
-                &testo_report_pronto(&html, aperto),
+                &testo_report_pronto(&html, aperto, &avvisi),
                 MB_OK | MB_ICONINFORMATION,
             );
             0

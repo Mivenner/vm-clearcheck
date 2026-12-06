@@ -24,6 +24,8 @@ pub struct StatoApp {
     pub tecnico: Option<Tecnico>,
     pub motivo_licenza: Option<String>,
     pub versione: &'static str,
+    /// Versione portatile (c'e' il file `portatile` accanto all'exe).
+    pub portatile: bool,
 }
 
 impl StatoApp {
@@ -54,12 +56,14 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             }),
             motivo_licenza: None,
             versione: VERSIONE,
+            portatile: false,
         },
         None => StatoApp {
             modalita: "cliente",
             tecnico: None,
             motivo_licenza: Some(esito.motivo.unwrap_or_else(|| NESSUNA_LICENZA.to_string())),
             versione: VERSIONE,
+            portatile: false,
         },
     }
 }
@@ -122,9 +126,21 @@ mod test {
                 "modalita": "tecnico",
                 "tecnico": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
                 "motivo_licenza": null,
-                "versione": "0.2.0"
+                "versione": "0.2.0",
+                "portatile": false
             })
         );
+    }
+
+    #[test]
+    fn stato_app_espone_portatile() {
+        let mut s = stato_da(EsitoRicerca {
+            licenza: None,
+            motivo: None,
+        });
+        assert!(!s.portatile);
+        s.portatile = true;
+        assert_eq!(serde_json::to_value(&s).unwrap()["portatile"], true);
     }
 
     #[test]

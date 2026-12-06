@@ -86,13 +86,23 @@ pub fn html_del_report(risposta: Result<Busta, String>) -> Result<PathBuf, Strin
         .ok_or_else(|| "Il motore non ha indicato dove ha salvato il report.".to_string())
 }
 
-/// Il messaggio finale: dove si trova il report (e se non si e' aperto da solo).
-pub fn testo_report_pronto(html: &Path, aperto: bool) -> String {
+/// Il messaggio finale: dove si trova il report (e se non si e' aperto da solo), poi gli avvisi
+/// (la copia sulla chiavetta).
+pub fn testo_report_pronto(html: &Path, aperto: bool, avvisi: &[String]) -> String {
     let mut t = format!("Il report e' pronto. Lo trovi in:\n{}", html.display());
     if !aperto {
         t.push_str("\n\nNon si e' aperto da solo: aprilo da quella cartella.");
     }
+    for a in avvisi {
+        t.push_str("\n\n");
+        t.push_str(a);
+    }
     t
+}
+
+/// Versione portatile: accanto all'exe c'e' il file `portatile`.
+pub fn portatile(cartella_exe: &Path) -> bool {
+    cartella_exe.join("portatile").is_file()
 }
 
 /// Il messaggio se la pagina di WebView2 non si apre: l'indirizzo da scrivere a mano.
@@ -193,12 +203,31 @@ mod test {
     }
 
     #[test]
+    fn portatile_con_file_marcatore() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("portatile"), "").unwrap();
+        assert!(portatile(d.path()));
+    }
+
+    #[test]
+    fn non_portatile_senza_marcatore() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(!portatile(d.path()));
+        // Una cartella con quel nome non e' il marcatore.
+        std::fs::create_dir(d.path().join("portatile")).unwrap();
+        assert!(!portatile(d.path()));
+    }
+
+    #[test]
     fn testo_report_pronto_dice_dove() {
         let html = base().join("report.html");
-        let t = testo_report_pronto(&html, true);
+        let t = testo_report_pronto(&html, true, &[]);
         assert!(t.contains(&html.display().to_string()), "{t}");
         assert!(!t.contains("Non si e' aperto"), "{t}");
-        assert!(testo_report_pronto(&html, false).contains("Non si e' aperto"));
+        assert!(testo_report_pronto(&html, false, &[]).contains("Non si e' aperto"));
+        let avvisi = vec!["Copia del report salvata sulla chiavetta: E:\\dati.".to_string()];
+        assert!(testo_report_pronto(&html, true, &avvisi)
+            .ends_with("\n\nCopia del report salvata sulla chiavetta: E:\\dati."));
         assert!(testo_installa_non_riuscito().contains(URL_WEBVIEW2));
     }
 }

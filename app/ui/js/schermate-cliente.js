@@ -574,7 +574,7 @@ function schermataPrimaDopo(ctx) {
 const nomeFile = (percorso) => String(percorso).split(/[\\/]/).pop();
 
 // Il report pronto con i bottoni Apri e Salva una copia: anche la modalita' Tecnico lo usa.
-export function pannelloReport(html) {
+export function pannelloReport(html, avvisi = []) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
 
   async function prova(operazione, fatto) {
@@ -600,6 +600,7 @@ export function pannelloReport(html) {
         await salvaCopia(html, destinazione);
         return true;
       }, 'Copia salvata.'), { class: 'secondario' })),
+    riquadroAvvisi(avvisi),
     esito);
 }
 
@@ -609,7 +610,7 @@ function schermataReport(ctx) {
   const sezione = el('section', { class: 'schermata report' }, el('h1', {}, 'Il report'), corpo);
 
   function disegna() {
-    sostituisci(corpo, pannelloReport(d.report.html));
+    sostituisci(corpo, pannelloReport(d.report.html, d.avvisiReport));
   }
 
   async function carica() {
@@ -626,6 +627,7 @@ function schermataReport(ctx) {
       return;
     }
     d.report = r.dati;
+    d.avvisiReport = r.avvisi;
     disegna();
   }
 

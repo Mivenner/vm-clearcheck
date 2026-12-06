@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod avvio;
+mod chiavetta;
 mod comandi;
 #[cfg(windows)]
 mod fallback;

@@ -516,6 +516,13 @@ describe('report', () => {
     expect(dialog.save.mock.calls[0][0].filters[0].extensions).toEqual(['html']);
   });
 
+  it('report_mostra_avvisi_della_busta', async () => {
+    const avviso = 'Copia del report salvata sulla chiavetta: E:\\dati\\report\\PC-S1.';
+    risposte.report = busta(fx('report'), { avvisi: [avviso] });
+    await apriReport();
+    expect(schermo().querySelector('.riquadro-avvisi')?.textContent).toContain(avviso);
+  });
+
   it('report_salva_annullato_o_rifiutato', async () => {
     await apriReport();
     dialog.save.mockResolvedValue(null);
