@@ -50,6 +50,10 @@ pub enum Richiesta {
         sessione: String,
         cliente: String,
     },
+    /// Misura, diagnosi e report in un colpo, senza modifiche al PC (il ripiego senza WebView2).
+    ReportDiagnosi {
+        cliente: String,
+    },
     ImportaLicenza {
         percorso: PathBuf,
     },
@@ -126,36 +130,10 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         }
         Richiesta::Report { sessione, cliente } => {
             controlla_sessione(sessione)?;
-            controlla_testo(cliente, "nome del cliente")?;
-            if cliente.chars().count() > CLIENTE_MAX {
-                return Err(ErroreMotore::ParametroNonValido(format!(
-                    "il nome del cliente supera {CLIENTE_MAX} caratteri."
-                )));
-            }
             a.extend(["-Sessione".into(), sessione.clone()]);
-            // Un valore vuoto non si passa mai (powershell.exe -File lo scarterebbe): per il motore
-            // -Cliente e -Tecnico assenti valgono ''.
-            if !cliente.is_empty() {
-                a.extend(["-Cliente".into(), cliente.clone()]);
-            }
-            match c.modalita {
-                // In Cliente il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
-                Modalita::Cliente => a.push("-Semplice".into()),
-                Modalita::Tecnico => {
-                    let nome = c
-                        .tecnico
-                        .as_deref()
-                        .filter(|n| !n.is_empty())
-                        .ok_or_else(|| {
-                            ErroreMotore::ParametroNonValido(
-                                "manca il nome del tecnico nella licenza.".into(),
-                            )
-                        })?;
-                    controlla_testo(nome, "nome del tecnico")?;
-                    a.extend(["-Tecnico".into(), nome.to_string()]);
-                }
-            }
+            aggiungi_cliente_e_tecnico(&mut a, cliente, c)?;
         }
+        Richiesta::ReportDiagnosi { cliente } => aggiungi_cliente_e_tecnico(&mut a, cliente, c)?,
         Richiesta::ImportaLicenza { percorso } => {
             a.extend(["-Licenza".into(), testo_percorso(percorso)?]);
         }
@@ -174,6 +152,7 @@ pub fn richiede_admin(r: &Richiesta) -> bool {
         Richiesta::Applica { .. }
             | Richiesta::Ripristina { .. }
             | Richiesta::Report { .. }
+            | Richiesta::ReportDiagnosi { .. }
             | Richiesta::ImportaLicenza { .. }
     )
 }
@@ -196,8 +175,46 @@ fn nome_comando(r: &Richiesta) -> &'static str {
         Richiesta::Applica { .. } => "applica",
         Richiesta::Ripristina { .. } => "ripristina",
         Richiesta::Report { .. } => "report",
+        Richiesta::ReportDiagnosi { .. } => "report-diagnosi",
         Richiesta::ImportaLicenza { .. } => "importa-licenza",
     }
+}
+
+/// `-Cliente` (se non vuoto) e, per i report, `-Semplice` in Cliente oppure `-Tecnico` (dalla licenza) in Tecnico.
+fn aggiungi_cliente_e_tecnico(
+    a: &mut Vec<String>,
+    cliente: &str,
+    c: &Contesto,
+) -> Result<(), ErroreMotore> {
+    controlla_testo(cliente, "nome del cliente")?;
+    if cliente.chars().count() > CLIENTE_MAX {
+        return Err(ErroreMotore::ParametroNonValido(format!(
+            "il nome del cliente supera {CLIENTE_MAX} caratteri."
+        )));
+    }
+    // Un valore vuoto non si passa mai (powershell.exe -File lo scarterebbe): per il motore
+    // -Cliente e -Tecnico assenti valgono ''.
+    if !cliente.is_empty() {
+        a.extend(["-Cliente".into(), cliente.to_string()]);
+    }
+    match c.modalita {
+        // In Cliente il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
+        Modalita::Cliente => a.push("-Semplice".into()),
+        Modalita::Tecnico => {
+            let nome = c
+                .tecnico
+                .as_deref()
+                .filter(|n| !n.is_empty())
+                .ok_or_else(|| {
+                    ErroreMotore::ParametroNonValido(
+                        "manca il nome del tecnico nella licenza.".into(),
+                    )
+                })?;
+            controlla_testo(nome, "nome del tecnico")?;
+            a.extend(["-Tecnico".into(), nome.to_string()]);
+        }
+    }
+    Ok(())
 }
 
 /// Per il motore un profilo vuoto e nessun profilo sono la stessa cosa: il vuoto non si passa.
@@ -384,6 +401,72 @@ mod test {
         );
     }
 
+    fn report_diagnosi(cliente: &str) -> Richiesta {
+        Richiesta::ReportDiagnosi {
+            cliente: cliente.into(),
+        }
+    }
+
+    #[test]
+    fn report_diagnosi_cliente_semplice_senza_tecnico() {
+        let c = Contesto {
+            modalita: Modalita::Cliente,
+            tecnico: Some("Mario Bianchi".into()),
+        };
+        assert_eq!(
+            argomenti(&report_diagnosi("Bar Rossi"), &c).unwrap(),
+            s(&[
+                "-Comando",
+                "report-diagnosi",
+                "-Modalita",
+                "cliente",
+                "-Cliente",
+                "Bar Rossi",
+                "-Semplice",
+            ])
+        );
+        // Il cliente vuoto non si passa: nessun argomento vuoto.
+        assert_eq!(
+            argomenti(&report_diagnosi(""), &c).unwrap(),
+            s(&[
+                "-Comando",
+                "report-diagnosi",
+                "-Modalita",
+                "cliente",
+                "-Semplice",
+            ])
+        );
+    }
+
+    #[test]
+    fn report_diagnosi_tecnico_usa_nome_licenza() {
+        assert_eq!(
+            argomenti(&report_diagnosi(""), &tecnico()).unwrap(),
+            s(&[
+                "-Comando",
+                "report-diagnosi",
+                "-Modalita",
+                "tecnico",
+                "-Tecnico",
+                "Mario Bianchi",
+            ])
+        );
+        let senza_nome = Contesto {
+            modalita: Modalita::Tecnico,
+            tecnico: None,
+        };
+        assert!(non_valido(argomenti(&report_diagnosi(""), &senza_nome)));
+        assert!(non_valido(argomenti(
+            &report_diagnosi("-Comando"),
+            &tecnico()
+        )));
+    }
+
+    #[test]
+    fn report_diagnosi_richiede_admin() {
+        assert!(richiede_admin(&report_diagnosi("")));
+    }
+
     #[test]
     fn tecnico_senza_nome_rifiutato() {
         let c = Contesto {
@@ -424,6 +507,7 @@ mod test {
                 voce: None,
             },
             report("x"),
+            report_diagnosi("x"),
             Richiesta::ImportaLicenza {
                 percorso: PathBuf::from(LICENZA),
             },
@@ -473,6 +557,7 @@ mod test {
                 "ripristina",
             ),
             (report(""), "report"),
+            (report_diagnosi(""), "report-diagnosi"),
             (
                 Richiesta::ImportaLicenza {
                     percorso: PathBuf::from(LICENZA),
@@ -910,7 +995,7 @@ mod test {
     }
 
     #[test]
-    fn richiede_admin_solo_per_i_quattro() {
+    fn richiede_admin_solo_per_i_comandi_elevati() {
         let admin = [
             Richiesta::Applica {
                 azioni: s(&["a"]),
@@ -922,6 +1007,7 @@ mod test {
                 voce: None,
             },
             report(""),
+            report_diagnosi(""),
             Richiesta::ImportaLicenza {
                 percorso: PathBuf::new(),
             },

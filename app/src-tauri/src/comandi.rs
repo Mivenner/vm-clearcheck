@@ -39,18 +39,27 @@ impl Licenza {
 
 /// Cerca la licenza del tecnico accanto all'eseguibile e nella cartella dati.
 pub fn cerca_licenza() -> StatoApp {
-    let cartella_dati = cartella_dati_predefinita();
-    let cartella_exe = std::env::current_exe()
-        .ok()
-        .and_then(|p| cartella_di(&p))
-        .unwrap_or_else(|| cartella_dati.clone());
+    cerca_licenza_in(&cartella_exe())
+}
+
+/// Come [`cerca_licenza`], con la cartella dell'eseguibile gia' nota.
+pub fn cerca_licenza_in(cartella_exe: &Path) -> StatoApp {
     let chiave = licenza::chiave_pubblica_incorporata();
     stato_da(licenza::cerca(
-        &cartella_exe,
-        &cartella_dati,
+        cartella_exe,
+        &cartella_dati_predefinita(),
         chiave.as_ref(),
         oggi(),
     ))
+}
+
+/// La cartella dell'eseguibile (la chiavetta nella versione portatile). Se non si trova, la
+/// cartella dati: li' non c'e' ne' una licenza accanto all'exe ne' il motore.
+pub fn cartella_exe() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| cartella_di(&p))
+        .unwrap_or_else(cartella_dati_predefinita)
 }
 
 /// La cartella che contiene `file`, senza il prefisso `\\?\` (dunce).
@@ -204,14 +213,18 @@ fn script_motore(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// `<risorse>/motore/clearcheck.ps1` senza il prefisso `\\?\`: `-File` di powershell.exe non lo vuole.
-fn percorso_script(risorse: &Path) -> PathBuf {
+pub(crate) fn percorso_script(risorse: &Path) -> PathBuf {
     dunce::simplified(risorse)
         .join("motore")
         .join("clearcheck.ps1")
 }
 
 #[cfg(windows)]
-fn esegui_bloccante(script: &Path, r: &Richiesta, c: &Contesto) -> Result<Busta, String> {
+pub(crate) fn esegui_bloccante(
+    script: &Path,
+    r: &Richiesta,
+    c: &Contesto,
+) -> Result<Busta, String> {
     let esecutore = motore_client::EsecutoreWindows {
         script: script.to_path_buf(),
         cartella_dati: cartella_dati_predefinita(),

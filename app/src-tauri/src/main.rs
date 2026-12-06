@@ -3,10 +3,18 @@
 // In release niente finestra della console dietro all'app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod avvio;
 mod comandi;
+#[cfg(windows)]
+mod fallback;
 mod stato;
 
 fn main() {
+    // Senza WebView2 la finestra resterebbe bianca: prima ancora del builder, il dialogo nativo.
+    #[cfg(windows)]
+    if !avvio::webview2_presente() {
+        std::process::exit(fallback::esegui_fallback(&comandi::cartella_exe()));
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

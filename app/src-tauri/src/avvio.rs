@@ -1,0 +1,204 @@
+//! Prima di aprire la finestra: c'e' WebView2? Se manca, le scelte del dialogo di ripiego
+//! (`fallback.rs`, solo Windows) e i testi che mostra. Qui niente chiamate a Windows.
+
+// Fuori da Windows il ripiego non c'e': queste funzioni servono solo ai test.
+#![cfg_attr(not(windows), allow(dead_code))]
+
+use std::path::{Path, PathBuf};
+
+use motore_client::Busta;
+
+use crate::comandi::percorso_script;
+
+/// La pagina di Microsoft per scaricare WebView2 (Evergreen Bootstrapper).
+pub const URL_WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+
+/// I valori di `IDYES` e `IDNO` di `MessageBoxW` (controllati in `fallback.rs`).
+pub const ID_SI: i32 = 6;
+pub const ID_NO: i32 = 7;
+
+/// Cosa si fa quando manca WebView2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SceltaFallback {
+    Installa,
+    ReportOffline,
+    Esci,
+}
+
+/// WebView2 e' installato? Si chiede prima di costruire l'app; fuori da Windows c'e' sempre.
+pub fn webview2_presente() -> bool {
+    #[cfg(windows)]
+    {
+        tauri::webview_version().is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+pub fn testo_dialogo() -> &'static str {
+    "Per l'interfaccia grafica serve Microsoft WebView2, che su questo PC manca.\n\nSi': apri la pagina per installarlo (serve internet).\nNo: crea subito un report del PC senza interfaccia (serve il permesso di amministratore).\nAnnulla: esci."
+}
+
+/// La scelta dal codice restituito da `MessageBoxW`: Si' installa, No fa il report, il resto esce.
+pub fn scelta_da_codice(codice: i32) -> SceltaFallback {
+    match codice {
+        ID_SI => SceltaFallback::Installa,
+        ID_NO => SceltaFallback::ReportOffline,
+        _ => SceltaFallback::Esci,
+    }
+}
+
+/// Lo script del motore senza Tauri (niente `resource_dir()` prima del builder). Su Windows Tauri
+/// mette le risorse accanto all'exe (`<exe>\motore\...`, anche nell'installazione NSIS) e la
+/// versione portatile ha lo stesso schema; se li' non c'e', `<exe>\resources\motore\...`. Se non
+/// c'e' nessuno dei due, il primo: l'errore "manca il motore" indica quello.
+pub fn script_motore_accanto(cartella_exe: &Path, esiste: impl Fn(&Path) -> bool) -> PathBuf {
+    let accanto = percorso_script(cartella_exe);
+    if esiste(&accanto) {
+        return accanto;
+    }
+    let in_resources = percorso_script(&cartella_exe.join("resources"));
+    if esiste(&in_resources) {
+        in_resources
+    } else {
+        accanto
+    }
+}
+
+/// Il file html del report dalla risposta del motore, oppure il messaggio d'errore in italiano.
+pub fn html_del_report(risposta: Result<Busta, String>) -> Result<PathBuf, String> {
+    let busta = risposta?;
+    if !busta.ok {
+        return Err(if busta.errori.is_empty() {
+            "Il report non e' stato creato.".to_string()
+        } else {
+            busta.errori.join(" ")
+        });
+    }
+    busta
+        .dati
+        .get("html")
+        .and_then(|h| h.as_str())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| "Il motore non ha indicato dove ha salvato il report.".to_string())
+}
+
+/// Il messaggio finale: dove si trova il report (e se non si e' aperto da solo).
+pub fn testo_report_pronto(html: &Path, aperto: bool) -> String {
+    let mut t = format!("Il report e' pronto. Lo trovi in:\n{}", html.display());
+    if !aperto {
+        t.push_str("\n\nNon si e' aperto da solo: aprilo da quella cartella.");
+    }
+    t
+}
+
+/// Il messaggio se la pagina di WebView2 non si apre: l'indirizzo da scrivere a mano.
+pub fn testo_installa_non_riuscito() -> String {
+    format!("Non si riesce ad aprire la pagina per installare WebView2. Indirizzo:\n{URL_WEBVIEW2}")
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn testo_dialogo_spiega_le_tre_scelte() {
+        let t = testo_dialogo();
+        for parola in ["WebView2", "Si'", "No", "Annulla"] {
+            assert!(t.contains(parola), "{t:?} non contiene {parola:?}");
+        }
+        assert_eq!(
+            t,
+            "Per l'interfaccia grafica serve Microsoft WebView2, che su questo PC manca.\n\nSi': apri la pagina per installarlo (serve internet).\nNo: crea subito un report del PC senza interfaccia (serve il permesso di amministratore).\nAnnulla: esci."
+        );
+    }
+
+    #[test]
+    fn scelta_da_codice_messagebox() {
+        assert_eq!(scelta_da_codice(6), SceltaFallback::Installa);
+        assert_eq!(scelta_da_codice(7), SceltaFallback::ReportOffline);
+        for altro in [0, 1, 2, 3, 5, 8, -1] {
+            assert_eq!(scelta_da_codice(altro), SceltaFallback::Esci, "{altro}");
+        }
+    }
+
+    fn base() -> PathBuf {
+        PathBuf::from(if cfg!(windows) {
+            r"E:\chiavetta"
+        } else {
+            "/media/chiavetta"
+        })
+    }
+
+    #[test]
+    fn motore_accanto_all_exe_prima_di_resources() {
+        let accanto = base().join("motore").join("clearcheck.ps1");
+        let resources = base()
+            .join("resources")
+            .join("motore")
+            .join("clearcheck.ps1");
+        assert_eq!(script_motore_accanto(&base(), |_| true), accanto);
+        assert_eq!(
+            script_motore_accanto(&base(), |p| p == resources.as_path()),
+            resources
+        );
+        // Nessuno dei due: il percorso principale, per il messaggio "manca il motore".
+        assert_eq!(script_motore_accanto(&base(), |_| false), accanto);
+    }
+
+    fn busta(ok: bool, dati: serde_json::Value, errori: &[&str]) -> Busta {
+        Busta {
+            strumento: "VM ClearCheck".into(),
+            versione: Some("0.3.0".into()),
+            comando: Some("report-diagnosi".into()),
+            ok,
+            dati,
+            errori: errori.iter().map(|e| e.to_string()).collect(),
+            avvisi: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn html_del_report_dalla_busta() {
+        let html = base().join("report.html");
+        let dati =
+            serde_json::json!({"sessione": "20261206-101500-Ab12", "html": html, "json": "x"});
+        assert_eq!(html_del_report(Ok(busta(true, dati, &[]))).unwrap(), html);
+    }
+
+    #[test]
+    fn html_del_report_errori_in_italiano() {
+        let uac = "Serve il permesso di amministratore: nessuna modifica fatta.";
+        assert_eq!(html_del_report(Err(uac.into())).unwrap_err(), uac);
+        let e = html_del_report(Ok(busta(
+            false,
+            serde_json::Value::Null,
+            &["Errore dello strumento: x", "y"],
+        )));
+        assert_eq!(e.unwrap_err(), "Errore dello strumento: x y");
+        let e = html_del_report(Ok(busta(false, serde_json::Value::Null, &[])));
+        assert_eq!(e.unwrap_err(), "Il report non e' stato creato.");
+        for dati in [
+            serde_json::Value::Null,
+            serde_json::json!({"html": ""}),
+            serde_json::json!({"html": "report.html"}),
+            serde_json::json!({"html": 3}),
+        ] {
+            let e = html_del_report(Ok(busta(true, dati.clone(), &[]))).unwrap_err();
+            assert!(e.contains("report"), "{dati}: {e}");
+        }
+    }
+
+    #[test]
+    fn testo_report_pronto_dice_dove() {
+        let html = base().join("report.html");
+        let t = testo_report_pronto(&html, true);
+        assert!(t.contains(&html.display().to_string()), "{t}");
+        assert!(!t.contains("Non si e' aperto"), "{t}");
+        assert!(testo_report_pronto(&html, false).contains("Non si e' aperto"));
+        assert!(testo_installa_non_riuscito().contains(URL_WEBVIEW2));
+    }
+}
