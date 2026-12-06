@@ -100,6 +100,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `rete` | diagnosi della rete (`-Completa` per le prove lunghe) | no |
 | `monitora` | monitoraggio della rete nel tempo (`-Minuti 5 -Intervallo 30`); il CSV dei campioni va in `report\` da amministratore, altrimenti in `%LOCALAPPDATA%\VM ClearCheck\monitor\` | no |
 | `report` | report HTML e JSON di una sessione; `-Cliente`, `-Tecnico`, `-Semplice` (scrive nella cartella dati protetta) | si' |
+| `report-diagnosi` | misura il PC, fa la diagnosi rapida della rete e i consigli e ne fa il report, senza cambiare nulla (crea una sessione senza voci); `-Cliente`, `-Tecnico`, `-Semplice`, `-Secondi` | si' |
 
 Esempi:
 

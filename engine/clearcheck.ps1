@@ -224,6 +224,12 @@ try {
             Assert-CCDataDirProtetta
             Write-CCEnvelope -Comando $Comando -Dati (New-CCReport -Sessione $Sessione -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice)
         }
+        'report-diagnosi' {
+            # Stesso controllo e stesso messaggio di 'report': la sessione e il report vanno nella cartella dati.
+            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            Assert-CCDataDirProtetta
+            Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCReportDiagnosi -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice -Secondi $nSecondi)
+        }
         default {
             Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Comando sconosciuto: $Comando")
             $codice = 3

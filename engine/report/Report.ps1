@@ -378,3 +378,25 @@ function New-CCReport {
     Write-CCJsonFile -Path $fileJson -Oggetto $dati
     [pscustomobject][ordered]@{ html = $fileHtml; json = $fileJson }
 }
+
+# Report "solo diagnosi": misura, diagnosi rapida della rete e consigli, senza cambiare nulla sul PC.
+# Crea e salva una sessione senza voci (e senza misura "dopo" ne' attivita' al prossimo accesso), poi ne fa il report.
+function Invoke-CCReportDiagnosi {
+    [CmdletBinding()]
+    param(
+        [string]$Cliente = '',
+        [string]$Tecnico = '',
+        [switch]$Semplice,
+        [int]$Secondi = 30
+    )
+    $mis = Get-CCMeasure -Secondi $Secondi
+    $rete = Invoke-CCNetDiagnosi
+    $consigli = @()
+    try { $consigli = @(Get-CCOldPcAdvice) } catch { $consigli = @() }
+    $diag = @(@($rete.risultati) + $consigli | Where-Object { $null -ne $_ })
+    $sess = Invoke-CCApply -Azioni @() -Descrizione 'diagnosi senza modifiche' -MisuraPrima $mis
+    $sess | Add-Member -NotePropertyName diagnosi -NotePropertyValue $diag -Force
+    Save-CCSession -Sessione $sess
+    $rep = New-CCReport -Sessione $sess.id -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice
+    [pscustomobject][ordered]@{ sessione = [string]$sess.id; html = $rep.html; json = $rep.json }
+}
