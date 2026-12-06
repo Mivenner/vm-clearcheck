@@ -478,6 +478,15 @@ describe('prima-dopo', () => {
     expect(schermo().querySelector('.penalita').textContent).toContain('Resta libero solo il 7.8% del disco');
   });
 
+  it('senza_confronto_prima_vuota_usa_i_numeri_dopo', () => {
+    // "Prima" c'e' ma senza campi numerici ne' penalita': si passa ai numeri del "dopo".
+    const dopo = fx('punteggio');
+    vaiA(nuovoCtx({ punteggioDopo: dopo, misuraPrima: {}, sessione: { ...fx('applica'), misura_prima: {}, misura_dopo: null } }), 'prima-dopo');
+    expect(schermo().textContent).not.toContain('I numeri del confronto non sono disponibili.');
+    expect(schermo().querySelector('.numeri-misura').textContent).toContain('212');
+    expect(schermo().textContent).toContain('I numeri di dopo le modifiche:');
+  });
+
   it('prima_dopo_senza_nessuna_misura_lo_dice', () => {
     vaiA(nuovoCtx({ sessione: { ...fx('applica'), misura_prima: null, misura_dopo: null } }), 'prima-dopo');
     expect(schermo().textContent).toContain('I numeri del confronto non sono disponibili.');

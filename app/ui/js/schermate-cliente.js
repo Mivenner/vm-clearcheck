@@ -542,9 +542,8 @@ function schermataPrimaDopo(ctx) {
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
   const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto');
-  const senzaConfronto = () => (prima
-    ? numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:')
-    : dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
+  const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:'))
+    || (dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
     || el('p', {}, 'I numeri del confronto non sono disponibili.');
   const liberati = (sessione.voci ?? [])
     .filter((v) => v.esito === 'fatto' && numerico(v.dettaglio?.liberati_byte))

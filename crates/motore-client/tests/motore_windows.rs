@@ -164,7 +164,11 @@ fn applica_divide_le_azioni_sulla_virgola() {
 #[ignore = "lancia il vero powershell.exe: solo in CI su Windows"]
 fn report_id_di_sessione_senza_sessione() {
     let _f = in_fila();
-    // Senza cartella dati di prova: basta vedere che il motore arriva alla sessione (che non c'e').
+    // Anche se la sessione non c'e', il motore da amministratore crea la cartella dati protetta: come le altre
+    // prove che la toccano, parte solo sulla macchina usa e getta.
+    if !prove_cartella_dati() {
+        return;
+    }
     let r = Richiesta::Report {
         sessione: "20000101-000000-zz00".into(),
         cliente: r#"Rossi "Bar" \ & C.\"#.into(),
@@ -284,6 +288,39 @@ fn licenza_di_prova(
     (file, pubblica, dati, oggi)
 }
 
+/// Custodisce la licenza vera in `licenze\tecnico.lic` mentre una prova la sovrascrive: alla fine (anche se la
+/// prova va in panico) rimette il file di prima, oppure toglie quello di prova se prima non c'era.
+struct LicenzaCustodita {
+    dest: PathBuf,
+    originale: Option<Vec<u8>>,
+}
+
+impl LicenzaCustodita {
+    /// Da creare prima che il motore importi la licenza di prova.
+    fn nuova() -> Self {
+        let dest = cartella_dati_predefinita().join("licenze").join("tecnico.lic");
+        let originale = match std::fs::read(&dest) {
+            Ok(b) => Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => panic!("licenza esistente illeggibile, non la tocco: {e}"),
+        };
+        LicenzaCustodita { dest, originale }
+    }
+}
+
+impl Drop for LicenzaCustodita {
+    fn drop(&mut self) {
+        match &self.originale {
+            Some(b) => {
+                let _ = std::fs::write(&self.dest, b);
+            }
+            None => {
+                let _ = std::fs::remove_file(&self.dest);
+            }
+        }
+    }
+}
+
 /// Dopo l'importazione: il file in `licenze\tecnico.lic` e' identico e `licenza::verifica` lo accetta.
 fn controlla_importata(
     e: &Esito,
@@ -304,8 +341,7 @@ fn controlla_importata(
     // Ed e' quella che l'app trova all'avvio (nessuna licenza accanto all'eseguibile).
     let vuota = tempfile::tempdir().unwrap();
     let trovata = licenza::cerca(vuota.path(), &cartella_dati_predefinita(), Some(pubblica), oggi);
-    assert_eq!(trovata.licenza, Some((dati.clone(), dest.clone())));
-    let _ = std::fs::remove_file(dest);
+    assert_eq!(trovata.licenza, Some((dati.clone(), dest)));
 }
 
 #[test]
@@ -315,6 +351,7 @@ fn licenza_emessa_importata_dal_motore_e_verificata() {
     if !prove_cartella_dati() {
         return;
     }
+    let _custodita = LicenzaCustodita::nuova();
     let dir = cartella_strana();
     let (file, pubblica, dati, oggi) = licenza_di_prova(dir.path());
     let r = Richiesta::ImportaLicenza {
@@ -333,6 +370,7 @@ fn licenza_importata_con_l_uac_e_busta_dal_file() {
         eprintln!("saltata: serve VMCC_PROVA_UAC=1");
         return;
     }
+    let _custodita = LicenzaCustodita::nuova();
     let dir = cartella_strana();
     let (file, pubblica, dati, oggi) = licenza_di_prova(dir.path());
     let r = Richiesta::ImportaLicenza {

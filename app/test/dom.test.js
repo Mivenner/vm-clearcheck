@@ -45,6 +45,13 @@ describe('dom', () => {
     expect(el('a', { href: '#x' }).getAttribute('href')).toBe('#x');
   });
 
+  it('url_con_barra_rovescia_rifiutato', () => {
+    for (const v of ['\\\\host/x', '/\\host/x']) {
+      expect(() => el('img', { src: v }), v).toThrow();
+      expect(() => el('a', { href: v }), v).toThrow();
+    }
+  });
+
   it('el_lega_eventi_attributi_e_figli', () => {
     let n = 0;
     const b = el('button', { class: 'a', onclick: () => n++ }, 'Ok', el('span', {}, '!'));

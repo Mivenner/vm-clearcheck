@@ -106,7 +106,8 @@ fn emetti_e_mostra_valida() {
     let out = testo(&m);
     assert_eq!(m.status.code(), Some(0), "{out}");
     assert!(out.contains("Mario Rossi"));
-    assert!(out.contains("valida"));
+    assert!(out.contains("licenza valida"), "{out}");
+    assert!(!out.contains("NON valida"), "{out}");
 }
 
 #[test]

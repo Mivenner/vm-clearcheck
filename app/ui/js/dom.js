@@ -6,7 +6,8 @@ const NOME_ATTR = /^[a-z][a-z0-9-]*$/i;
 
 function urlSicuro(valore) {
   // Toglie spazi e caratteri di controllo che i browser ignorano prima dello schema.
-  const v = String(valore).replace(/[\u0000-\u0020]/g, '');
+  // E le barre rovesce valgono come barre: `\\host` e `/\host` sono indirizzi di rete come `//host`.
+  const v = String(valore).replace(/[\u0000-\u0020]/g, '').replace(/\\/g, '/');
   if (/^data:image\//i.test(v)) return true;
   return !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('//');
 }
