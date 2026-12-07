@@ -7,9 +7,33 @@ function Get-CCVersion {
     $script:CCVersione
 }
 
+# Se powershell.exe (5.1) parte da un processo di PowerShell 7, eredita un PSModulePath con le cartelle dei
+# moduli di PowerShell 7: il caricamento automatico prende quelle versioni (per esempio Set-Acl da
+# Microsoft.PowerShell.Security) e fallisce. Si tolgono le voci sotto una cartella '\PowerShell\'
+# (quelle di Windows PowerShell stanno sotto '\WindowsPowerShell\' e restano).
+function Get-CCPercorsoModuliDesktop {
+    param([string]$Percorso)
+    if ([string]::IsNullOrEmpty($Percorso)) { return $Percorso }
+    $voci = @($Percorso -split ';' | Where-Object {
+            $v = $_.TrimEnd('\') + '\'
+            $_ -ne '' -and $v -notmatch '\\PowerShell\\'
+        })
+    $voci -join ';'
+}
+
 # Avvisi raccolti durante il comando: finiscono negli 'avvisi' della busta JSON. Write-Warning da solo non basta:
 # con powershell.exe -File e l'uscita rediretta, gli avvisi finirebbero mescolati al JSON su stdout.
 $script:CCAvvisiRaccolti = New-Object System.Collections.ArrayList
+
+# GUID di -Out: se impostato, Write-CCEnvelope scrive la busta anche in uscite\<guid>.json.
+$script:CCUscitaId = ''
+
+function Set-CCUscita {
+    [CmdletBinding()]
+    param([string]$Id = '')
+    if ($Id -and -not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    $script:CCUscitaId = $Id
+}
 
 function Write-CCAvviso {
     [CmdletBinding()]
@@ -76,4 +100,9 @@ function Write-CCEnvelope {
     }
     $json = ConvertTo-Json -InputObject $busta -Depth 10
     [Console]::Out.WriteLine($json)
+    # Prima la busta su stdout, poi (se richiesto con -Out) su file; un errore di scrittura non rovina l'uscita.
+    if ($script:CCUscitaId) {
+        try { Write-CCUscitaFile -Id $script:CCUscitaId -Json $json }
+        catch { [Console]::Error.WriteLine('Impossibile scrivere la busta su file (-Out): ' + $_.Exception.Message) }
+    }
 }

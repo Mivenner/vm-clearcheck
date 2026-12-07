@@ -1,0 +1,139 @@
+name: App
+
+on: [push, pull_request]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test dei crate Rust (senza Tauri)
+        run: cargo test -p licenza -p nuova-licenza -p motore-client
+      - name: Clippy
+        run: cargo clippy -p licenza -p nuova-licenza -p motore-client --all-targets -- -D warnings
+      - name: Test dell'interfaccia
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Test di tutti i crate
+        run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Prove con il vero powershell.exe
+        timeout-minutes: 15
+        env:
+          VMCC_PROVE_CARTELLA_DATI: '1'
+          VMCC_PROVA_UAC: '1'
+        run: cargo test -p motore-client --test motore_windows -- --ignored --test-threads=1
+      - name: Build dell'app e dell'installer
+        working-directory: app
+        env:
+          # Firma opzionale: senza i segreti scripts/firma.ps1 non firma e non fallisce.
+          VMCC_FIRMA: ${{ secrets.VMCC_FIRMA }}
+          VMCC_FIRMA_TIMESTAMP: ${{ secrets.VMCC_FIRMA_TIMESTAMP }}
+          VMCC_FIRMA_ARGOMENTI: ${{ secrets.VMCC_FIRMA_ARGOMENTI }}
+        run: |
+          npm ci
+          npx tauri build
+      - name: Prepara gli artefatti
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw 'installer NSIS mancante' }
+          $inst = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-installer'
+          New-Item -ItemType Directory -Force $inst | Out-Null
+          Copy-Item $setup.FullName $inst
+          # Lo stesso script del rilascio: file alla radice, come nello zip allegato al rilascio.
+          $port = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-portatile'
+          ./scripts/portatile.ps1 -Uscita $port
+          "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
+          "ARTEFATTO_INSTALLER=$inst" >> $env:GITHUB_ENV
+          "ARTEFATTO_PORTATILE=$port" >> $env:GITHUB_ENV
+      - name: Prova di installazione e disinstallazione
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dati = Join-Path $env:ProgramData 'VM ClearCheck'
+          $dir = Join-Path $env:ProgramFiles 'VM ClearCheck'
+          Write-Host "Installo $env:SETUP in $dir"
+          $p = Start-Process -FilePath $env:SETUP -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installazione: codice $($p.ExitCode)" }
+          Write-Host 'Contenuto installato:'
+          Get-ChildItem $dir -Recurse -Depth 2 | ForEach-Object { Write-Host "  $($_.FullName)" }
+          $exe = Join-Path $dir 'vm-clearcheck.exe'
+          if (-not (Test-Path $exe)) { throw "manca $exe" }
+          # Il motore deve stare dove lo cerca l'app: prima <exe>\motore, poi <exe>\resources\motore.
+          $motore = @((Join-Path $dir 'motore\clearcheck.ps1'), (Join-Path $dir 'resources\motore\clearcheck.ps1')) |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $motore) { throw 'motore\clearcheck.ps1 non trovato ne'' in motore\ ne'' in resources\motore\' }
+          Write-Host "Motore trovato: $motore"
+          if (Test-Path (Join-Path $dir 'portatile')) { throw 'il marcatore portatile non deve stare nell''installazione' }
+          # Avvio vero dell'app installata (il runner ha WebView2): dopo 10 secondi deve essere ancora aperta.
+          # Il finally la chiude sempre, anche se la prova fallisce, cosi' la disinstallazione trova i file liberi.
+          $app = $null
+          try {
+            $app = Start-Process -FilePath $exe -PassThru
+            $null = $app.Handle  # tiene l'handle: senza, ExitCode resta vuoto dopo la chiusura
+            Start-Sleep -Seconds 10
+            $app.Refresh()
+            if ($app.HasExited) { throw "l'app si e' chiusa da sola all'avvio (codice $($app.ExitCode))" }
+            Write-Host "App avviata e ancora aperta dopo 10 secondi (pid $($app.Id))."
+          }
+          finally {
+            if ($app -and -not $app.HasExited) {
+              Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+              $null = $app.WaitForExit(30000)
+            }
+            Get-Process -Name 'vm-clearcheck' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          $out = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $motore -Comando report-diagnosi -Secondi 3
+          if ($LASTEXITCODE -ne 0) { throw "report-diagnosi: codice $LASTEXITCODE`n$out" }
+          $busta = ($out -join "`n") | ConvertFrom-Json
+          if (-not $busta.ok) { throw "report-diagnosi non riuscito: $($busta.errori -join '; ')" }
+          $sessione = Join-Path $dati ('sessioni\' + $busta.dati.sessione + '\sessione.json')
+          if (-not (Test-Path $sessione)) { throw "sessione non creata: $sessione" }
+          Write-Host "Sessione creata: $sessione"
+          Write-Host 'Disinstallo'
+          $un = Join-Path $dir 'uninstall.exe'
+          if (-not (Test-Path $un)) { throw "manca $un" }
+          Start-Process -FilePath $un -ArgumentList '/S' -Wait
+          # Il disinstallatore silenzioso si copia in %TEMP% e rientra subito: aspetta che finisca.
+          $fine = (Get-Date).AddSeconds(90)
+          while ((Test-Path $dir) -and (Get-Date) -lt $fine) { Start-Sleep -Seconds 2 }
+          if (Test-Path $dir) { throw "la cartella di installazione esiste ancora: $dir" }
+          if (-not (Test-Path $sessione)) { throw 'la disinstallazione ha cancellato i dati in ProgramData' }
+          Write-Host 'Prova riuscita: installato, motore trovato, disinstallato, dati conservati.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-clearcheck-installer
+          path: ${{ env.ARTEFATTO_INSTALLER }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-clearcheck-portatile
+          path: ${{ env.ARTEFATTO_PORTATILE }}
+          if-no-files-found: error

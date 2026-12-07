@@ -1,0 +1,68 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "VM ClearCheck",
+  "version": "0.3.0",
+  "identifier": "it.vmtechnology.clearcheck",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "principale",
+        "title": "VM ClearCheck",
+        "width": 1100,
+        "height": 760,
+        "minWidth": 900,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": false,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../../engine/": "motore/"
+    },
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "vm technology",
+    "shortDescription": "Controllo e ottimizzazione del PC",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "languages": [
+          "Italian"
+        ],
+        "displayLanguageSelector": false
+      },
+      "signCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/firma.ps1 %1"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/Mivenner/vm-clearcheck/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

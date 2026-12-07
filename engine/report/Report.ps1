@@ -110,6 +110,8 @@ function Get-CCStorico {
     foreach ($s in @(Get-CCSessions -Avvisi $Avvisi)) {
         $r = Get-CCSessioneRiepilogo -Sessione $s
         $pr = Get-CCProprieta $s 'punto_ripristino'
+        $mPrima = Get-CCProprieta $s 'misura_prima'
+        $mDopo = Get-CCProprieta $s 'misura_dopo'
         [pscustomobject][ordered]@{
             id                      = [string]$s.id
             creata                  = [string]$s.creata
@@ -121,8 +123,13 @@ function Get-CCStorico {
             liberati_byte           = $r.liberati_byte
             punto_ripristino        = [bool]$pr
             punto_ripristino_motivo = [string](Get-CCProprieta $s 'punto_ripristino_motivo')
-            misura_dopo             = ($null -ne (Get-CCProprieta $s 'misura_dopo'))
+            misura_dopo             = ($null -ne $mDopo)
             misura_dopo_attesa      = [bool](Get-CCProprieta $s 'misura_dopo_attesa')
+            # La misura dopo fatta dall'attivita' all'accesso (dopo il riavvio), non quella subito dopo applica.
+            misura_dopo_riavvio     = ($null -ne $mDopo -and [bool](Get-CCProprieta $s 'misura_dopo_programmata'))
+            # I numeri per il confronto prima/dopo dell'app (stessi campi di Get-CCMeasure).
+            misura_prima_valori     = $mPrima
+            misura_dopo_valori      = $mDopo
             voci                    = @($r.voci)
         }
     }
@@ -370,4 +377,26 @@ function New-CCReport {
     }
     Write-CCJsonFile -Path $fileJson -Oggetto $dati
     [pscustomobject][ordered]@{ html = $fileHtml; json = $fileJson }
+}
+
+# Report "solo diagnosi": misura, diagnosi rapida della rete e consigli, senza cambiare nulla sul PC.
+# Crea e salva una sessione senza voci (e senza misura "dopo" ne' attivita' al prossimo accesso), poi ne fa il report.
+function Invoke-CCReportDiagnosi {
+    [CmdletBinding()]
+    param(
+        [string]$Cliente = '',
+        [string]$Tecnico = '',
+        [switch]$Semplice,
+        [int]$Secondi = 30
+    )
+    $mis = Get-CCMeasure -Secondi $Secondi
+    $rete = Invoke-CCNetDiagnosi
+    $consigli = @()
+    try { $consigli = @(Get-CCOldPcAdvice) } catch { $consigli = @() }
+    $diag = @(@($rete.risultati) + $consigli | Where-Object { $null -ne $_ })
+    $sess = Invoke-CCApply -Azioni @() -Descrizione 'diagnosi senza modifiche' -MisuraPrima $mis
+    $sess | Add-Member -NotePropertyName diagnosi -NotePropertyValue $diag -Force
+    Save-CCSession -Sessione $sess
+    $rep = New-CCReport -Sessione $sess.id -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice
+    [pscustomobject][ordered]@{ sessione = [string]$sess.id; html = $rep.html; json = $rep.json }
 }

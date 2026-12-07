@@ -1,0 +1,26 @@
+[
+  {
+    "categoria": "PC vecchio",
+    "titolo": "Disco lento",
+    "stato": "WARN",
+    "messaggio": "Passare a un SSD: e' il miglioramento piu' grande",
+    "dettagli": "Il disco di sistema e' un disco meccanico (HDD). Un SSD rende avvio e programmi molto piu' veloci.",
+    "azione": ""
+  },
+  {
+    "categoria": "PC vecchio",
+    "titolo": "Poca memoria",
+    "stato": "WARN",
+    "messaggio": "<b>x</b>",
+    "dettagli": "Con poca memoria il PC rallenta quando si aprono piu' programmi.",
+    "azione": ""
+  },
+  {
+    "categoria": "PC vecchio",
+    "titolo": "Processore datato",
+    "stato": "INFO",
+    "messaggio": "Il processore ha circa 9 anni (Intel(R) Core(TM) i5-7200U CPU @ 2.50GHz).",
+    "dettagli": "Stima fatta dalla data del BIOS. Un PC di questa eta' puo' essere lento nei programmi recenti.",
+    "azione": ""
+  }
+]

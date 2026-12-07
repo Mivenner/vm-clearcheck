@@ -1,0 +1,36 @@
+{
+  "risultati": [
+    {
+      "categoria": "Sistema",
+      "titolo": "Adattatori di rete",
+      "stato": "OK",
+      "messaggio": "Wi-Fi collegato",
+      "dettagli": "",
+      "azione": ""
+    },
+    {
+      "categoria": "DNS",
+      "titolo": "Risoluzione dei nomi",
+      "stato": "WARN",
+      "messaggio": "<b>x</b>",
+      "dettagli": "",
+      "azione": ""
+    },
+    {
+      "categoria": "Connettivita",
+      "titolo": "Internet",
+      "stato": "CRIT",
+      "messaggio": "3 siti su 4 non rispondono",
+      "dettagli": "",
+      "azione": "Riavviare il router"
+    }
+  ],
+  "dati": {
+    "riepilogo": {
+      "critici": 1,
+      "avvisi": 1,
+      "ok": 1
+    }
+  },
+  "suggerimenti": []
+}

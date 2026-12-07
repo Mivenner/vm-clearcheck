@@ -1,0 +1,38 @@
+// Formattazione in italiano per numeri, durate e date.
+
+const UNITA = ['B', 'KB', 'MB', 'GB'];
+
+export function byte(n) {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '-';
+  let valore = n;
+  let i = 0;
+  while (valore >= 1024 && i < UNITA.length - 1) {
+    valore /= 1024;
+    i++;
+  }
+  if (i === 0) return `${Math.round(valore)} B`;
+  const testo = valore.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  return `${testo} ${UNITA[i]}`;
+}
+
+const due = (n) => String(n).padStart(2, '0');
+
+export function durata(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '-';
+  const secondi = Math.round(ms / 1000);
+  if (secondi < 60) return `${secondi} s`;
+  return `${Math.floor(secondi / 60)} min ${due(secondi % 60)} s`;
+}
+
+export function data(iso) {
+  const d = new Date(iso);
+  if (iso == null || Number.isNaN(d.getTime())) return '-';
+  return `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} ${due(d.getHours())}:${due(d.getMinutes())}`;
+}
+
+// Solo la data di un testo ISO (es. la scadenza della licenza), senza passare dal fuso orario.
+export function giorno(iso) {
+  if (iso == null || iso === '') return '-';
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+}

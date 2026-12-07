@@ -1,0 +1,157 @@
+{
+  "sessioni": [
+    {
+      "id": "20261205-102030-a1b2",
+      "creata": "2026-12-05T10:20:30.123",
+      "descrizione": "applica: pulizia-temp-utente, popup-suggerimenti-start, servizio-diagtrack, rete-flush-dns",
+      "azioni": 4,
+      "fatte": 3,
+      "errori": 1,
+      "non_annullabili": 1,
+      "liberati_byte": 701235200,
+      "punto_ripristino": true,
+      "punto_ripristino_motivo": "",
+      "misura_dopo": false,
+      "misura_dopo_attesa": true,
+      "misura_dopo_riavvio": false,
+      "misura_prima_valori": {
+        "data": "2026-12-05T10:15:00",
+        "avvio_s": 48.3,
+        "avvio_principale_s": 31.2,
+        "ram_usata_pct": 71.4,
+        "ram_totale_gb": 7.9,
+        "processi": 212,
+        "avvio_attivi": 14,
+        "servizi_automatici_attivi": 96,
+        "spazio_libero_gb": 18.6,
+        "spazio_libero_pct": 7.8,
+        "rete": {
+          "critici": 0,
+          "avvisi": 1
+        },
+        "salvata": true
+      },
+      "misura_dopo_valori": null,
+      "voci": [
+        {
+          "id_azione": "pulizia-temp-utente",
+          "titolo": "Svuota i file temporanei dell'utente",
+          "tipo": "pulizia",
+          "esito": "fatto",
+          "annullabile": false,
+          "ripristinata": false,
+          "etichetta": "non annullabile",
+          "errore": null,
+          "liberati_byte": 701235200
+        },
+        {
+          "id_azione": "popup-suggerimenti-start",
+          "titolo": "Niente suggerimenti nel menu Start",
+          "tipo": "registro",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "annullabile",
+          "errore": null,
+          "liberati_byte": 0
+        },
+        {
+          "id_azione": "servizio-diagtrack",
+          "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+          "tipo": "servizio",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "annullabile",
+          "errore": null,
+          "liberati_byte": 0
+        },
+        {
+          "id_azione": "rete-flush-dns",
+          "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+          "tipo": "rete",
+          "esito": "errore",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "non applicata",
+          "errore": "<b>x</b>",
+          "liberati_byte": 0
+        }
+      ]
+    },
+    {
+      "id": "20261201-091500-c3d4",
+      "creata": "2026-12-01T09:15:00.456",
+      "descrizione": "applica: avvio-run-utente-onedrive, servizio-sysmain",
+      "azioni": 2,
+      "fatte": 2,
+      "errori": 0,
+      "non_annullabili": 0,
+      "liberati_byte": 0,
+      "punto_ripristino": true,
+      "punto_ripristino_motivo": "",
+      "misura_dopo": true,
+      "misura_dopo_attesa": false,
+      "misura_dopo_riavvio": true,
+      "misura_prima_valori": {
+        "data": "2026-12-01T09:10:00",
+        "avvio_s": 62.5,
+        "avvio_principale_s": 40.1,
+        "ram_usata_pct": 78.2,
+        "ram_totale_gb": 7.9,
+        "processi": 230,
+        "avvio_attivi": 16,
+        "servizi_automatici_attivi": 101,
+        "spazio_libero_gb": 20.1,
+        "spazio_libero_pct": 8.4,
+        "rete": {
+          "critici": 0,
+          "avvisi": 0
+        },
+        "salvata": true
+      },
+      "misura_dopo_valori": {
+        "data": "2026-12-01T09:40:00",
+        "avvio_s": 38.0,
+        "avvio_principale_s": 24.6,
+        "ram_usata_pct": 61.0,
+        "ram_totale_gb": 7.9,
+        "processi": 188,
+        "avvio_attivi": 9,
+        "servizi_automatici_attivi": 95,
+        "spazio_libero_gb": 20.0,
+        "spazio_libero_pct": 8.4,
+        "rete": {
+          "critici": 0,
+          "avvisi": 0
+        },
+        "salvata": true
+      },
+      "voci": [
+        {
+          "id_azione": "avvio-run-utente-onedrive",
+          "titolo": "Non avviare OneDrive all'accensione",
+          "tipo": "avvio-run",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": true,
+          "etichetta": "annullata",
+          "errore": null,
+          "liberati_byte": 0
+        },
+        {
+          "id_azione": "servizio-sysmain",
+          "titolo": "Ferma il servizio SysMain",
+          "tipo": "servizio",
+          "esito": "fatto",
+          "annullabile": true,
+          "ripristinata": false,
+          "etichetta": "annullabile",
+          "errore": null,
+          "liberati_byte": 0
+        }
+      ]
+    }
+  ],
+  "avvisi": []
+}

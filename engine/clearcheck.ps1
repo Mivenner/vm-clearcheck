@@ -6,10 +6,12 @@ param(
     [string]$Comando,
     [string]$Modalita = 'cliente',
     [string]$Profilo,
+    [string]$MisuraPrima,
     [string[]]$Azioni,
     [string]$Sessione,
     [string]$Voce,
     [string]$Out,
+    [string]$Licenza,
     [switch]$Completa,
     [string]$Secondi = '30',
     [string]$Minuti = '5',
@@ -67,7 +69,12 @@ $nomeComando = $Comando
 if ([string]::IsNullOrWhiteSpace($nomeComando)) { $nomeComando = '(nessuno)' }
 try {
     Import-Module (Join-Path $PSScriptRoot 'VMClearCheck.psd1') -Force -DisableNameChecking
+    if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-CCPercorsoModuliDesktop -Percorso $env:PSModulePath }
     if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
+    # -Out va controllato per primo: un valore non valido ferma tutto e non crea nessun file.
+    if ($PSBoundParameters.ContainsKey('Out')) {
+        Set-CCUscita -Id $Out
+    }
     if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
     $Modalita = $Modalita.ToLowerInvariant()
     if (@('cliente', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente o tecnico)." }
@@ -170,8 +177,14 @@ try {
                 $a = Get-CCAvvisoUtente
                 if ($a) { $avvisi += $a }
             }
-            # Misura "prima": si riusa quella delle ultime 2 ore, altrimenti se ne fa una.
-            $mis = Get-CCMisuraRecente -Ore 2
+            # Misura "prima": quella che l'app ha mostrato (-MisuraPrima, dati non fidati: Read-CCMisuraPrima la
+            # ricostruisce solo con numeri), altrimenti quella salvata nelle ultime 2 ore, altrimenti se ne fa una.
+            $mis = $null
+            if ($PSBoundParameters.ContainsKey('MisuraPrima')) {
+                try { $mis = Read-CCMisuraPrima -Percorso $MisuraPrima -Ore 2 }
+                catch { $avvisi += ('La misura iniziale ricevuta non era valida (' + $_.Exception.Message + '): il PC e'' stato misurato di nuovo.') }
+            }
+            if ($null -eq $mis) { $mis = Get-CCMisuraRecente -Ore 2 }
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
             $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis
@@ -192,6 +205,11 @@ try {
             Write-CCEnvelope -Comando $Comando -Dati $esiti
             if (@($esiti | Where-Object { $_.esito -eq 'errore' }).Count -gt 0) { $codice = 1 }
         }
+        'importa-licenza' {
+            if (-not (Test-CCAdmin)) { throw 'Importare la licenza richiede i diritti di amministratore: nessuna modifica fatta.' }
+            $dest = Import-CCLicenza -Percorso $Licenza
+            Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ percorso = $dest })
+        }
         'sessioni' {
             $elencoAvvisi = New-Object System.Collections.ArrayList
             $storico = @(Get-CCStorico -Avvisi $elencoAvvisi)
@@ -201,7 +219,16 @@ try {
         'report' {
             if (-not $Sessione) { throw 'Manca -Sessione.' }
             Assert-CCSessionId -Id $Sessione
+            # Il report si salva nella cartella dati, che senza amministratore non si crea e non si scrive.
+            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            Assert-CCDataDirProtetta
             Write-CCEnvelope -Comando $Comando -Dati (New-CCReport -Sessione $Sessione -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice)
+        }
+        'report-diagnosi' {
+            # Stesso controllo e stesso messaggio di 'report': la sessione e il report vanno nella cartella dati.
+            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            Assert-CCDataDirProtetta
+            Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCReportDiagnosi -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice -Secondi $nSecondi)
         }
         default {
             Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Comando sconosciuto: $Comando")

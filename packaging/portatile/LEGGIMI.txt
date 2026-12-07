@@ -1,0 +1,30 @@
+VM ClearCheck - versione portatile
+==================================
+
+Cosa c'e' in questa cartella
+  vm-clearcheck.exe   il programma
+  motore\             il motore di misura e di ottimizzazione
+  portatile           file vuoto: dice al programma di lavorare in modalita' portatile
+  LEGGIMI.txt         questo file
+
+Come si usa
+  Copia l'intera cartella sulla chiavetta (o dove vuoi) e avvia vm-clearcheck.exe.
+  La cartella motore\ deve restare accanto a vm-clearcheck.exe: senza, il programma non funziona.
+  Non cancellare il file "portatile": e' lui che attiva la modalita' portatile.
+
+Dove vanno i report
+  Ogni report creato (i file HTML e JSON) viene copiato anche qui, nella cartella
+  dati\report\<computer>-<sessione>\ accanto al programma. Le sessioni senza report non
+  vengono copiate. I backup, i dati di ripristino e lo storico delle sessioni restano invece
+  sempre sul PC del cliente, in C:\ProgramData\VM ClearCheck\, per poter annullare le modifiche.
+
+WebView2
+  Il programma usa WebView2, gia' presente in Windows 11 e nei Windows 10 aggiornati.
+  Se manca, il programma propone di installarlo (serve la rete); senza rete lancia il motore
+  da riga di comando, che produce comunque il report HTML.
+
+Programma non firmato
+  Questa versione non e' firmata digitalmente: Windows SmartScreen puo' mostrare l'avviso
+  "Windows ha protetto il PC". Scegli "Ulteriori informazioni" e poi "Esegui comunque".
+
+Nessun aggiornamento automatico: la versione portatile non cerca aggiornamenti.

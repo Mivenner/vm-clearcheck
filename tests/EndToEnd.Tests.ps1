@@ -74,7 +74,15 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
         if ($scelte.Count -lt 1) { throw 'Nessuna azione reversibile adatta nel piano del cliente: il test non puo'' procedere.' }
         $ids = @($scelte | ForEach-Object { [string]$_.id })
 
-        $ap = Invoke-CCCliE2E -Argomenti @('-Comando', 'applica', '-Modalita', 'cliente', '-Profilo', $fileProfilo, '-Azioni', ($ids -join ','), '-Secondi', '5')
+        # La misura "prima" che l'app ha mostrato: applica la usa al posto di rifarla (solo i numeri, ricostruiti).
+        $fileMisura = $script:DatiE2E + '-misura prima.json'
+        $misuraApp = [ordered]@{
+            data = (Get-Date).AddMinutes(-5).ToString('yyyy-MM-ddTHH:mm:ss'); avvio_s = 55.5; avvio_principale_s = 30.1; ram_usata_pct = 71.5
+            ram_totale_gb = 8; processi = 4242; avvio_attivi = 13; servizi_automatici_attivi = 90; spazio_libero_gb = 50.5
+            spazio_libero_pct = 20.5; rete = [ordered]@{ critici = 0; avvisi = 0 }; salvata = $false; intruso = 'C:\Windows'
+        }
+        [System.IO.File]::WriteAllText($fileMisura, (ConvertTo-Json -InputObject $misuraApp -Depth 4))
+        $ap = Invoke-CCCliE2E -Argomenti @('-Comando', 'applica', '-Modalita', 'cliente', '-Profilo', $fileProfilo, '-MisuraPrima', $fileMisura, '-Azioni', ($ids -join ','), '-Secondi', '5')
         $ap.Json | Should -Not -BeNullOrEmpty
         $ap.Json.ok | Should -BeTrue -Because ($ap.Json.errori -join ' ')
         $ap.Codice | Should -BeIn @(0, 1)
@@ -83,6 +91,12 @@ Describe 'flusso completo' -Skip:(-not $script:EAAdmin) {
         @($sess.voci).Count | Should -Be $ids.Count
         foreach ($v in @($sess.voci)) { $v.esito | Should -Be 'fatto' }
         $sess.misura_prima | Should -Not -BeNullOrEmpty
+        $sess.misura_prima.processi | Should -Be 4242
+        $sess.misura_prima.ram_usata_pct | Should -Be 71.5
+        $sess.misura_prima.PSObject.Properties.Name | Should -Not -Contain 'intruso'
+        ($ap.Json.avvisi -join ' ') | Should -Not -Match 'misura iniziale'
+        # Il file dell'app si legge e basta.
+        Test-Path -LiteralPath $fileMisura | Should -BeTrue
         $sess.profilo | Should -Not -BeNullOrEmpty
         # Misura dopo: subito, oppure in attesa del riavvio (mai nessuna delle due).
         (($null -ne $sess.misura_dopo) -or [bool]$sess.misura_dopo_attesa) | Should -BeTrue
@@ -180,6 +194,16 @@ Describe 'senza amministratore' {
         $r.Json.ok | Should -BeFalse
         ($r.Json.errori -join ' ') | Should -Match '(?i)amministrator'
         Get-CCNumeroSessioni | Should -Be $prima
+    }
+    It 'report senza amministratore esce con 3 e non scrive niente' {
+        $env:VMCC_FORCE_NONADMIN = '1'
+        try {
+            $r = Invoke-CCCliE2E -Argomenti @('-Comando', 'report', '-Sessione', '20261204-101500-ab12')
+        }
+        finally { $env:VMCC_FORCE_NONADMIN = $null }
+        $r.Codice | Should -Be 3
+        $r.Json.ok | Should -BeFalse
+        ($r.Json.errori -join ' ') | Should -Match '(?i)amministrator'
     }
     It 'ripristina senza amministratore esce con 3' {
         $env:VMCC_FORCE_NONADMIN = '1'

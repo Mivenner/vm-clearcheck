@@ -1,0 +1,6 @@
+[
+  { "id": "temp-utente", "titolo": "File temporanei dell'utente", "percorso": "C:\\Users\\Mario\\AppData\\Local\\Temp", "file": 1834, "byte": 734003200 },
+  { "id": "temp-sistema", "titolo": "File temporanei di Windows", "percorso": "C:\\Windows\\Temp", "file": 210, "byte": 52428800 },
+  { "id": "wu-cache", "titolo": "<b>x</b>", "percorso": "C:\\Windows\\SoftwareDistribution\\Download", "file": 45, "byte": 1610612736 },
+  { "id": "cestino", "titolo": "Cestino", "percorso": "Cestino", "file": 0, "byte": 0 }
+]

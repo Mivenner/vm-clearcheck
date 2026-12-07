@@ -18,7 +18,9 @@ function ConvertTo-CCIdAscii {
     foreach ($c in $scomposto.ToCharArray()) {
         if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory($c) -ne [System.Globalization.UnicodeCategory]::NonSpacingMark) { $null = $sb.Append($c) }
     }
-    $s = ($sb.ToString().ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    # -creplace (sensibile alle maiuscole): con -replace .NET 7+ lascerebbe passare lettere come U+017F e U+212A,
+    # equivalenti a s e k senza distinzione di maiuscole. L'id deve restare [a-z0-9-] (l'app lo controlla).
+    $s = ($sb.ToString().ToLowerInvariant() -creplace '[^a-z0-9]+', '-').Trim('-')
     $troncato = $false
     if ($s.Length -gt 60) { $s = $s.Substring(0, 60).Trim('-'); $troncato = $true }
     if ($s.Length -eq 0) { $s = 'x' }

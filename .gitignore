@@ -1,1 +1,10 @@
 .superpowers/
+/target
+node_modules/
+/app/src-tauri/gen/schemas
+# Chiavi e licenze non entrano mai nel repository (la chiave privata soprattutto).
+*.key
+vmcc-privata.key
+*.lic
+# Unica eccezione: la licenza di prova dei test del motore, firmata con una chiave usa e getta (non quella vera).
+!/tests/fixtures/tecnico-prova.lic

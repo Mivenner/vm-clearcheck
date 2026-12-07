@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["crates/licenza", "crates/nuova-licenza", "crates/motore-client", "app/src-tauri"]

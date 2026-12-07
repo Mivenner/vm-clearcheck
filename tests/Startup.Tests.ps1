@@ -73,6 +73,25 @@ AfterAll {
     $env:VMCC_DATA = $script:VecchioData
 }
 
+Describe 'Id delle voci di avvio' {
+    It 'ConvertTo-CCIdAscii da solo [a-z0-9-], anche con lettere che somigliano a s e k' {
+        $strani = 'Upd' + [char]0x17F + 'ater ' + [char]0x212A + 'ey ' + [char]0x130 + 'stanbul ' + [char]0xE8 + ' ' + [char]0x4E2D + [char]0x6587
+        foreach ($t in $strani, ('A' * 200), '', '---', ([string][char]0x17F)) {
+            $id = InModuleScope VMClearCheck -Parameters @{ T = $t } { ConvertTo-CCIdAscii -Testo $T }
+            $id | Should -MatchExactly '^[a-z0-9][a-z0-9-]*$' -Because $t
+            $id.Length | Should -BeLessOrEqual 67 -Because $t
+        }
+    }
+    It 'il piu lungo id di avvio ha 89 caratteri (l app ne accetta fino a 128)' {
+        $nome = 'N' * 300
+        $lunghi = foreach ($o in @(@('run-macchina', 'Run32'), @('cartella-comune', ''), @('servizio-terzi', ''), @('attivita', ''))) {
+            InModuleScope VMClearCheck -Parameters @{ O = $o[0]; A = $o[1]; N = $nome } { Get-CCAvvioId -Origine $O -Approvato $A -Nome $N -PercorsoTask '\' }
+        }
+        ($lunghi | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum | Should -Be 89
+        foreach ($id in $lunghi) { $id | Should -MatchExactly '^[a-z0-9][a-z0-9._-]{0,127}$' }
+    }
+}
+
 Describe 'Programmi all avvio' {
     It "l'inventario trova la voce Run con percorso accentato e il JSON resta valido" {
         $v = Get-TestVoce -Nome $script:NomeRun

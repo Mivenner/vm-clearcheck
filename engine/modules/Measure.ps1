@@ -110,17 +110,124 @@ function Get-CCMeasure {
         spazio_libero_gb          = $liberoGb
         spazio_libero_pct         = $liberoPct
         rete                      = $rete
-        salvata                   = $true
+        salvata                   = $false
     }
-    try {
-        $dir = Get-CCDataDir -Sub 'misure'
-        Write-CCJsonFile -Path (Join-Path $dir ($adesso.ToString('yyyyMMdd-HHmmss') + '.json')) -Oggetto $misura
-    }
-    catch {
-        $misura.salvata = $false
-        Write-CCAvviso "Misura non salvata: $($_.Exception.Message)"
+    # Si salva solo da amministratore: senza diritti la cartella dati non si tocca (vedi Get-CCDataDir) e la misura
+    # resta solo nella risposta, senza avvisi. L'app la ripassa ad applica con -MisuraPrima.
+    if (Test-CCAdmin) {
+        try {
+            $dir = Get-CCDataDir -Sub 'misure'
+            Write-CCJsonFile -Path (Join-Path $dir ($adesso.ToString('yyyyMMdd-HHmmss') + '.json')) -Oggetto $misura
+            $misura.salvata = $true
+        }
+        catch {
+            $misura.salvata = $false
+            Write-CCAvviso "Misura non salvata: $($_.Exception.Message)"
+        }
     }
     $misura
+}
+
+# Campi numerici di una misura (Get-CCMeasure) con il massimo ammesso; quelli in CCCampiMisuraInteri sono conteggi.
+$script:CCCampiMisura = [ordered]@{
+    avvio_s                   = 86400
+    avvio_principale_s        = 86400
+    ram_usata_pct             = 100
+    ram_totale_gb             = 1048576
+    processi                  = 1000000
+    avvio_attivi              = 1000000
+    servizi_automatici_attivi = 1000000
+    spazio_libero_gb          = 1073741824
+    spazio_libero_pct         = 100
+}
+$script:CCCampiMisuraInteri = @('processi', 'avvio_attivi', 'servizi_automatici_attivi')
+$script:CCMisuraPrimaMaxByte = 65536
+
+# Un numero letto da ConvertFrom-Json (Int32, Int64, Double o Decimal: dipende dalla versione di PowerShell),
+# finito, tra 0 e Massimo; con -Intero senza decimali. Mai testo, booleani o altro: altrimenti throw.
+function ConvertTo-CCNumeroMisura {
+    param([string]$Nome, $Valore, [double]$Massimo, [switch]$Intero)
+    $numerico = ($Valore -is [int]) -or ($Valore -is [long]) -or ($Valore -is [double]) -or ($Valore -is [decimal])
+    if (-not $numerico) { throw "il campo '$Nome' non e' un numero" }
+    $d = [double]$Valore
+    if ([double]::IsNaN($d) -or [double]::IsInfinity($d) -or $d -lt 0 -or $d -gt $Massimo) { throw "il campo '$Nome' e' fuori dai limiti" }
+    if ($Intero) {
+        if ($d -ne [math]::Floor($d)) { throw "il campo '$Nome' non e' un numero intero" }
+        return [int]$d
+    }
+    $d
+}
+
+# La misura "prima" che l'app ha mostrato al cliente (applica -MisuraPrima). Il file e' scritto dall'app non elevata:
+# per il motore elevato sono dati non fidati. Si accetta solo un oggetto con la forma di Get-CCMeasure (data
+# 'yyyy-MM-ddTHH:mm:ss', campi numerici null o numeri entro i limiti, rete null o { critici, avvisi } interi) e se ne
+# ricostruisce una misura nuova con quei soli campi. Una misura di oltre 2 ore fa (o nel futuro) non vale: $null,
+# e applica misura di nuovo. Qualunque altra cosa: throw con il motivo. Il file si legge e basta: mai scritto.
+function Read-CCMisuraPrima {
+    [CmdletBinding()]
+    param([string]$Percorso, [int]$Ore = 2)
+    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw 'serve il percorso completo di un file su disco' }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file non trovato: $Percorso" }
+    if (Test-CCReparsePoint -Path $Percorso) { throw "il file e' un collegamento: $Percorso" }
+    $massimo = $script:CCMisuraPrimaMaxByte
+    $byte = New-Object byte[] ($massimo + 1)
+    $letti = 0
+    $flusso = [System.IO.File]::Open($Percorso, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+    try {
+        while ($letti -lt $byte.Length) {
+            $n = $flusso.Read($byte, $letti, $byte.Length - $letti)
+            if ($n -le 0) { break }
+            $letti += $n
+        }
+    }
+    finally { $flusso.Dispose() }
+    if ($letti -gt $massimo) { throw "file troppo grande (massimo $massimo byte)" }
+    try {
+        $testo = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($byte, 0, $letti).TrimStart([char]0xFEFF)
+        $m = ConvertFrom-Json -InputObject $testo
+    }
+    catch { throw 'il file non e'' JSON' }
+    # Solo un oggetto: PowerShell 7 scompone un array di un elemento nell'elemento stesso.
+    if (-not $testo.TrimStart().StartsWith('{')) { throw 'la misura non e'' un oggetto' }
+    ConvertFrom-CCMisuraPrima -Misura $m -Ore $Ore
+}
+
+function ConvertFrom-CCMisuraPrima {
+    [CmdletBinding()]
+    param($Misura, [int]$Ore = 2)
+    if ($null -eq $Misura -or $Misura -isnot [System.Management.Automation.PSCustomObject]) { throw 'la misura non e'' un oggetto' }
+    $pd = $Misura.PSObject.Properties['data']
+    if ($null -eq $pd) { throw 'manca la data della misura' }
+    $quando = [datetime]::MinValue
+    # PowerShell 7 trasforma da solo il testo della data in DateTime; la 5.1 lo lascia testo.
+    if ($pd.Value -is [datetime]) { $quando = [datetime]$pd.Value }
+    elseif ($pd.Value -is [string]) {
+        if (-not [datetime]::TryParseExact([string]$pd.Value, 'yyyy-MM-ddTHH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$quando)) { throw 'data della misura non valida' }
+    }
+    else { throw 'data della misura non valida' }
+    $adesso = Get-Date
+    if ($quando -lt $adesso.AddHours(-$Ore) -or $quando -gt $adesso.AddMinutes(5)) { return $null }
+    $pulita = [ordered]@{ data = $quando.ToString('yyyy-MM-ddTHH:mm:ss') }
+    foreach ($nome in $script:CCCampiMisura.Keys) {
+        $p = $Misura.PSObject.Properties[$nome]
+        if ($null -eq $p -or $null -eq $p.Value) { $pulita[$nome] = $null; continue }
+        $pulita[$nome] = ConvertTo-CCNumeroMisura -Nome $nome -Valore $p.Value -Massimo $script:CCCampiMisura[$nome] -Intero:($script:CCCampiMisuraInteri -contains $nome)
+    }
+    $rete = $null
+    $pr = $Misura.PSObject.Properties['rete']
+    if ($null -ne $pr -and $null -ne $pr.Value) {
+        if ($pr.Value -isnot [System.Management.Automation.PSCustomObject]) { throw "il campo 'rete' non e' un oggetto" }
+        $valori = [ordered]@{}
+        foreach ($c in 'critici', 'avvisi') {
+            $pc = $pr.Value.PSObject.Properties[$c]
+            if ($null -eq $pc) { throw "manca 'rete.$c'" }
+            $valori[$c] = ConvertTo-CCNumeroMisura -Nome "rete.$c" -Valore $pc.Value -Massimo 1000 -Intero
+        }
+        $rete = [pscustomobject]$valori
+    }
+    $pulita['rete'] = $rete
+    $pulita['salvata'] = $false
+    [pscustomobject]$pulita
 }
 
 function Get-CCScore {
