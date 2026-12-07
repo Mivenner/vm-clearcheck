@@ -313,6 +313,41 @@ describe('schermate tecnico', () => {
     expect(schermo().querySelectorAll('input[name="scelta"]')).toHaveLength(0);
   });
 
+  it('rete_dopo_la_diagnosi_propone_le_soluzioni', async () => {
+    risposte.piano = busta([
+      { id: 'rete-flush-dns', modulo: 'rete', titolo: 'Svuota la memoria dei nomi di siti (DNS)', livello: 'sicura', riavvio: false, spiegazione: 'x' },
+      { id: 'rete-reset-winsock', modulo: 'rete', titolo: 'Ripristina Winsock', livello: 'avanzata', riavvio: true, spiegazione: 'y' },
+      { id: 'pulizia-temp-utente', modulo: 'pulizia', titolo: 'Temp', livello: 'sicura' },
+    ]);
+    vaiA(nuovoCtx(), 'tecnico-rete');
+    bottone('Controlla la rete', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le soluzioni segnate', schermo())).toBeTruthy());
+    // La diagnosi ha problemi: la voce sicura e' segnata, il ripristino avanzato no, la pulizia non c'e'.
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['rete-flush-dns', true], ['rete-reset-winsock', false]]);
+    expect(schermo().textContent).toContain('Cosa fare');
+    bottone('Applica le soluzioni segnate', schermo()).click();
+    expect(schermo().textContent).toContain('non si annullano');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['rete-flush-dns']);
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+  });
+
+  it('rete_senza_problemi_niente_segnato', async () => {
+    risposte.rete = busta({ risultati: [{ stato: 'OK', categoria: 'DNS', titolo: 'ok', messaggio: 'ok' }] });
+    risposte.piano = busta([{ id: 'rete-flush-dns', modulo: 'rete', titolo: 'DNS', livello: 'sicura' }]);
+    vaiA(nuovoCtx(), 'tecnico-rete');
+    bottone('Controlla la rete', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le soluzioni segnate', schermo())).toBeTruthy());
+    expect(schermo().querySelector('input[name="scelta"]').checked).toBe(false);
+  });
+
+  it('celle_in_blocchi_con_larghezza_limitata', async () => {
+    await apri('tecnico-consigli');
+    expect(schermo().querySelectorAll('td > .cella').length).toBeGreaterThan(0);
+  });
+
   it('consigli_portano_alla_pulizia', async () => {
     const ctx = await apri('tecnico-consigli');
     bottone("Programmi all'avvio", schermo()).click();

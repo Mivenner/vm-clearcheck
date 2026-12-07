@@ -139,50 +139,63 @@ function tabellaEsiti(sessione) {
   ], elenco(sessione?.voci));
 }
 
+// Conferma e applicazione delle voci scelte (punto di ripristino compreso): l'esito resta nel nodo restituito.
+// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco).
+function applicatore(ctx, passo, { conferma, dopo = () => {} }) {
+  const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
+
+  async function applica(ids) {
+    sostituisci(esito, el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
+      barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
+    const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
+    if (!ancoraSu(ctx, passo)) return;
+    if (!r.ok) {
+      sostituisci(esito, riquadroErrore(r.errori));
+      return;
+    }
+    ctx.dati.sessione = r.dati;
+    const s = r.dati ?? {};
+    sostituisci(esito,
+      el('h2', {}, 'Fatto'),
+      tabellaEsiti(s),
+      s.punto_ripristino === false && s.punto_ripristino_motivo
+        ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
+        : null,
+      riquadroAvvisi(r.avvisi),
+      el('div', { class: 'azioni' },
+        bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
+        bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
+    dopo();
+  }
+
+  function chiediConferma(ids) {
+    if (!ids.length) {
+      sostituisci(esito, riquadroErrore('Segna almeno una voce.'));
+      return;
+    }
+    sostituisci(esito, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
+      el('p', { class: 'titolo-conferma' }, conferma(ids.length)),
+      el('div', { class: 'azioni' },
+        bottone('Procedi', () => applica(ids)),
+        bottone('Annulla', () => sostituisci(esito), { class: 'secondario' }))));
+  }
+
+  return { esito, chiediConferma, pulisci: () => sostituisci(esito) };
+}
+
+// Il piano Tecnico come mappa id -> voce; senza piano la mappa e' vuota e l'errore torna negli avvisi.
+async function pianoPerId(ctx) {
+  const p = await chiedi({ tipo: 'piano', profilo: profiloDi(ctx) });
+  return { piano: new Map((p.ok ? elenco(p.dati) : []).map((v) => [v.id, v])), errori: p.ok ? [] : elenco(p.errori) };
+}
+
 // Un modulo con le caselle: legge i dati e il piano, disegna la tabella con una casella per ogni riga che si
-// puo' sistemare e un bottone che, dopo una conferma, applica le righe scelte (punto di ripristino compreso).
+// puo' sistemare e un bottone che, dopo una conferma, applica le righe scelte.
 function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottoneTesto, conferma, nota }) {
   return (ctx) => {
     const corpo = el('div', {});
-    const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
     let scelte = () => [];
-
-    async function applica(ids) {
-      sostituisci(esito, el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
-        barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
-      const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
-      if (!ancoraSu(ctx, passo)) return;
-      if (!r.ok) {
-        sostituisci(esito, riquadroErrore(r.errori));
-        return;
-      }
-      ctx.dati.sessione = r.dati;
-      const s = r.dati ?? {};
-      sostituisci(esito,
-        el('h2', {}, 'Fatto'),
-        tabellaEsiti(s),
-        s.punto_ripristino === false && s.punto_ripristino_motivo
-          ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
-          : null,
-        riquadroAvvisi(r.avvisi),
-        el('div', { class: 'azioni' },
-          bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
-          bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
-      carica();
-    }
-
-    function chiediConferma() {
-      const ids = scelte();
-      if (!ids.length) {
-        sostituisci(esito, riquadroErrore('Segna almeno una voce.'));
-        return;
-      }
-      sostituisci(esito, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
-        el('p', { class: 'titolo-conferma' }, conferma(ids.length)),
-        el('div', { class: 'azioni' },
-          bottone('Procedi', () => applica(ids)),
-          bottone('Annulla', () => sostituisci(esito), { class: 'secondario' }))));
-    }
+    const ap = applicatore(ctx, passo, { conferma, dopo: () => carica() });
 
     async function carica() {
       sostituisci(corpo, el('p', {}, 'Leggo i dati...'));
@@ -193,19 +206,18 @@ function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottone
         return;
       }
       // Senza piano la tabella si vede lo stesso, solo senza caselle.
-      const p = await chiedi({ tipo: 'piano', profilo: profiloDi(ctx) });
+      const { piano, errori } = await pianoPerId(ctx);
       if (!ancoraSu(ctx, passo)) return;
-      const piano = new Map((p.ok ? elenco(p.dati) : []).map((v) => [v.id, v]));
       const vista = disegna(r.dati, piano);
       scelte = vista.scelte;
-      sostituisci(corpo, riquadroAvvisi([...elenco(r.avvisi), ...(p.ok ? [] : elenco(p.errori))]), vista.nodo,
+      sostituisci(corpo, riquadroAvvisi([...elenco(r.avvisi), ...errori]), vista.nodo,
         nota ? el('p', { class: 'nota' }, nota) : null,
         el('div', { class: 'azioni' },
-          bottone(bottoneTesto, chiediConferma),
-          bottone('Aggiorna', () => { sostituisci(esito); carica(); }, { class: 'secondario' })));
+          bottone(bottoneTesto, () => ap.chiediConferma(scelte())),
+          bottone('Aggiorna', () => { ap.pulisci(); carica(); }, { class: 'secondario' })));
     }
     carica();
-    return sezioneTecnico(ctx, passo, titolo, corpo, esito);
+    return sezioneTecnico(ctx, passo, titolo, corpo, ap.esito);
   };
 }
 
@@ -284,6 +296,44 @@ function interoIn(valore, { min, max }) {
   return n >= min && n <= max ? n : null;
 }
 
+// Le soluzioni di rete del piano Tecnico, dopo una diagnosi: con problemi gravi o avvisi le voci sicure
+// partono segnate. Cavo, Wi-Fi e router non si sistemano dal PC: lo dice la colonna "Cosa fare".
+export function soluzioniRete(piano, risultati) {
+  const problemi = elenco(risultati).some((x) => ['CRIT', 'WARN'].includes(String(x.stato).toUpperCase()));
+  return [...piano.values()].filter((v) => v.modulo === 'rete')
+    .map((v) => ({ voce: v, segnata: problemi && v.livello === 'sicura' }));
+}
+
+function pannelloSoluzioniRete(ctx, passo) {
+  const nodo = el('div', { class: 'soluzioni' });
+  const ap = applicatore(ctx, passo, {
+    conferma: (n) => `Applico ${n === 1 ? '1 soluzione' : `${n} soluzioni`}. I ripristini di rete non si annullano e alcuni chiedono il riavvio.`,
+  });
+  async function carica(risultati) {
+    sostituisci(nodo, el('p', {}, 'Cerco le soluzioni...'));
+    const { piano, errori } = await pianoPerId(ctx);
+    if (!ancoraSu(ctx, passo)) return;
+    const voci = soluzioniRete(piano, risultati);
+    const c = caselle(voci, (x) => x.voce.id, (x) => x.segnata);
+    sostituisci(nodo,
+      el('h2', {}, 'Soluzioni che posso applicare'),
+      riquadroAvvisi(errori),
+      voci.length
+        ? tabella([
+          c.colonna,
+          { titolo: 'Soluzione', campo: (x) => x.voce.titolo },
+          { titolo: 'Livello', campo: (x) => x.voce.livello },
+          { titolo: 'Riavvio', campo: (x) => siNo(x.voce.riavvio === true) },
+          { titolo: 'Spiegazione', campo: (x) => x.voce.spiegazione },
+        ], voci)
+        : el('p', {}, 'Nessuna soluzione da applicare su questo PC.'),
+      el('p', { class: 'nota' }, 'Cavo, Wi-Fi debole e router non si sistemano dal PC: per quelli segui la colonna "Cosa fare".'),
+      voci.length ? el('div', { class: 'azioni' }, bottone('Applica le soluzioni segnate', () => ap.chiediConferma(c.scelte()))) : null,
+      ap.esito);
+  }
+  return { nodo, carica };
+}
+
 function schermataRete(ctx) {
   const passo = 'tecnico-rete';
   const completa = el('input', { type: 'checkbox', name: 'completa' });
@@ -291,6 +341,7 @@ function schermataRete(ctx) {
   const intervallo = el('input', { type: 'number', name: 'intervallo', min: INTERVALLO.min, max: INTERVALLO.max, value: INTERVALLO.predefinito });
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
   const bottoni = [];
+  const soluzioni = pannelloSoluzioniRete(ctx, passo);
 
   // Un controllo alla volta: mentre il motore lavora (anche minuti, con monitora) ogni bottone e' spento.
   async function esegui(richiesta, attesa) {
@@ -301,7 +352,9 @@ function schermataRete(ctx) {
       sostituisci(esito, riquadroErrore(r.errori));
       return;
     }
-    sostituisci(esito, riquadroAvvisi(r.avvisi), tabella(colonneRisultati, elenco(r.dati?.risultati)));
+    const risultati = elenco(r.dati?.risultati);
+    sostituisci(esito, riquadroAvvisi(r.avvisi), tabella(colonneRisultati, risultati), soluzioni.nodo);
+    soluzioni.carica(risultati);
   }
 
   function monitora() {

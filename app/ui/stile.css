@@ -182,7 +182,9 @@ button.risposta[aria-pressed="true"] .nota { color: var(--notte); }
 .tessera .nota { margin-bottom: 0; }
 .tabella-contenitore { overflow-x: auto; margin: 12px 0; }
 .tabella { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-.tabella th, .tabella td { padding: 6px 10px; border-bottom: 1px solid var(--notte-chiaro); text-align: left; vertical-align: top; word-break: break-word; }
+.tabella th, .tabella td { padding: 6px 10px; border-bottom: 1px solid var(--notte-chiaro); text-align: left; vertical-align: top; }
+.tabella th { white-space: nowrap; }
+.tabella .cella { min-width: 6ch; max-width: 42ch; white-space: pre-line; overflow-wrap: break-word; }
 .tabella th { background: var(--notte-chiaro); }
 .tabella th button.ordina { min-height: 0; padding: 0; border: 0; background: none; color: var(--ciano); font: inherit; font-weight: 700; text-align: left; }
 .tabella th[aria-sort="ascending"] button.ordina::after { content: " \25B2"; }
