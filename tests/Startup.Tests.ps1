@@ -219,6 +219,18 @@ Describe 'Programmi all avvio' {
         $az[0].id | Should -BeLike 'avvio-servizio-terzi-acme-servizio-o*'
     }
 
+    It "le attivita' di VM ClearCheck non si propongono e non si disattivano" {
+        $voci = @(
+            [pscustomobject]@{ id = 'a'; origine = 'attivita'; nome = 'MisuraDopo'; comando = 'powershell.exe -File x.ps1'; percorso_file = 'powershell.exe'; editore = ''; firma = 'n/d'; attiva = $true; nota = ''; sospetta = $false; approvato = ''; radice = ''; percorso_task = '\VM ClearCheck\' }
+            [pscustomobject]@{ id = 'b'; origine = 'attivita'; nome = 'Acme Update'; comando = 'C:\Acme\u.exe'; percorso_file = 'C:\Acme\u.exe'; editore = 'Acme'; firma = 'Valid'; attiva = $true; nota = ''; sospetta = $false; approvato = ''; radice = ''; percorso_task = '\' }
+        )
+        $az = @(New-CCAvvioAzioni -Modalita tecnico -Voci $voci -Noti @())
+        @($az | ForEach-Object { $_.parametri.nome }) | Should -Be @('Acme Update')
+        $ex = Get-CCExecutor -Tipo 'attivita'
+        $propria = [pscustomobject]@{ id = 'x'; tipo = 'attivita'; parametri = [pscustomobject]@{ percorso = 'VM ClearCheck'; nome = 'MisuraDopo' } }
+        { & $ex.Apply $propria } | Should -Throw '*VM ClearCheck*'
+    }
+
     It "OneDrive non viene mai proposto al cliente e avvio-noti.json e' valido" {
         $noti = @(Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\avvio-noti.json'))
         $noti.Count | Should -BeGreaterThan 3

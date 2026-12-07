@@ -133,6 +133,7 @@ function Get-CCSegnaliDesktop {
 function ConvertTo-CCMegabyte {
     param($Kb)
     if ($null -eq $Kb) { return $null }
+    if ($Kb -is [System.Array]) { if ($Kb.Length -eq 0) { return $null } else { $Kb = $Kb[0] } }
     try {
         $n = [double]$Kb
         if ($n -le 0) { return $null }
@@ -150,6 +151,20 @@ function Get-CCValoreRegistro {
     $p.Value
 }
 
+# Un numero dal registro anche quando il programma l'ha scritto in un formato insolito (elenco, testo, binario):
+# si prende il primo elemento; se non e' un numero vale $Altrimenti. Un valore strano non deve far saltare la voce.
+function ConvertTo-CCInteroRegistro {
+    param($Valore, [int]$Altrimenti = 0)
+    if ($null -eq $Valore) { return $Altrimenti }
+    if ($Valore -is [System.Array]) {
+        if ($Valore.Length -eq 0) { return $Altrimenti }
+        $Valore = $Valore[0]
+    }
+    $n = 0
+    if ([int]::TryParse(([string]$Valore).Trim(), [ref]$n)) { return $n }
+    $Altrimenti
+}
+
 function Get-CCInstalledApps {
     [CmdletBinding()]
     param([switch]$SoloDesktop)
@@ -165,7 +180,7 @@ function Get-CCInstalledApps {
                     $v = Get-ItemProperty -LiteralPath $chiave.PSPath -ErrorAction Stop
                     $nome = [string](Get-CCValoreRegistro $v 'DisplayName')
                     if ([string]::IsNullOrWhiteSpace($nome)) { continue }
-                    if ([int](Get-CCValoreRegistro $v 'SystemComponent') -eq 1) { continue }
+                    if ((ConvertTo-CCInteroRegistro (Get-CCValoreRegistro $v 'SystemComponent')) -eq 1) { continue }
                     $editore = [string](Get-CCValoreRegistro $v 'Publisher')
                     $data = ConvertTo-CCDataInstallazione -Testo ([string](Get-CCValoreRegistro $v 'InstallDate'))
                     $dataTesto = $null
