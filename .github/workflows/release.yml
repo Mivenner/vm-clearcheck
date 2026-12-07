@@ -25,6 +25,42 @@ on:
         type: boolean
 
 jobs:
+  # Controllo che la chiave privata nel segreto e la chiave pubblica in tauri.conf.json siano della stessa coppia:
+  # se non lo sono, gli aggiornamenti firmati verrebbero rifiutati da tutte le app installate.
+  chiavi-updater:
+    runs-on: ubuntu-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Firma di prova e verifica con la chiave pubblica
+        working-directory: app
+        run: |
+          set -euo pipefail
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::notice::Segreto TAURI_SIGNING_PRIVATE_KEY assente: niente da controllare."
+            exit 0
+          fi
+          sudo apt-get install -y -qq minisign >/dev/null
+          npm ci --silent
+          d="$RUNNER_TEMP/chiavi"; mkdir -p "$d"
+          echo "prova di firma VM ClearCheck" > "$d/prova.txt"
+          npx tauri signer sign "$d/prova.txt" > /dev/null
+          base64 -d < "$d/prova.txt.sig" > "$d/prova.minisig"
+          pub=$(node -e "const c=require('./src-tauri/tauri.conf.json');process.stdout.write(Buffer.from(c.plugins.updater.pubkey,'base64').toString().split('\\n')[1])")
+          if minisign -V -q -P "$pub" -m "$d/prova.txt" -x "$d/prova.minisig"; then
+            echo "Chiave privata e chiave pubblica dell'updater sono della stessa coppia."
+          else
+            echo "::error::La chiave privata nel segreto TAURI_SIGNING_PRIVATE_KEY non corrisponde alla chiave pubblica in tauri.conf.json (o la password e' sbagliata)."
+            exit 1
+          fi
+
   rilascio:
     runs-on: windows-2022
     permissions:
