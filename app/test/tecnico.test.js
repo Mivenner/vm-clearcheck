@@ -291,7 +291,7 @@ describe('schermate tecnico', () => {
     await apri('tecnico-avvio');
     await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
     const testo = schermo().textContent;
-    expect(testo).toContain('Lascia attivo (Windows o Microsoft)');
+    expect(testo).toContain('Lascia attivo (serve a Windows o al PC)');
     expect(testo).toContain('Comando sospetto: controlla e disattiva');
     expect(testo).toContain("Gia' disattivato");
     expect(schermo().querySelector('b')).toBeNull();

@@ -307,6 +307,12 @@ function Format-CCTaskPath {
     $p
 }
 
+function Test-CCAttivitaPropria {
+    param([AllowEmptyString()][string]$Percorso)
+    if ([string]::IsNullOrWhiteSpace($Percorso)) { return $false }
+    (Format-CCTaskPath $Percorso) -like '\VM ClearCheck\*'
+}
+
 function Get-CCAttivita {
     param($Azione)
     $p = $Azione.parametri
@@ -323,6 +329,7 @@ Register-CCExecutor -Tipo 'attivita' -Reversibile $true `
     -Apply {
         param($Azione)
         $p = $Azione.parametri
+        if (Test-CCAttivitaPropria -Percorso ([string]$p.percorso)) { throw "le attivita' di VM ClearCheck non si disattivano" }
         $null = Disable-ScheduledTask -TaskPath (Format-CCTaskPath ([string]$p.percorso)) -TaskName ([string]$p.nome) -ErrorAction Stop
     } `
     -Restore {
@@ -357,6 +364,8 @@ function New-CCAvvioAzioni {
     $visti = @{}
     foreach ($v in @($Voci)) {
         if ($null -eq $v -or -not $v.attiva) { continue }
+        # Le attivita' di VM ClearCheck (la misura dopo il riavvio) non si propongono mai.
+        if (Test-CCAttivitaPropria -Percorso ([string]$v.percorso_task)) { continue }
         # I componenti di Windows e di Microsoft (per esempio l'icona della sicurezza) non si propongono mai.
         $win = [System.Environment]::GetEnvironmentVariable('SystemRoot')
         if ([string]$v.editore -match 'Microsoft') { continue }

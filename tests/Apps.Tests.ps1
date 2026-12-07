@@ -251,3 +251,19 @@ Describe 'Programmi installati' {
         @($j.dati | Where-Object { $_.nome -eq 'Super Registry Booster' }).Count | Should -Be 1
     }
 }
+
+Describe 'ConvertTo-CCInteroRegistro' {
+    It 'legge i numeri anche scritti in formati insoliti' {
+        ConvertTo-CCInteroRegistro 1 | Should -Be 1
+        ConvertTo-CCInteroRegistro '1' | Should -Be 1
+        ConvertTo-CCInteroRegistro @('1', '0') | Should -Be 1
+        ConvertTo-CCInteroRegistro ([byte[]](1, 0, 0, 0)) | Should -Be 1
+        ConvertTo-CCInteroRegistro @() | Should -Be 0
+        ConvertTo-CCInteroRegistro 'boh' | Should -Be 0
+        ConvertTo-CCInteroRegistro $null | Should -Be 0
+    }
+    It 'la dimensione in formato elenco non fa saltare la voce' {
+        ConvertTo-CCMegabyte @('2048') | Should -Be 2
+        ConvertTo-CCMegabyte @() | Should -BeNullOrEmpty
+    }
+}

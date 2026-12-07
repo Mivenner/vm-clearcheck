@@ -238,7 +238,7 @@ function caselle(righe, idAzione, acceso) {
 // le voci note come superflue sono consigliate, i comandi sospetti vanno controllati.
 export function parereAvvio(voce, azione) {
   if (voce?.attiva === false) return { testo: "Gia' disattivato", consigliata: false };
-  if (!azione) return { testo: 'Lascia attivo (Windows o Microsoft)', consigliata: false };
+  if (!azione) return { testo: 'Lascia attivo (serve a Windows o al PC)', consigliata: false };
   if (voce.sospetta) return { testo: 'Comando sospetto: controlla e disattiva', consigliata: true };
   if (azione.livello === 'sicura') return { testo: 'Consigliato: disattiva', consigliata: true };
   return { testo: "Si puo' disattivare se non serve", consigliata: false };
