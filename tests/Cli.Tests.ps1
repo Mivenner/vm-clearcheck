@@ -317,3 +317,22 @@ Describe 'Percorso dei moduli per Windows PowerShell' {
         Get-CCPercorsoModuliDesktop -Percorso '' | Should -Be ''
     }
 }
+
+Describe 'CLI -AzioniFile' {
+    It 'un elenco non valido esce con 3 prima di toccare il PC' {
+        $f = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-azioni-' + [guid]::NewGuid().ToString() + '.json')
+        [System.IO.File]::WriteAllText($f, '{"non":"un elenco"}', (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            $r = Invoke-CCCli -Argomenti @('-Comando', 'applica', '-AzioniFile', $f)
+            $r.Codice | Should -Be 3
+            $j = $r.Testo | ConvertFrom-Json
+            ($j.errori -join ' ') | Should -BeLike '*Elenco delle azioni non valido*'
+        }
+        finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+    }
+    It '-Azioni e -AzioniFile insieme sono rifiutati' {
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'applica', '-Azioni', 'a', '-AzioniFile', 'C:\x.json')
+        $r.Codice | Should -Be 3
+        (($r.Testo | ConvertFrom-Json).errori -join ' ') | Should -BeLike '*non tutti e due*'
+    }
+}

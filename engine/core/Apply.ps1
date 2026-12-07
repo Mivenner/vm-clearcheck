@@ -90,6 +90,27 @@ catch { 'ERR:' + $_.Exception.Message }
     [pscustomobject]@{ ok = $false; motivo = $motivo }
 }
 
+# Gli id delle azioni da un file JSON scritto dall'app (-AzioniFile): un elenco di testi. Serve perche' con
+# l'UAC la riga di comando ha un limite e un piano Tecnico completo lo supera. Dati non fidati: solo testi brevi.
+function Read-CCElencoAzioni {
+    [CmdletBinding()]
+    param([string]$Percorso)
+    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw 'serve il percorso completo di un file su disco' }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file non trovato: $Percorso" }
+    if (Test-CCReparsePoint -Path $Percorso) { throw "il file e' un collegamento: $Percorso" }
+    if ((Get-Item -LiteralPath $Percorso).Length -gt 65536) { throw 'file troppo grande (massimo 65536 byte)' }
+    $testo = ([System.IO.File]::ReadAllText($Percorso, (New-Object System.Text.UTF8Encoding($false, $true)))).TrimStart([char]0xFEFF)
+    if (-not $testo.TrimStart().StartsWith('[')) { throw "l'elenco delle azioni non e' un elenco" }
+    try { $letto = ConvertFrom-Json -InputObject $testo }
+    catch { throw "il file non e' JSON" }
+    $ids = New-Object System.Collections.ArrayList
+    foreach ($x in @($letto | ForEach-Object { $_ })) {
+        if ($x -isnot [string] -or $x.Length -eq 0 -or $x.Length -gt 200) { throw "l'elenco delle azioni deve contenere solo testi" }
+        $null = $ids.Add($x.Trim())
+    }
+    @($ids)
+}
+
 function Invoke-CCApply {
     [CmdletBinding()]
     param(

@@ -77,7 +77,9 @@ fn nessun_errore_di_parametri(e: &Esito) {
 fn prove_cartella_dati() -> bool {
     let si = std::env::var("VMCC_PROVE_CARTELLA_DATI").as_deref() == Ok("1");
     if !si {
-        eprintln!("saltata: serve VMCC_PROVE_CARTELLA_DATI=1 (scrive in %ProgramData%\\VM ClearCheck)");
+        eprintln!(
+            "saltata: serve VMCC_PROVE_CARTELLA_DATI=1 (scrive in %ProgramData%\\VM ClearCheck)"
+        );
     }
     si
 }
@@ -102,7 +104,9 @@ fn versione() {
     let versione = e.busta.dati["versione"].as_str().unwrap();
     assert!(
         versione.split('.').count() == 3
-            && versione.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())),
+            && versione
+                .split('.')
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())),
         "{versione:?}"
     );
     assert!(e.busta.dati["powershell"]
@@ -142,6 +146,7 @@ fn applica_divide_le_azioni_sulla_virgola() {
         azioni: vec!["id-inesistente-uno".into(), "id-inesistente-due".into()],
         profilo,
         misura_prima: Some(misura),
+        elenco: None,
     };
     let args = argomenti(&r, &cliente()).unwrap();
     assert!(args.contains(&"id-inesistente-uno,id-inesistente-due".to_string()));
@@ -175,7 +180,11 @@ fn report_id_di_sessione_senza_sessione() {
     };
     let e = senza_uac(&r, &tecnico());
     assert!(!e.busta.ok);
-    assert!(errori(&e).contains("Sessione non trovata: 20000101-000000-zz00"), "{}", errori(&e));
+    assert!(
+        errori(&e).contains("Sessione non trovata: 20000101-000000-zz00"),
+        "{}",
+        errori(&e)
+    );
 }
 
 /// Scrive una sessione minima nella cartella dati vera e la toglie alla fine.
@@ -261,16 +270,15 @@ fn report_cliente_con_virgolette_e_barre_arriva_intero() {
 /// Il giorno di oggi (UTC) e fra un anno, come AAAA-MM-GG.
 fn date_licenza() -> (time::Date, String, String) {
     let oggi = time::OffsetDateTime::now_utc().date();
-    let testo = |d: time::Date| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day());
+    let testo =
+        |d: time::Date| format!("{:04}-{:02}-{:02}", d.year(), u8::from(d.month()), d.day());
     let fra_un_anno = oggi.saturating_add(time::Duration::days(365));
     (oggi, testo(oggi), testo(fra_un_anno))
 }
 
 /// Una licenza emessa come la emette `nuova-licenza emetti` (licenza::emetti, `"formato": 1`), in una cartella
 /// con spazi e accenti. Restituisce il file, la chiave pubblica, i dati e il giorno di oggi.
-fn licenza_di_prova(
-    dir: &Path,
-) -> (PathBuf, [u8; 32], licenza::DatiLicenza, time::Date) {
+fn licenza_di_prova(dir: &Path) -> (PathBuf, [u8; 32], licenza::DatiLicenza, time::Date) {
     let seme = [42u8; 32];
     let pubblica = SigningKey::from_bytes(&seme).verifying_key().to_bytes();
     let (oggi, emessa, scadenza) = date_licenza();
@@ -298,7 +306,9 @@ struct LicenzaCustodita {
 impl LicenzaCustodita {
     /// Da creare prima che il motore importi la licenza di prova.
     fn nuova() -> Self {
-        let dest = cartella_dati_predefinita().join("licenze").join("tecnico.lic");
+        let dest = cartella_dati_predefinita()
+            .join("licenze")
+            .join("tecnico.lic");
         let originale = match std::fs::read(&dest) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -341,17 +351,27 @@ fn controlla_importata(
     oggi: time::Date,
 ) {
     assert!(e.busta.ok, "{}", errori(e));
-    let dest = cartella_dati_predefinita().join("licenze").join("tecnico.lic");
+    let dest = cartella_dati_predefinita()
+        .join("licenze")
+        .join("tecnico.lic");
     assert_eq!(
         e.busta.dati["percorso"].as_str().map(PathBuf::from),
         Some(dest.clone())
     );
     let importata = std::fs::read(&dest).unwrap();
     assert_eq!(importata, std::fs::read(origine).unwrap());
-    assert_eq!(licenza::verifica(&importata, Some(pubblica), oggi).as_ref(), Ok(dati));
+    assert_eq!(
+        licenza::verifica(&importata, Some(pubblica), oggi).as_ref(),
+        Ok(dati)
+    );
     // Ed e' quella che l'app trova all'avvio (nessuna licenza accanto all'eseguibile).
     let vuota = tempfile::tempdir().unwrap();
-    let trovata = licenza::cerca(vuota.path(), &cartella_dati_predefinita(), Some(pubblica), oggi);
+    let trovata = licenza::cerca(
+        vuota.path(),
+        &cartella_dati_predefinita(),
+        Some(pubblica),
+        oggi,
+    );
     assert_eq!(trovata.licenza, Some((dati.clone(), dest)));
 }
 
