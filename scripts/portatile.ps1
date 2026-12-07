@@ -8,11 +8,13 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Uscita,
     [string]$Zip,
-    [string]$Radice = (Split-Path -Parent $PSScriptRoot),
+    [string]$Radice,
     [string]$Exe
 )
 
 $ErrorActionPreference = 'Stop'
+# In Windows PowerShell 5.1 $PSScriptRoot e' vuoto nei valori di base dei parametri: si calcola qui.
+if (-not $Radice) { $Radice = Split-Path -Parent $PSScriptRoot }
 $Contenuto = @('vm-clearcheck.exe', 'motore/clearcheck.ps1', 'portatile', 'LEGGIMI.txt')
 
 if (-not $Exe) { $Exe = Join-Path $Radice 'target/release/vm-clearcheck.exe' }
