@@ -215,6 +215,11 @@ mod test {
                 "https://github.com/Mivenner/vm-clearcheck/releases/latest/download/latest.json"
             ])
         );
+        // Un latest.json falsificato non puo' abbinare una versione alta al pacchetto firmato di una vecchia.
+        assert_eq!(config.plugins.0["updater"]["requireSignedVersion"], true);
+        let letta: tauri_plugin_updater::Config =
+            serde_json::from_value(config.plugins.0["updater"].clone()).unwrap();
+        assert!(letta.require_signed_version);
         assert_eq!(
             config.plugins.0["updater"]["windows"]["installMode"],
             "passive"
