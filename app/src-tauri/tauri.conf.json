@@ -49,7 +49,9 @@
         "languages": [
           "Italian"
         ],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       },
       "signCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/firma.ps1 %1"
     }
