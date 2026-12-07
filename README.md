@@ -329,3 +329,6 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
    `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --mesi 12 --permessi tecnico --uscita tecnico.lic`
    Il nome ha da 1 a 80 caratteri; `--mesi` va da 1 a 36 (predefinito 12); `--id` e' casuale se manca; non sovrascrive `--uscita`. Il tecnico mette `tecnico.lic` accanto all'eseguibile o la importa con `importa-licenza`.
 4. **Controlla una licenza**: `nuova-licenza mostra --file tecnico.lic [--pubblica chiave-pubblica.txt]` stampa nome, ID, date e se e' valida (codice di uscita 0), oppure il motivo per cui non lo e' (codice 2). Senza `--pubblica` usa la chiave incorporata.
+
+**Senza Rust** (per esempio su un PC Windows con "Controllo intelligente delle app", che blocca i programmi compilati in locale): lo script `scripts/nuova-licenza.mjs` fa le stesse cose con il solo Node.js 18+, stesso formato di chiavi e licenze:
+`node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>`, `node scripts/nuova-licenza.mjs emetti ...` (stesse opzioni) e `node scripts/nuova-licenza.mjs chiave-pubblica --chiave <DIR>/vmcc-privata.key` (ristampa la chiave pubblica). La CI controlla che le licenze dello script siano accettate da `nuova-licenza mostra`.

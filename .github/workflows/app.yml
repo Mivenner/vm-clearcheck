@@ -20,6 +20,15 @@ jobs:
         run: cargo test -p licenza -p nuova-licenza -p motore-client
       - name: Clippy
         run: cargo clippy -p licenza -p nuova-licenza -p motore-client --all-targets -- -D warnings
+      - name: Licenze emesse con lo script Node accettate da nuova-licenza
+        run: |
+          set -e
+          d="$RUNNER_TEMP/licenze-node"
+          node scripts/nuova-licenza.mjs genera-chiavi --cartella "$d"
+          node scripts/nuova-licenza.mjs emetti --chiave "$d/vmcc-privata.key" --nome "Prova CI" --mesi 12 --permessi tecnico --uscita "$d/prova.lic"
+          cargo run -q -p nuova-licenza -- mostra --file "$d/prova.lic" --pubblica "$d/chiave-pubblica.txt" | tee "$d/esito.txt"
+          grep -q "licenza valida" "$d/esito.txt"
+          test "$(node scripts/nuova-licenza.mjs chiave-pubblica --chiave "$d/vmcc-privata.key")" = "$(tr -d '\n' < "$d/chiave-pubblica.txt")"
       - name: Test dell'interfaccia
         working-directory: app
         run: |

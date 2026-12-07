@@ -202,8 +202,13 @@ mod test {
     fn chiave_letta_da_tauri_conf() {
         let mut config: tauri::Config =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        // Il segnaposto del repository: finche' Mike non genera la chiave, niente aggiornamenti.
-        assert_eq!(chiave_da_config(&config), "");
+        // La chiave configurata e' una chiave pubblica minisign (mai quella privata): in base64
+        // comincia con "untrusted comment: minisign public key".
+        assert!(
+            chiave_da_config(&config)
+                .starts_with("dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBr"),
+            "pubkey dell'updater mancante o non pubblica"
+        );
         assert_eq!(
             config.plugins.0["updater"]["endpoints"],
             serde_json::json!([
