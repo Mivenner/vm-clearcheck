@@ -72,7 +72,8 @@ impl Ricerca {
     }
 }
 
-/// Il motivo di un errore dell'updater in parole semplici; il testo tecnico solo per i casi rari.
+/// Il motivo di un errore dell'updater in parole semplici, sempre in italiano: i casi rari (o futuri:
+/// l'enum e' `non_exhaustive`) finiscono in un motivo generico.
 fn motivo(e: &ErroreUpdater) -> String {
     match e {
         ErroreUpdater::Reqwest(_) | ErroreUpdater::Network(_) | ErroreUpdater::Http(_) => {
@@ -90,7 +91,13 @@ fn motivo(e: &ErroreUpdater) -> String {
         | ErroreUpdater::SignatureUtf8(_)
         | ErroreUpdater::SignedVersionMismatch { .. }
         | ErroreUpdater::MissingSignedVersion => "firma del pacchetto non valida".to_string(),
-        altro => altro.to_string(),
+        ErroreUpdater::Io(_)
+        | ErroreUpdater::TempDirNotFound
+        | ErroreUpdater::TempDirNotOnSameMountPoint
+        | ErroreUpdater::FailedToDetermineExtractPath => {
+            "errore nel leggere o scrivere i file dell'aggiornamento".to_string()
+        }
+        _ => "errore imprevisto dell'aggiornamento".to_string(),
     }
 }
 
@@ -235,11 +242,29 @@ mod test {
             errore_installazione(&ErroreUpdater::MissingSignedVersion),
             "Non riesco a installare l'aggiornamento: firma del pacchetto non valida."
         );
-        // Un motivo che finisce gia' col punto non ne prende un secondo.
+        let disco = std::io::Error::new(std::io::ErrorKind::StorageFull, "disk full");
         assert_eq!(
-            errore_installazione(&ErroreUpdater::EmptyEndpoints),
-            "Non riesco a installare l'aggiornamento: Updater does not have any endpoints set."
+            errore_installazione(&ErroreUpdater::Io(disco)),
+            "Non riesco a installare l'aggiornamento: errore nel leggere o scrivere i file \
+             dell'aggiornamento."
         );
+        assert_eq!(
+            errore_installazione(&ErroreUpdater::TempDirNotFound),
+            "Non riesco a installare l'aggiornamento: errore nel leggere o scrivere i file \
+             dell'aggiornamento."
+        );
+        // Tutti gli altri casi: un motivo generico in italiano, mai il testo inglese dell'updater.
+        for e in [
+            ErroreUpdater::EmptyEndpoints,
+            ErroreUpdater::UnsupportedArch,
+            ErroreUpdater::InsecureTransportProtocol,
+            ErroreUpdater::FormatDate,
+        ] {
+            assert_eq!(
+                errore_installazione(&e),
+                "Non riesco a installare l'aggiornamento: errore imprevisto dell'aggiornamento."
+            );
+        }
     }
 
     #[test]

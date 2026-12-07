@@ -162,6 +162,44 @@ mod test {
         assert!(!exe.path().join("dati").exists());
     }
 
+    /// Chiavetta piena o protetta: qui `<exe>\dati` e' un file, quindi la cartella non si crea su
+    /// nessun sistema (anche da amministratore o da root). Il report resta riuscito, con l'avviso.
+    #[test]
+    fn destinazione_impossibile_errore_in_italiano_e_report_ok() {
+        let exe = tempfile::tempdir().unwrap();
+        let src = tempfile::tempdir().unwrap();
+        let html = scrivi(src.path(), "r.html");
+        let json = scrivi(src.path(), "r.json");
+        std::fs::write(exe.path().join("dati"), "non sono una cartella").unwrap();
+        let e = copia_report_su_chiavetta(exe.path(), &html, &json, "PC", "S").unwrap_err();
+        assert!(e.starts_with("Non si riesce a creare "), "{e}");
+
+        let mut b = busta(true, serde_json::json!({"html": html, "json": json}));
+        assert!(copia_dalla_busta(&mut b, exe.path(), "PC", Some("S1")).is_none());
+        assert!(b.ok);
+        assert_eq!(b.avvisi.len(), 1, "{:?}", b.avvisi);
+        assert!(
+            b.avvisi[0].starts_with(
+                "Report creato sul PC, ma la copia sulla chiavetta non e' riuscita: Non si riesce a creare "
+            ),
+            "{}",
+            b.avvisi[0]
+        );
+    }
+
+    /// Il file di destinazione non si puo' scrivere (qui e' una cartella): errore in italiano.
+    #[test]
+    fn copia_del_file_impossibile_errore_in_italiano() {
+        let exe = tempfile::tempdir().unwrap();
+        let src = tempfile::tempdir().unwrap();
+        let html = scrivi(src.path(), "r.html");
+        let json = scrivi(src.path(), "r.json");
+        let cartella = exe.path().join("dati").join("report").join("PC-S");
+        std::fs::create_dir_all(cartella.join("r.html")).unwrap();
+        let e = copia_report_su_chiavetta(exe.path(), &html, &json, "PC", "S").unwrap_err();
+        assert!(e.starts_with("Non si riesce a copiare "), "{e}");
+    }
+
     #[cfg(unix)]
     #[test]
     fn destinazione_in_sola_lettura_errore_in_italiano() {

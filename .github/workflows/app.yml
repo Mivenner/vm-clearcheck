@@ -67,14 +67,9 @@ jobs:
           $inst = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-installer'
           New-Item -ItemType Directory -Force $inst | Out-Null
           Copy-Item $setup.FullName $inst
+          # Lo stesso script del rilascio: file alla radice, come nello zip allegato al rilascio.
           $port = Join-Path $env:RUNNER_TEMP 'vm-clearcheck-portatile'
-          New-Item -ItemType Directory -Force $port | Out-Null
-          Copy-Item target/release/vm-clearcheck.exe $port
-          Copy-Item engine (Join-Path $port 'motore') -Recurse
-          Copy-Item packaging/portatile/portatile, packaging/portatile/LEGGIMI.txt $port
-          foreach ($f in 'vm-clearcheck.exe', 'motore/clearcheck.ps1', 'portatile', 'LEGGIMI.txt') {
-            if (-not (Test-Path (Join-Path $port $f))) { throw "$f mancante nel portatile" }
-          }
+          ./scripts/portatile.ps1 -Uscita $port
           "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
           "ARTEFATTO_INSTALLER=$inst" >> $env:GITHUB_ENV
           "ARTEFATTO_PORTATILE=$port" >> $env:GITHUB_ENV
@@ -97,6 +92,24 @@ jobs:
           if (-not $motore) { throw 'motore\clearcheck.ps1 non trovato ne'' in motore\ ne'' in resources\motore\' }
           Write-Host "Motore trovato: $motore"
           if (Test-Path (Join-Path $dir 'portatile')) { throw 'il marcatore portatile non deve stare nell''installazione' }
+          # Avvio vero dell'app installata (il runner ha WebView2): dopo 10 secondi deve essere ancora aperta.
+          # Il finally la chiude sempre, anche se la prova fallisce, cosi' la disinstallazione trova i file liberi.
+          $app = $null
+          try {
+            $app = Start-Process -FilePath $exe -PassThru
+            $null = $app.Handle  # tiene l'handle: senza, ExitCode resta vuoto dopo la chiusura
+            Start-Sleep -Seconds 10
+            $app.Refresh()
+            if ($app.HasExited) { throw "l'app si e' chiusa da sola all'avvio (codice $($app.ExitCode))" }
+            Write-Host "App avviata e ancora aperta dopo 10 secondi (pid $($app.Id))."
+          }
+          finally {
+            if ($app -and -not $app.HasExited) {
+              Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+              $null = $app.WaitForExit(30000)
+            }
+            Get-Process -Name 'vm-clearcheck' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
           $out = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $motore -Comando report-diagnosi -Secondi 3
           if ($LASTEXITCODE -ne 0) { throw "report-diagnosi: codice $LASTEXITCODE`n$out" }
           $busta = ($out -join "`n") | ConvertFrom-Json

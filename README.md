@@ -29,6 +29,12 @@ L'installer si prende dalla build automatica:
 
 La disinstallazione non cancella mai `%ProgramData%\VM ClearCheck\`: li' ci sono i backup per annullare le modifiche.
 
+**Se manca WebView2** (installata o portatile, per esempio su un Windows 10 mai aggiornato), all'avvio non si apre la
+finestra ma un dialogo di Windows con tre scelte: **Si'** apre la pagina di Microsoft per installare WebView2 (serve
+internet; poi riapri l'app); **No** crea subito un report del PC senza interfaccia (misura e diagnosi, nessuna modifica:
+Windows chiede il permesso di amministratore, ci vuole circa un minuto) e lo apre nel browser, e nella versione
+portatile lo copia anche sulla chiavetta; **Annulla** esce senza fare nulla.
+
 ### Versione portatile
 
 Per la chiavetta: dalla stessa pagina scarica `vm-clearcheck-portatile` (uno zip) ed estrailo in una cartella, anche su una chiavetta. Dentro ci sono
@@ -48,6 +54,26 @@ GitHub imposta i segreti del repository (Settings, Secrets and variables, Action
   oppure `/dlib ... /dmdf ...`); `signtool` deve essere disponibile sul runner. `VMCC_FIRMA_ARGOMENTI` si divide sugli spazi: gli argomenti non possono contenere spazi (niente percorsi con spazi). Con `VMCC_FIRMA=1`, se `signtool` manca, il timestamp e' vuoto o la firma fallisce, la build fallisce.
 
 `firma.ps1` lancia `signtool sign /fd sha256 /tr <timestamp> /td sha256 <argomenti> <file>` e restituisce il codice di `signtool`.
+
+Sul runner `windows-2022` i segreti non bastano: servono due passi in piu' nei workflow (`app.yml` e `release.yml`),
+prima della build.
+
+1. **`signtool` nel PATH.** Non c'e' di base: sta nel Windows SDK, in `C:\Program Files (x86)\Windows Kits\10\bin\<versione>\x64\`.
+   Un passo PowerShell lo aggiunge al PATH dei passi successivi:
+   ```powershell
+   $sdk = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' |
+     Sort-Object FullName -Descending | Select-Object -First 1
+   $sdk.DirectoryName >> $env:GITHUB_PATH
+   ```
+2. **Il certificato sul runner** (solo con un file `.pfx`, non con Azure Artifact Signing). Il `.pfx` non va nel
+   repository: salvalo in base64 nel segreto `VMCC_FIRMA_PFX` (per esempio con
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes('certificato.pfx'))`) e ricrealo in `RUNNER_TEMP`:
+   ```powershell
+   $pfx = Join-Path $env:RUNNER_TEMP 'certificato.pfx'
+   [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:VMCC_FIRMA_PFX))
+   ```
+   con `env: VMCC_FIRMA_PFX: ${{ secrets.VMCC_FIRMA_PFX }}` sul passo. Poi in `VMCC_FIRMA_ARGOMENTI` usa il percorso
+   intero: `RUNNER_TEMP` sui runner di GitHub e' di solito `D:\a\_temp` (senza spazi), quindi per esempio `/f D:\a\_temp\certificato.pfx /p <password>`.
 
 ### Aggiornamenti
 
@@ -88,6 +114,13 @@ build normale dell'app non li crea (`bundle.createUpdaterArtifacts` e' `false` i
   esempio i file cancellati dalla pulizia) sono segnate "non annullabile". Quando la misura "dopo" e' stata fatta dopo il
   riavvio, lo storico mostra il confronto prima/dopo di quella sessione.
 
+**Dopo il riavvio.** Quando un'applicazione chiede la misura "dopo" al prossimo accesso, l'app installata si riapre da
+sola, una volta, dopo il riavvio e l'accesso dell'utente, sulla schermata **Prima e dopo il riavvio**: aspetta che
+la misura sia finita (ricontrolla ogni 15 secondi) e mostra il confronto. Se dopo un quarto d'ora la misura non e' ancora pronta,
+lo dice e offre **Apri lo Storico**, dove il confronto compare appena e' completo. La versione portatile non si riapre da sola
+(la chiavetta potrebbe non essere inserita): la misura "dopo" si fa lo stesso, e il confronto si trova nello Storico
+alla prossima apertura dell'app.
+
 ### Sbloccare la modalita' Tecnico
 
 In alto c'e' il badge della modalita': `Cliente` oppure `Tecnico: <nome> (fino al <scadenza>)`. Per passare a Tecnico:
@@ -117,12 +150,15 @@ emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
 
 I rilasci li crea Mike da GitHub, mai a mano dalla riga di comando:
 
-1. porta `version` in `app/src-tauri/tauri.conf.json` al numero del rilascio e fai il commit;
+1. porta `version` al numero del rilascio in **tutti e tre** i file: `app/src-tauri/Cargo.toml` (da qui l'app prende
+   la versione che mostra), `app/src-tauri/tauri.conf.json` e `app/package.json` (con `npm install` in `app/` si
+   aggiorna anche `app/package-lock.json`; `Cargo.lock` si aggiorna da solo alla prima build). Un test
+   (`versione_uguale_in_tutti_i_file`) fallisce se non sono uguali. Poi fai il commit;
 2. in GitHub: Releases, **Draft a new release**, scrivi un tag nuovo `vX.Y.Z` (per esempio `v0.3.0`), spunta
    **Set as a pre-release** e **Publish release**. Il tag nasce solo alla pubblicazione (con "Save draft" non succede
    nulla) e la sua creazione fa partire il workflow `Rilascio` (`.github/workflows/release.yml`);
-3. il workflow controlla che il tag senza la `v` sia uguale a `version` (altrimenti si ferma con `La versione del tag
-   (X) non corrisponde a tauri.conf.json (Y).`), esegue tutti i test, costruisce l'installer NSIS e **allega a quel
+3. il workflow controlla che il tag senza la `v` sia uguale a `version` dei tre file (altrimenti si ferma con `La
+   versione del tag (X) non corrisponde a <file> (Y).`), esegue tutti i test (Rust, interfaccia e motore), costruisce l'installer NSIS e **allega a quel
    rilascio** l'installer, lo zip portatile `vm-clearcheck-<versione>-portatile.zip` e, solo se esiste il segreto
    `TAURI_SIGNING_PRIVATE_KEY`, anche i pacchetti dell'updater (`.sig` e `latest.json`). Senza quel segreto la build
    funziona lo stesso, senza `latest.json`;

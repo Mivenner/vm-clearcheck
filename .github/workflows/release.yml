@@ -47,7 +47,7 @@ jobs:
           if ($daTag) { $tag = $env:RIF }
           elseif ($env:EVENTO -eq 'workflow_dispatch') { $tag = $env:TAG_INPUT }
           else { $tag = 'v' + (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version }
-          # Solo un tag vero (o un avvio manuale con prova=false) crea la bozza; ogni altro caso e' una prova.
+          # Solo un tag vero (o un avvio manuale con prova=false) carica gli allegati sul rilascio; ogni altro caso e' una prova.
           $prova = -not $daTag -and -not (($env:EVENTO -eq 'workflow_dispatch') -and ($env:PROVA_INPUT -eq 'false'))
           if (-not $prova -and -not $daTag) {
             # Avvio manuale non in prova: il tag deve esistere gia' (lo crea Mike da GitHub), altrimenti non si costruisce nulla.
@@ -69,14 +69,24 @@ jobs:
       - name: Controlla che il tag corrisponda alla versione
         shell: pwsh
         run: |
-          $versione = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          # La versione sta in tre file (Cargo.toml e' la fonte di quella mostrata dall'app): tutti uguali al tag.
           $dalTag = $env:TAG -replace '^v', ''
-          if ($dalTag -ne $versione) {
-            Write-Host "::error::La versione del tag ($dalTag) non corrisponde a tauri.conf.json ($versione)."
-            exit 1
+          $cargo = Select-String -Path app/src-tauri/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $versioni = [ordered]@{
+            'tauri.conf.json' = (Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            'package.json' = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+            'Cargo.toml' = $(if ($cargo) { $cargo.Matches[0].Groups[1].Value } else { '' })
           }
-          "VERSIONE=$versione" >> $env:GITHUB_ENV
-          Write-Host "Versione $versione, tag ${env:TAG}: corrispondono."
+          $errore = $false
+          foreach ($file in $versioni.Keys) {
+            if ($versioni[$file] -ne $dalTag) {
+              Write-Host "::error::La versione del tag ($dalTag) non corrisponde a $file ($($versioni[$file]))."
+              $errore = $true
+            }
+          }
+          if ($errore) { exit 1 }
+          "VERSIONE=$dalTag" >> $env:GITHUB_ENV
+          Write-Host "Versione $dalTag, tag ${env:TAG}: corrispondono in tauri.conf.json, package.json e Cargo.toml."
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
@@ -91,6 +101,13 @@ jobs:
         run: |
           npm ci
           npm test
+      - name: Test del motore (Pester, come nel workflow Motore)
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          $env:VMCC_DATA = Join-Path $env:RUNNER_TEMP 'vmcc'
+          Import-Module Pester -MinimumVersion 5.5
+          Invoke-Pester tests -CI
       - name: Pacchetti dell'updater
         shell: pwsh
         run: |
@@ -102,7 +119,13 @@ jobs:
             $conf | ConvertTo-Json -Depth 20 | Set-Content $percorso -Encoding utf8
             Write-Host 'Chiave dell''updater presente: si preparano i pacchetti dell''updater (.sig e latest.json).'
             if (-not $conf.plugins.updater.pubkey) {
-              Write-Host '::warning::plugins.updater.pubkey in tauri.conf.json e'' vuota: l''app non potra'' usare gli aggiornamenti.'
+              if ($env:PROVA -eq 'true') {
+                Write-Host '::warning::plugins.updater.pubkey in tauri.conf.json e'' vuota: l''app non potra'' usare gli aggiornamenti.'
+              } else {
+                # Un rilascio con latest.json ma senza chiave pubblica non si aggiornerebbe mai da solo.
+                Write-Host '::error::La chiave privata dell''updater c''e'' ma plugins.updater.pubkey in tauri.conf.json e'' vuota: incolla la chiave pubblica (vedi README, Aggiornamenti) e rifai il rilascio.'
+                exit 1
+              }
             }
           } else {
             Write-Host '::notice::Segreto TAURI_SIGNING_PRIVATE_KEY assente: build SENZA pacchetti dell''updater, il rilascio non avra'' latest.json.'
@@ -119,7 +142,8 @@ jobs:
         run: npx tauri build
       - name: Build e allegati al rilascio
         if: env.PROVA != 'true'
-        uses: tauri-apps/tauri-action@v0
+        # tauri-action v0.6.2, fissata al commit (un tag si puo' spostare; qui ci sono segreti e permesso di scrittura).
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -147,21 +171,12 @@ jobs:
       - name: Zip portatile
         shell: pwsh
         run: |
+          # Lo stesso script dell'artefatto della CI (workflow App): i file stanno alla radice dello zip.
           $nome = "vm-clearcheck-$env:VERSIONE-portatile"
-          $port = Join-Path $env:RUNNER_TEMP $nome
-          New-Item -ItemType Directory -Force $port | Out-Null
-          Copy-Item target/release/vm-clearcheck.exe $port
-          Copy-Item engine (Join-Path $port 'motore') -Recurse
-          Copy-Item packaging/portatile/portatile, packaging/portatile/LEGGIMI.txt $port
-          foreach ($f in 'vm-clearcheck.exe', 'motore/clearcheck.ps1', 'portatile', 'LEGGIMI.txt') {
-            if (-not (Test-Path (Join-Path $port $f))) { throw "$f mancante nel portatile" }
-          }
           $zip = Join-Path $env:RUNNER_TEMP "$nome.zip"
-          Compress-Archive -Path $port -DestinationPath $zip -Force
-          if (-not (Test-Path $zip)) { throw 'zip portatile non creato' }
-          Write-Host "Creato $zip ($((Get-Item $zip).Length) byte)"
+          ./scripts/portatile.ps1 -Uscita (Join-Path $env:RUNNER_TEMP $nome) -Zip $zip
           "ZIP_PORTATILE=$zip" >> $env:GITHUB_ENV
-      - name: Allega lo zip portatile alla bozza
+      - name: Allega lo zip portatile al rilascio
         if: env.PROVA != 'true'
         shell: pwsh
         env:

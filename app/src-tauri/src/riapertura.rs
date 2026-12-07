@@ -6,6 +6,7 @@
 // Fuori da Windows il registro non c'e': le funzioni pure servono ai test.
 #![cfg_attr(not(windows), allow(dead_code))]
 
+use std::ffi::OsString;
 use std::path::Path;
 
 use motore_client::Busta;
@@ -18,9 +19,14 @@ use crate::avvio::id_sessione_valido;
 pub const NOME_VALORE: &str = "VMClearCheckConfronto";
 const CHIAVE_RUNONCE: &str = r"Software\Microsoft\Windows\CurrentVersion\RunOnce";
 
-/// La riga di comando registrata: `"<exe>" --confronto <sessione>` (exe tra virgolette).
-pub fn valore_runonce(exe: &Path, sessione: &str) -> String {
-    format!("\"{}\" --confronto {sessione}", exe.display())
+/// La riga di comando registrata: `"<exe>" --confronto <sessione>` (exe tra virgolette). Resta un
+/// `OsString` fino al registro, cosi' il percorso non perde caratteri (niente `display()`).
+pub fn valore_runonce(exe: &Path, sessione: &str) -> OsString {
+    let mut valore = OsString::from("\"");
+    valore.push(exe.as_os_str());
+    valore.push("\" --confronto ");
+    valore.push(sessione);
+    valore
 }
 
 /// La sessione restituita da `applica` chiede la riapertura? Solo se la misura dopo il riavvio e'
@@ -73,6 +79,7 @@ pub fn riapri_dopo_riavvio(sessione: &str) -> Result<(), String> {
 /// con piu' sessioni resta solo l'ultima.
 #[cfg(windows)]
 pub fn programma_riapertura(exe: &Path, sessione: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::System::Registry::{
         RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
@@ -85,7 +92,10 @@ pub fn programma_riapertura(exe: &Path, sessione: &str) -> Result<(), String> {
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
     let chiave = wide(CHIAVE_RUNONCE);
     let nome = wide(NOME_VALORE);
-    let valore = wide(&valore_runonce(exe, sessione));
+    let valore: Vec<u16> = valore_runonce(exe, sessione)
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
     let byte =
         u32::try_from(valore.len() * 2).map_err(|_| "percorso del programma troppo lungo")?;
     let mut hkey: HKEY = std::ptr::null_mut();
@@ -134,7 +144,7 @@ mod test {
         });
         assert_eq!(
             valore_runonce(&exe, ID),
-            format!("\"{}\" --confronto {ID}", exe.display())
+            OsString::from(format!("\"{}\" --confronto {ID}", exe.display()))
         );
     }
 

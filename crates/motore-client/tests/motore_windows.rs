@@ -310,13 +310,24 @@ impl LicenzaCustodita {
 
 impl Drop for LicenzaCustodita {
     fn drop(&mut self) {
+        // Nel Drop non si va in panico: un errore si segnala, cosi' il tecnico sa di dover sistemare a mano.
         match &self.originale {
             Some(b) => {
-                let _ = std::fs::write(&self.dest, b);
+                if let Err(e) = std::fs::write(&self.dest, b) {
+                    eprintln!(
+                        "ATTENZIONE: licenza originale non rimessa in {}: {e}",
+                        self.dest.display()
+                    );
+                }
             }
-            None => {
-                let _ = std::fs::remove_file(&self.dest);
-            }
+            None => match std::fs::remove_file(&self.dest) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => eprintln!(
+                    "ATTENZIONE: licenza di prova non tolta da {}: {e}",
+                    self.dest.display()
+                ),
+            },
         }
     }
 }

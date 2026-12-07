@@ -4,7 +4,9 @@ use licenza::EsitoRicerca;
 use motore_client::{Contesto, Modalita};
 use serde::Serialize;
 
-pub const VERSIONE: &str = "0.3.0";
+/// La versione dell'app: una sola fonte, `version` di `app/src-tauri/Cargo.toml`. Un test controlla
+/// che `tauri.conf.json`, `package.json` e `package-lock.json` dicano lo stesso numero.
+pub const VERSIONE: &str = env!("CARGO_PKG_VERSION");
 
 const NESSUNA_LICENZA: &str = "Nessuna licenza tecnico trovata.";
 
@@ -86,6 +88,21 @@ mod test {
     use super::*;
 
     #[test]
+    fn versione_uguale_in_tutti_i_file() {
+        let json = |testo: &str| serde_json::from_str::<serde_json::Value>(testo).unwrap();
+        let conf = json(include_str!("../tauri.conf.json"));
+        let pacchetto = json(include_str!("../../package.json"));
+        let blocco = json(include_str!("../../package-lock.json"));
+        assert_eq!(conf["version"], VERSIONE, "tauri.conf.json");
+        assert_eq!(pacchetto["version"], VERSIONE, "package.json");
+        assert_eq!(blocco["version"], VERSIONE, "package-lock.json");
+        assert_eq!(
+            blocco["packages"][""]["version"], VERSIONE,
+            "package-lock.json"
+        );
+    }
+
+    #[test]
     fn senza_licenza_cliente_con_motivo() {
         let s = stato_da(EsitoRicerca {
             licenza: None,
@@ -97,7 +114,7 @@ mod test {
             s.motivo_licenza.as_deref(),
             Some("Nessuna licenza tecnico trovata.")
         );
-        assert_eq!(s.versione, "0.3.0");
+        assert_eq!(s.versione, VERSIONE);
         assert_eq!(s.contesto().modalita, Modalita::Cliente);
         assert_eq!(s.contesto().tecnico, None);
     }
@@ -135,7 +152,7 @@ mod test {
                 "modalita": "tecnico",
                 "tecnico": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
                 "motivo_licenza": null,
-                "versione": "0.3.0",
+                "versione": VERSIONE,
                 "portatile": false,
                 "aggiornamenti_disponibili": false,
                 "confronto": null

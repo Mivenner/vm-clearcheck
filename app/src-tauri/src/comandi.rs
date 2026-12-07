@@ -372,6 +372,9 @@ pub fn richiesta_da_json(
             sessione: campo(&campi, "sessione", "un testo", testo)?,
             cliente: campo(&campi, "cliente", "un testo", testo)?,
         },
+        "report_diagnosi" => Richiesta::ReportDiagnosi {
+            cliente: campo(&campi, "cliente", "un testo", testo)?,
+        },
         // Solo dal comando `importa_licenza`, che dopo ricarica la licenza: da qui la modalita'
         // dell'app non corrisponderebbe piu' alla licenza sul disco.
         "importa_licenza" => {
@@ -659,6 +662,7 @@ mod test {
                 "voce",
             ),
             (json!({"tipo": "report", "sessione": "s"}), "cliente"),
+            (json!({"tipo": "report_diagnosi"}), "cliente"),
             (json!({"tipo": "rete", "completa": "si"}), "completa"),
         ];
         for (v, campo) in casi {
@@ -750,6 +754,12 @@ mod test {
                 Richiesta::Report {
                     sessione: "s1".into(),
                     cliente: "Rossi".into(),
+                },
+            ),
+            (
+                json!({"tipo": "report_diagnosi", "cliente": "Bar Rossi"}),
+                Richiesta::ReportDiagnosi {
+                    cliente: "Bar Rossi".into(),
                 },
             ),
         ];

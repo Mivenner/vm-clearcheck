@@ -13,9 +13,10 @@ Come si usa
   Non cancellare il file "portatile": e' lui che attiva la modalita' portatile.
 
 Dove vanno i report
-  Ogni report viene copiato anche qui, nella cartella dati\report\ accanto al programma,
-  insieme allo storico del tecnico. I backup e i dati di ripristino restano invece sempre
-  sul PC del cliente, in C:\ProgramData\VM ClearCheck\, per poter annullare le modifiche.
+  Ogni report creato (i file HTML e JSON) viene copiato anche qui, nella cartella
+  dati\report\<computer>-<sessione>\ accanto al programma. Le sessioni senza report non
+  vengono copiate. I backup, i dati di ripristino e lo storico delle sessioni restano invece
+  sempre sul PC del cliente, in C:\ProgramData\VM ClearCheck\, per poter annullare le modifiche.
 
 WebView2
   Il programma usa WebView2, gia' presente in Windows 11 e nei Windows 10 aggiornati.
