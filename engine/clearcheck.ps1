@@ -113,6 +113,11 @@ try {
             Write-CCEnvelope -Comando $Comando -Dati $el
             $codice = Get-CCCodiceDiagnosi -Elementi $el
         }
+        'registro' {
+            $el = @(Get-CCRegistroSegnalazioni)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
         'pulizia' {
             $el = @(Get-CCCleanupTargets)
             Write-CCEnvelope -Comando $Comando -Dati $el

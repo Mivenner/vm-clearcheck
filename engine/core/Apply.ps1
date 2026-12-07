@@ -25,6 +25,7 @@ function Test-CCAzioneHkcu {
     switch ([string]$Azione.tipo) {
         'registro' { return [bool]([string]$par.chiave -match '(?i)^(HKCU|HKEY_CURRENT_USER)(:|\\|$)') }
         'avvio-run' { return ([string]$par.radice -eq 'HKCU') }
+        'registro-elimina' { return ([string]$par.radice -eq 'HKCU') }
         # Anche le app dello Store e la pulizia dei file dell'utente valgono per chi esegue.
         'appx' { return $true }
         'pulizia' { return (@('temp-utente', 'miniature', 'dump', 'cestino') -contains [string]$par.bersaglio) }
@@ -230,6 +231,7 @@ function Get-CCAzioneRipristino {
             if ((Format-CCTaskPath ([string]$par.percorso)) -like '\Microsoft\*') { throw "le attivita' di Windows non si toccano: $($par.percorso)" }
         }
         'rete' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
+        'registro-elimina' { Assert-CCRegistroEliminabile -Parametri $par }
         default { }
     }
     $azione

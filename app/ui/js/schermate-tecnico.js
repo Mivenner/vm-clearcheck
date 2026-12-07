@@ -287,6 +287,27 @@ function disegnaPulizia(dati, piano) {
   };
 }
 
+const CATEGORIE_REGISTRO = { avvio: "Avvio", disinstalla: 'Programmi installati', 'percorsi-app': 'Percorsi delle app' };
+
+// Le voci di registro orfane partono segnate (il file non c'e' piu'); quelle sospette le decide il tecnico.
+function disegnaRegistro(dati, piano) {
+  const voci = elenco(dati);
+  const c = caselle(voci, (r) => (piano.has(r.id) ? r.id : null), (r) => r.sospetta !== true);
+  return {
+    scelte: c.scelte,
+    nodo: voci.length
+      ? tabella([
+        c.colonna,
+        { titolo: 'Tipo', campo: (r) => CATEGORIE_REGISTRO[r.categoria] ?? r.categoria },
+        { titolo: 'Nome', campo: 'nome' },
+        { titolo: 'Parere', campo: (r) => (r.sospetta ? 'Sospetta: controlla prima' : 'Orfana: si puo\' eliminare') },
+        { titolo: 'Motivo', campo: 'motivo' },
+        { titolo: 'Dove', campo: (r) => (r.valore ? `${r.dove} [${r.valore}]` : r.dove) },
+      ], voci)
+      : el('p', {}, 'Nessuna voce orfana o sospetta: il registro e\' a posto.'),
+  };
+}
+
 // ---------------------------------------------------------------- rete ------------------------------------------
 
 function interoIn(valore, { min, max }) {
@@ -546,6 +567,7 @@ const TESSERE = [
   { titolo: 'Avvio', passo: 'tecnico-avvio', nota: "Programmi, attivita' e servizi che partono con Windows." },
   { titolo: 'Programmi', passo: 'tecnico-programmi', nota: 'Programmi installati e segnali.' },
   { titolo: 'Pulizia', passo: 'tecnico-pulizia', nota: 'Spazio che si puo\' liberare.' },
+  { titolo: 'Registro', passo: 'tecnico-registro', nota: 'Voci orfane o sospette, eliminate con copia di riserva.' },
   { titolo: 'Rete', passo: 'tecnico-rete', nota: 'Diagnosi e monitoraggio della connessione.' },
   { titolo: 'Consigli', passo: 'tecnico-consigli', nota: 'Disco, memoria, processore e batteria.' },
   { titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
@@ -582,6 +604,13 @@ registraSchermata('tecnico-pulizia', schermataModuloApplicabile('tecnico-pulizia
   disegna: disegnaPulizia,
   bottoneTesto: 'Libera spazio',
   conferma: (n) => `Cancello i file di ${n === 1 ? '1 voce' : `${n} voci`}. La pulizia non si puo' annullare.`,
+}));
+registraSchermata('tecnico-registro', schermataModuloApplicabile('tecnico-registro', 'Registro', {
+  richiesta: { tipo: 'registro' },
+  disegna: disegnaRegistro,
+  bottoneTesto: 'Elimina le voci segnate',
+  conferma: (n) => `Elimino ${n === 1 ? '1 voce' : `${n} voci`} dal registro. Prima ne salvo una copia: si rimettono dallo Storico.`,
+  nota: "Guardo solo l'avvio, i programmi installati e i percorsi delle app: niente pulizia profonda, che non velocizza il PC.",
 }));
 registraSchermata('tecnico-rete', schermataRete);
 registraSchermata('tecnico-consigli', schermataModulo('tecnico-consigli', 'Consigli', { tipo: 'consigli' }, disegnaConsigli));

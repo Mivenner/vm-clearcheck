@@ -58,6 +58,7 @@ beforeEach(() => {
     avvio: busta(fx('avvio')),
     programmi: busta(fx('programmi')),
     pulizia: busta(fx('pulizia')),
+    registro: busta(fx('registro')),
     consigli: busta(fx('consigli')),
     rete: busta(fx('rete')),
     monitora: busta(fx('rete')),
@@ -200,7 +201,7 @@ describe('schermate tecnico', () => {
     vaiA(ctx, 'tecnico');
     const testi = bottoni(schermo()).map((b) => b.textContent);
     expect(testi).toEqual(expect.arrayContaining([
-      'Misura e punteggio', 'Servizi e piano completo', 'Avvio', 'Programmi', 'Pulizia', 'Rete', 'Consigli', 'Report', 'Storico',
+      'Misura e punteggio', 'Servizi e piano completo', 'Avvio', 'Programmi', 'Pulizia', 'Registro', 'Rete', 'Consigli', 'Report', 'Storico',
     ]));
     bottone('Programmi', schermo()).click();
     expect(ctx.flusso.stato.passo).toBe('tecnico-programmi');
@@ -346,6 +347,30 @@ describe('schermate tecnico', () => {
   it('celle_in_blocchi_con_larghezza_limitata', async () => {
     await apri('tecnico-consigli');
     expect(schermo().querySelectorAll('td > .cella').length).toBeGreaterThan(0);
+  });
+
+  it('registro_orfane_segnate_sospette_no_ed_elimina', async () => {
+    risposte.piano = busta(fx('registro').map((r) => ({ id: r.id, modulo: 'registro', titolo: r.nome, livello: 'avanzata', tipo: 'registro-elimina', annullabile: true })));
+    await apri('tecnico-registro');
+    await vi.waitFor(() => expect(bottone('Elimina le voci segnate', schermo())).toBeTruthy());
+    expect(schermo().querySelector('b')).toBeNull();
+    expect(schermo().textContent).toContain('Sospetta: controlla prima');
+    expect(schermo().textContent).toContain('Programmi installati');
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.filter((c) => c.checked).map((c) => c.value).sort()).toEqual([
+      'registro-avvio-hkcu-vecchio-84d2d0fb', 'registro-disinstalla-hklm-app1-dda344e5']);
+    bottone('Elimina le voci segnate', schermo()).click();
+    expect(schermo().textContent).toContain('si rimettono dallo Storico');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni.sort()).toEqual([
+      'registro-avvio-hkcu-vecchio-84d2d0fb', 'registro-disinstalla-hklm-app1-dda344e5']);
+  });
+
+  it('registro_vuoto_lo_dice', async () => {
+    risposte.registro = busta([]);
+    vaiA(nuovoCtx(), 'tecnico-registro');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('il registro e\' a posto'));
   });
 
   it('consigli_portano_alla_pulizia', async () => {

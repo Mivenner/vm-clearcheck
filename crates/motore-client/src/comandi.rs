@@ -22,6 +22,8 @@ pub enum Richiesta {
     Punteggio,
     Consigli,
     Avvio,
+    /// Voci di registro orfane o sospette (in sola lettura).
+    Registro,
     Programmi,
     Pulizia,
     Sessioni,
@@ -88,6 +90,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         | Richiesta::Punteggio
         | Richiesta::Consigli
         | Richiesta::Avvio
+        | Richiesta::Registro
         | Richiesta::Programmi
         | Richiesta::Pulizia
         | Richiesta::Sessioni => {}
@@ -173,6 +176,7 @@ fn nome_comando(r: &Richiesta) -> &'static str {
         Richiesta::Punteggio => "punteggio",
         Richiesta::Consigli => "consigli",
         Richiesta::Avvio => "avvio",
+        Richiesta::Registro => "registro",
         Richiesta::Programmi => "programmi",
         Richiesta::Pulizia => "pulizia",
         Richiesta::Sessioni => "sessioni",
@@ -493,6 +497,7 @@ mod test {
             Richiesta::Punteggio,
             Richiesta::Consigli,
             Richiesta::Avvio,
+            Richiesta::Registro,
             Richiesta::Programmi,
             Richiesta::Pulizia,
             Richiesta::Sessioni,
@@ -540,6 +545,7 @@ mod test {
             (Richiesta::Punteggio, "punteggio"),
             (Richiesta::Consigli, "consigli"),
             (Richiesta::Avvio, "avvio"),
+            (Richiesta::Registro, "registro"),
             (Richiesta::Programmi, "programmi"),
             (Richiesta::Pulizia, "pulizia"),
             (Richiesta::Sessioni, "sessioni"),
@@ -1066,6 +1072,7 @@ mod test {
             Richiesta::Punteggio,
             Richiesta::Consigli,
             Richiesta::Avvio,
+            Richiesta::Registro,
             Richiesta::Programmi,
             Richiesta::Pulizia,
             Richiesta::Sessioni,
