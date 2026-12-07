@@ -58,6 +58,7 @@ beforeEach(() => {
     avvio: busta(fx('avvio')),
     programmi: busta(fx('programmi')),
     pulizia: busta(fx('pulizia')),
+    registro: busta(fx('registro')),
     consigli: busta(fx('consigli')),
     rete: busta(fx('rete')),
     monitora: busta(fx('rete')),
@@ -200,7 +201,7 @@ describe('schermate tecnico', () => {
     vaiA(ctx, 'tecnico');
     const testi = bottoni(schermo()).map((b) => b.textContent);
     expect(testi).toEqual(expect.arrayContaining([
-      'Misura e punteggio', 'Servizi e piano completo', 'Avvio', 'Programmi', 'Pulizia', 'Rete', 'Consigli', 'Report', 'Storico',
+      'Misura e punteggio', 'Servizi e piano completo', 'Avvio', 'Programmi', 'Pulizia', 'Registro', 'Rete', 'Consigli', 'Report', 'Storico',
     ]));
     bottone('Programmi', schermo()).click();
     expect(ctx.flusso.stato.passo).toBe('tecnico-programmi');
@@ -240,6 +241,142 @@ describe('schermate tecnico', () => {
     await apri('tecnico-consigli');
     expect(schermo().textContent).toContain('Disco lento');
     expect(schermo().querySelector('b')).toBeNull();
+  });
+
+  it('pulizia_libera_spazio_applica_le_voci_segnate', async () => {
+    const ctx = await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    // Solo le voci che il piano sa pulire; il Cestino c'e' ma non e' segnato.
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([
+      ['pulizia-temp-utente', true], ['pulizia-cestino', false]]);
+    bottone('Libera spazio', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+    expect(schermo().textContent).toContain("non si puo' annullare");
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+    expect(chiamate('applica')).toEqual([{ tipo: 'applica', azioni: ['pulizia-temp-utente'], profilo: { etichette: [], sintomi: [] } }]);
+    expect(ctx.dati.sessione.id).toBe('20261205-102030-a1b2');
+    // Dopo l'applicazione l'elenco si rilegge.
+    await vi.waitFor(() => expect(chiamate('pulizia')).toHaveLength(2));
+  });
+
+  it('pulizia_niente_segnato_non_chiama', async () => {
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    schermo().querySelectorAll('input[name="scelta"]').forEach((c) => { c.checked = false; });
+    bottone('Libera spazio', schermo()).click();
+    expect(allarme().textContent).toContain('Segna almeno una voce');
+    expect(chiamate('applica')).toHaveLength(0);
+  });
+
+  it('pulizia_annulla_non_chiama_e_uac_rifiutato_lo_dice', async () => {
+    risposte.applica = busta(null, { ok: false, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    bottone('Libera spazio', schermo()).click();
+    bottone('Annulla', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+    bottone('Libera spazio', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(allarme()).toBeTruthy());
+    expect(allarme().textContent).toContain('permesso di amministratore');
+  });
+
+  it('avvio_mostra_parere_e_disattiva_i_segnati', async () => {
+    risposte.piano = busta([
+      { id: 'avvio-run-macchina-b-x-b', modulo: 'avvio', titolo: 'Non avviare <b>x</b> all\'accensione', livello: 'avanzata', tipo: 'avvio-run', annullabile: true },
+      { id: 'avvio-attivita-adobe-acrobat-update-task', modulo: 'avvio', titolo: 'x', livello: 'sicura', tipo: 'attivita', annullabile: true },
+    ]);
+    await apri('tecnico-avvio');
+    await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
+    const testo = schermo().textContent;
+    expect(testo).toContain('Lascia attivo (Windows o Microsoft)');
+    expect(testo).toContain('Comando sospetto: controlla e disattiva');
+    expect(testo).toContain("Gia' disattivato");
+    expect(schermo().querySelector('b')).toBeNull();
+    // La voce gia' spenta non ha casella anche se il piano la elenca.
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['avvio-run-macchina-b-x-b', true]]);
+    bottone('Disattiva i segnati', schermo()).click();
+    expect(schermo().textContent).toContain('si riattivano dallo Storico');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['avvio-run-macchina-b-x-b']);
+  });
+
+  it('avvio_senza_piano_mostra_la_tabella_e_l_errore', async () => {
+    risposte.piano = busta(null, { ok: false, errori: ['piano non disponibile'] });
+    await apri('tecnico-avvio');
+    await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
+    expect(schermo().textContent).toContain('OneDrive');
+    expect(schermo().textContent).toContain('piano non disponibile');
+    expect(schermo().querySelectorAll('input[name="scelta"]')).toHaveLength(0);
+  });
+
+  it('rete_dopo_la_diagnosi_propone_le_soluzioni', async () => {
+    risposte.piano = busta([
+      { id: 'rete-flush-dns', modulo: 'rete', titolo: 'Svuota la memoria dei nomi di siti (DNS)', livello: 'sicura', riavvio: false, spiegazione: 'x' },
+      { id: 'rete-reset-winsock', modulo: 'rete', titolo: 'Ripristina Winsock', livello: 'avanzata', riavvio: true, spiegazione: 'y' },
+      { id: 'pulizia-temp-utente', modulo: 'pulizia', titolo: 'Temp', livello: 'sicura' },
+    ]);
+    vaiA(nuovoCtx(), 'tecnico-rete');
+    bottone('Controlla la rete', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le soluzioni segnate', schermo())).toBeTruthy());
+    // La diagnosi ha problemi: la voce sicura e' segnata, il ripristino avanzato no, la pulizia non c'e'.
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['rete-flush-dns', true], ['rete-reset-winsock', false]]);
+    expect(schermo().textContent).toContain('Cosa fare');
+    bottone('Applica le soluzioni segnate', schermo()).click();
+    expect(schermo().textContent).toContain('non si annullano');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['rete-flush-dns']);
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+  });
+
+  it('rete_senza_problemi_niente_segnato', async () => {
+    risposte.rete = busta({ risultati: [{ stato: 'OK', categoria: 'DNS', titolo: 'ok', messaggio: 'ok' }] });
+    risposte.piano = busta([{ id: 'rete-flush-dns', modulo: 'rete', titolo: 'DNS', livello: 'sicura' }]);
+    vaiA(nuovoCtx(), 'tecnico-rete');
+    bottone('Controlla la rete', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le soluzioni segnate', schermo())).toBeTruthy());
+    expect(schermo().querySelector('input[name="scelta"]').checked).toBe(false);
+  });
+
+  it('celle_in_blocchi_con_larghezza_limitata', async () => {
+    await apri('tecnico-consigli');
+    expect(schermo().querySelectorAll('td > .cella').length).toBeGreaterThan(0);
+  });
+
+  it('registro_orfane_segnate_sospette_no_ed_elimina', async () => {
+    risposte.piano = busta(fx('registro').map((r) => ({ id: r.id, modulo: 'registro', titolo: r.nome, livello: 'avanzata', tipo: 'registro-elimina', annullabile: true })));
+    await apri('tecnico-registro');
+    await vi.waitFor(() => expect(bottone('Elimina le voci segnate', schermo())).toBeTruthy());
+    expect(schermo().querySelector('b')).toBeNull();
+    expect(schermo().textContent).toContain('Sospetta: controlla prima');
+    expect(schermo().textContent).toContain('Programmi installati');
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.filter((c) => c.checked).map((c) => c.value).sort()).toEqual([
+      'registro-avvio-hkcu-vecchio-84d2d0fb', 'registro-disinstalla-hklm-app1-dda344e5']);
+    bottone('Elimina le voci segnate', schermo()).click();
+    expect(schermo().textContent).toContain('si rimettono dallo Storico');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni.sort()).toEqual([
+      'registro-avvio-hkcu-vecchio-84d2d0fb', 'registro-disinstalla-hklm-app1-dda344e5']);
+  });
+
+  it('registro_vuoto_lo_dice', async () => {
+    risposte.registro = busta([]);
+    vaiA(nuovoCtx(), 'tecnico-registro');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('il registro e\' a posto'));
+  });
+
+  it('consigli_portano_alla_pulizia', async () => {
+    const ctx = await apri('tecnico-consigli');
+    bottone("Programmi all'avvio", schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico-avvio');
   });
 
   it('misura_mostra_punteggio_numeri_e_penalita', async () => {

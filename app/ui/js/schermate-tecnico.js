@@ -1,12 +1,13 @@
 // Modalita' Tecnico: la home con le tessere e una schermata per ogni modulo del motore, con tabelle ordinabili.
 // Applica, conferme e report riusano le funzioni del percorso Cliente (schermate-cliente.js).
+import { attesa, FRASI_RETE } from './attesa.js';
 import { el } from './dom.js';
 import { byte, data, giorno } from './formato.js';
 import { numero } from './grafici.js';
 import { tabella } from './tabella.js';
 import {
   registraSchermata, vaiA, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
-  barraAvanzamento, schermataPiano, applicaScelte, pannelloReport,
+  schermataPiano, applicaScelte, pannelloReport,
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
 import { mentreOccupato } from './occupato.js';
@@ -54,14 +55,14 @@ function schermataModulo(passo, titolo, richiesta, disegna) {
   return (ctx) => {
     const corpo = el('div', {});
     async function carica() {
-      sostituisci(corpo, el('p', {}, 'Leggo i dati...'));
+      sostituisci(corpo, attesa('Leggo i dati...'));
       const r = await chiedi(richiesta);
       if (!ancoraSu(ctx, passo)) return;
       if (!r.ok) {
         sostituisci(corpo, riquadroErrore(r.errori), bottone('Riprova', carica));
         return;
       }
-      sostituisci(corpo, riquadroAvvisi(r.avvisi), disegna(r.dati),
+      sostituisci(corpo, riquadroAvvisi(r.avvisi), disegna(r.dati, ctx),
         el('div', { class: 'azioni' }, bottone('Aggiorna', carica, { class: 'secondario' })));
     }
     carica();
@@ -93,17 +94,6 @@ function disegnaMisura(dati) {
     ], elenco(dati?.penalita)));
 }
 
-const disegnaAvvio = (dati) => tabella([
-  { titolo: 'Nome', campo: 'nome' },
-  { titolo: 'Origine', campo: 'origine' },
-  { titolo: 'Attiva', campo: (r) => siNo(r.attiva) },
-  { titolo: 'Sospetta', campo: (r) => siNo(r.sospetta) },
-  { titolo: 'Editore', campo: 'editore' },
-  { titolo: 'Firma', campo: 'firma' },
-  { titolo: 'Nota', campo: 'nota' },
-  { titolo: 'Comando', campo: 'comando' },
-], elenco(dati));
-
 const disegnaProgrammi = (dati) => tabella([
   { titolo: 'Nome', campo: 'nome' },
   { titolo: 'Versione', campo: 'versione' },
@@ -114,20 +104,6 @@ const disegnaProgrammi = (dati) => tabella([
   { titolo: 'Segnali', campo: (r) => (Array.isArray(r.segnali) ? r.segnali.join(', ') : '') },
 ], elenco(dati));
 
-function disegnaPulizia(dati) {
-  const voci = elenco(dati);
-  const totByte = voci.reduce((t, v) => t + (numerico(v.byte) ? v.byte : 0), 0);
-  const totFile = voci.reduce((t, v) => t + (numerico(v.file) ? v.file : 0), 0);
-  return el('div', {},
-    tabella([
-      { titolo: 'Cosa', campo: 'titolo' },
-      { titolo: 'Percorso', campo: 'percorso' },
-      { titolo: 'File', campo: 'file', testo: num },
-      { titolo: 'Dimensione', campo: 'byte', testo: byte },
-    ], voci),
-    el('p', {}, `Totale: ${byte(totByte)} in ${totFile} file.`));
-}
-
 const colonneRisultati = [
   { titolo: 'Stato', campo: 'stato', testo: stato },
   { titolo: 'Categoria', campo: 'categoria' },
@@ -137,7 +113,200 @@ const colonneRisultati = [
   { titolo: 'Cosa fare', campo: 'azione' },
 ];
 
-const disegnaConsigli = (dati) => tabella(colonneRisultati.filter((c) => c.campo !== 'categoria'), elenco(dati));
+// I consigli sul disco e sull'avvio portano alla schermata che li sistema; il resto (SSD, RAM) e' hardware.
+function disegnaConsigli(dati, ctx) {
+  const voci = elenco(dati);
+  const disco = voci.some((v) => /disco quasi pieno|spazio/i.test(`${v.titolo} ${v.messaggio}`));
+  return el('div', {},
+    tabella(colonneRisultati.filter((c) => c.campo !== 'categoria'), voci),
+    el('div', { class: 'azioni' },
+      disco ? bottone('Libera spazio', () => vaiA(ctx, 'tecnico-pulizia')) : null,
+      bottone("Programmi all'avvio", () => vaiA(ctx, 'tecnico-avvio'), { class: disco ? 'secondario' : '' })));
+}
+
+// ---------------------------------------------------------------- applica dai moduli ----------------------------
+
+// Il piano Tecnico del motore (tutti i livelli) dice quali righe si possono sistemare: le voci del piano
+// si collegano alle righe del modulo per id. Il profilo e' quello del piano completo, se c'e'.
+const PROFILO_VUOTO = Object.freeze({ etichette: [], sintomi: [] });
+const profiloDi = (ctx) => ctx.dati.profilo ?? PROFILO_VUOTO;
+
+function tabellaEsiti(sessione) {
+  return tabella([
+    { titolo: 'Azione', campo: (v) => v.titolo ?? v.id_azione },
+    { titolo: 'Esito', campo: (v) => ESITI_APPLICA[v.esito] ?? v.esito },
+    { titolo: 'Errore', campo: 'errore' },
+    { titolo: 'Liberati', campo: (v) => v.dettaglio?.liberati_byte, testo: (v) => (numerico(v) ? byte(v) : '-') },
+  ], elenco(sessione?.voci));
+}
+
+// Conferma e applicazione delle voci scelte (punto di ripristino compreso): l'esito resta nel nodo restituito.
+// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco).
+function applicatore(ctx, passo, { conferma, dopo = () => {} }) {
+  const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
+
+  async function applica(ids) {
+    sostituisci(esito, attesa('Creo un punto di ripristino e applico le modifiche...'));
+    const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
+    if (!ancoraSu(ctx, passo)) return;
+    if (!r.ok) {
+      sostituisci(esito, riquadroErrore(r.errori));
+      return;
+    }
+    ctx.dati.sessione = r.dati;
+    const s = r.dati ?? {};
+    sostituisci(esito,
+      el('h2', {}, 'Fatto'),
+      tabellaEsiti(s),
+      s.punto_ripristino === false && s.punto_ripristino_motivo
+        ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
+        : null,
+      riquadroAvvisi(r.avvisi),
+      el('div', { class: 'azioni' },
+        bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
+        bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
+    dopo();
+  }
+
+  function chiediConferma(ids) {
+    if (!ids.length) {
+      sostituisci(esito, riquadroErrore('Segna almeno una voce.'));
+      return;
+    }
+    sostituisci(esito, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
+      el('p', { class: 'titolo-conferma' }, conferma(ids.length)),
+      el('div', { class: 'azioni' },
+        bottone('Procedi', () => applica(ids)),
+        bottone('Annulla', () => sostituisci(esito), { class: 'secondario' }))));
+  }
+
+  return { esito, chiediConferma, pulisci: () => sostituisci(esito) };
+}
+
+// Il piano Tecnico come mappa id -> voce; senza piano la mappa e' vuota e l'errore torna negli avvisi.
+async function pianoPerId(ctx) {
+  const p = await chiedi({ tipo: 'piano', profilo: profiloDi(ctx) });
+  return { piano: new Map((p.ok ? elenco(p.dati) : []).map((v) => [v.id, v])), errori: p.ok ? [] : elenco(p.errori) };
+}
+
+// Un modulo con le caselle: legge i dati e il piano, disegna la tabella con una casella per ogni riga che si
+// puo' sistemare e un bottone che, dopo una conferma, applica le righe scelte.
+function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottoneTesto, conferma, nota }) {
+  return (ctx) => {
+    const corpo = el('div', {});
+    let scelte = () => [];
+    const ap = applicatore(ctx, passo, { conferma, dopo: () => carica() });
+
+    async function carica() {
+      sostituisci(corpo, attesa('Leggo i dati...'));
+      const r = await chiedi(richiesta);
+      if (!ancoraSu(ctx, passo)) return;
+      if (!r.ok) {
+        sostituisci(corpo, riquadroErrore(r.errori), bottone('Riprova', carica));
+        return;
+      }
+      // Senza piano la tabella si vede lo stesso, solo senza caselle.
+      const { piano, errori } = await pianoPerId(ctx);
+      if (!ancoraSu(ctx, passo)) return;
+      const vista = disegna(r.dati, piano);
+      scelte = vista.scelte;
+      sostituisci(corpo, riquadroAvvisi([...elenco(r.avvisi), ...errori]), vista.nodo,
+        nota ? el('p', { class: 'nota' }, nota) : null,
+        el('div', { class: 'azioni' },
+          bottone(bottoneTesto, () => ap.chiediConferma(scelte())),
+          bottone('Aggiorna', () => { ap.pulisci(); carica(); }, { class: 'secondario' })));
+    }
+    carica();
+    return sezioneTecnico(ctx, passo, titolo, corpo, ap.esito);
+  };
+}
+
+// Una casella per riga; le righe senza azione nel piano hanno un trattino.
+function caselle(righe, idAzione, acceso) {
+  const mappa = new Map();
+  for (const r of righe) {
+    const id = idAzione(r);
+    if (id) mappa.set(r, el('input', { type: 'checkbox', name: 'scelta', value: id, checked: acceso(r), 'aria-label': `Scegli ${r.nome ?? r.titolo ?? id}` }));
+  }
+  return {
+    colonna: { titolo: 'Scegli', campo: (r) => (mappa.has(r) ? 0 : 1), testo: (_, r) => mappa.get(r) ?? '-' },
+    scelte: () => [...mappa.values()].filter((c) => c.checked).map((c) => c.value),
+  };
+}
+
+// Il parere sulla voce di avvio: Microsoft e Windows restano attivi (il motore non li propone mai),
+// le voci note come superflue sono consigliate, i comandi sospetti vanno controllati.
+export function parereAvvio(voce, azione) {
+  if (voce?.attiva === false) return { testo: "Gia' disattivato", consigliata: false };
+  if (!azione) return { testo: 'Lascia attivo (Windows o Microsoft)', consigliata: false };
+  if (voce.sospetta) return { testo: 'Comando sospetto: controlla e disattiva', consigliata: true };
+  if (azione.livello === 'sicura') return { testo: 'Consigliato: disattiva', consigliata: true };
+  return { testo: "Si puo' disattivare se non serve", consigliata: false };
+}
+
+function disegnaAvvio(dati, piano) {
+  const voci = elenco(dati);
+  const azioneDi = (r) => (r.attiva !== false && piano.has(r.id) ? piano.get(r.id) : null);
+  const c = caselle(voci, (r) => azioneDi(r)?.id, (r) => parereAvvio(r, azioneDi(r)).consigliata);
+  return {
+    scelte: c.scelte,
+    nodo: tabella([
+      c.colonna,
+      { titolo: 'Nome', campo: 'nome' },
+      { titolo: 'Parere', campo: (r) => parereAvvio(r, azioneDi(r)).testo },
+      { titolo: 'Attiva', campo: (r) => siNo(r.attiva) },
+      { titolo: 'Origine', campo: 'origine' },
+      { titolo: 'Sospetta', campo: (r) => siNo(r.sospetta) },
+      { titolo: 'Editore', campo: 'editore' },
+      { titolo: 'Firma', campo: 'firma' },
+      { titolo: 'Nota', campo: 'nota' },
+      { titolo: 'Comando', campo: 'comando' },
+    ], voci),
+  };
+}
+
+function disegnaPulizia(dati, piano) {
+  const voci = elenco(dati);
+  const azioneDi = (r) => piano.get(`pulizia-${r.id}`) ?? null;
+  // Il Cestino non si segna da solo: quello che c'e' dentro sparisce per sempre.
+  const c = caselle(voci, (r) => azioneDi(r)?.id,
+    (r) => r.id !== 'cestino' && numerico(r.byte) && r.byte > 0);
+  const totByte = voci.reduce((t, v) => t + (numerico(v.byte) ? v.byte : 0), 0);
+  const totFile = voci.reduce((t, v) => t + (numerico(v.file) ? v.file : 0), 0);
+  return {
+    scelte: c.scelte,
+    nodo: el('div', {},
+      tabella([
+        c.colonna,
+        { titolo: 'Cosa', campo: 'titolo' },
+        { titolo: 'Percorso', campo: 'percorso' },
+        { titolo: 'File', campo: 'file', testo: num },
+        { titolo: 'Dimensione', campo: 'byte', testo: byte },
+      ], voci),
+      el('p', {}, `Totale: ${byte(totByte)} in ${totFile} file.`)),
+  };
+}
+
+const CATEGORIE_REGISTRO = { avvio: "Avvio", disinstalla: 'Programmi installati', 'percorsi-app': 'Percorsi delle app' };
+
+// Le voci di registro orfane partono segnate (il file non c'e' piu'); quelle sospette le decide il tecnico.
+function disegnaRegistro(dati, piano) {
+  const voci = elenco(dati);
+  const c = caselle(voci, (r) => (piano.has(r.id) ? r.id : null), (r) => r.sospetta !== true);
+  return {
+    scelte: c.scelte,
+    nodo: voci.length
+      ? tabella([
+        c.colonna,
+        { titolo: 'Tipo', campo: (r) => CATEGORIE_REGISTRO[r.categoria] ?? r.categoria },
+        { titolo: 'Nome', campo: 'nome' },
+        { titolo: 'Parere', campo: (r) => (r.sospetta ? 'Sospetta: controlla prima' : 'Orfana: si puo\' eliminare') },
+        { titolo: 'Motivo', campo: 'motivo' },
+        { titolo: 'Dove', campo: (r) => (r.valore ? `${r.dove} [${r.valore}]` : r.dove) },
+      ], voci)
+      : el('p', {}, 'Nessuna voce orfana o sospetta: il registro e\' a posto.'),
+  };
+}
 
 // ---------------------------------------------------------------- rete ------------------------------------------
 
@@ -148,6 +317,44 @@ function interoIn(valore, { min, max }) {
   return n >= min && n <= max ? n : null;
 }
 
+// Le soluzioni di rete del piano Tecnico, dopo una diagnosi: con problemi gravi o avvisi le voci sicure
+// partono segnate. Cavo, Wi-Fi e router non si sistemano dal PC: lo dice la colonna "Cosa fare".
+export function soluzioniRete(piano, risultati) {
+  const problemi = elenco(risultati).some((x) => ['CRIT', 'WARN'].includes(String(x.stato).toUpperCase()));
+  return [...piano.values()].filter((v) => v.modulo === 'rete')
+    .map((v) => ({ voce: v, segnata: problemi && v.livello === 'sicura' }));
+}
+
+function pannelloSoluzioniRete(ctx, passo) {
+  const nodo = el('div', { class: 'soluzioni' });
+  const ap = applicatore(ctx, passo, {
+    conferma: (n) => `Applico ${n === 1 ? '1 soluzione' : `${n} soluzioni`}. I ripristini di rete non si annullano e alcuni chiedono il riavvio.`,
+  });
+  async function carica(risultati) {
+    sostituisci(nodo, attesa('Cerco le soluzioni...', { frasi: FRASI_RETE }));
+    const { piano, errori } = await pianoPerId(ctx);
+    if (!ancoraSu(ctx, passo)) return;
+    const voci = soluzioniRete(piano, risultati);
+    const c = caselle(voci, (x) => x.voce.id, (x) => x.segnata);
+    sostituisci(nodo,
+      el('h2', {}, 'Soluzioni che posso applicare'),
+      riquadroAvvisi(errori),
+      voci.length
+        ? tabella([
+          c.colonna,
+          { titolo: 'Soluzione', campo: (x) => x.voce.titolo },
+          { titolo: 'Livello', campo: (x) => x.voce.livello },
+          { titolo: 'Riavvio', campo: (x) => siNo(x.voce.riavvio === true) },
+          { titolo: 'Spiegazione', campo: (x) => x.voce.spiegazione },
+        ], voci)
+        : el('p', {}, 'Nessuna soluzione da applicare su questo PC.'),
+      el('p', { class: 'nota' }, 'Cavo, Wi-Fi debole e router non si sistemano dal PC: per quelli segui la colonna "Cosa fare".'),
+      voci.length ? el('div', { class: 'azioni' }, bottone('Applica le soluzioni segnate', () => ap.chiediConferma(c.scelte()))) : null,
+      ap.esito);
+  }
+  return { nodo, carica };
+}
+
 function schermataRete(ctx) {
   const passo = 'tecnico-rete';
   const completa = el('input', { type: 'checkbox', name: 'completa' });
@@ -155,17 +362,20 @@ function schermataRete(ctx) {
   const intervallo = el('input', { type: 'number', name: 'intervallo', min: INTERVALLO.min, max: INTERVALLO.max, value: INTERVALLO.predefinito });
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
   const bottoni = [];
+  const soluzioni = pannelloSoluzioniRete(ctx, passo);
 
   // Un controllo alla volta: mentre il motore lavora (anche minuti, con monitora) ogni bottone e' spento.
-  async function esegui(richiesta, attesa) {
-    sostituisci(esito, el('p', {}, attesa));
+  async function esegui(richiesta, testo) {
+    sostituisci(esito, attesa(testo, { frasi: FRASI_RETE }));
     const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
       sostituisci(esito, riquadroErrore(r.errori));
       return;
     }
-    sostituisci(esito, riquadroAvvisi(r.avvisi), tabella(colonneRisultati, elenco(r.dati?.risultati)));
+    const risultati = elenco(r.dati?.risultati);
+    sostituisci(esito, riquadroAvvisi(r.avvisi), tabella(colonneRisultati, risultati), soluzioni.nodo);
+    soluzioni.carica(risultati);
   }
 
   function monitora() {
@@ -232,7 +442,7 @@ function schermataPianoTecnico(ctx) {
   }
 
   async function caricaDomande() {
-    sostituisci(modulo, el('p', {}, 'Preparo le caselle del profilo...'));
+    sostituisci(modulo, attesa('Preparo le caselle del profilo...'));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'tecnico-piano')) return;
     if (!r.ok) {
@@ -253,8 +463,7 @@ function schermataPianoTecnico(ctx) {
 function schermataApplicoTecnico(ctx) {
   const d = ctx.dati;
   const corpo = el('div', {},
-    el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
-    barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
+    attesa('Creo un punto di ripristino e applico le modifiche...'));
   applicaScelte(ctx, { punteggioDopo: false }).then((esito) => {
     // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato),
     // anche se nel frattempo si e' andati altrove.
@@ -270,12 +479,7 @@ function schermataApplicoTecnico(ctx) {
     }
     const s = esito.sessione ?? {};
     sostituisci(corpo,
-      tabella([
-        { titolo: 'Azione', campo: (v) => v.titolo ?? v.id_azione },
-        { titolo: 'Esito', campo: (v) => ESITI_APPLICA[v.esito] ?? v.esito },
-        { titolo: 'Errore', campo: 'errore' },
-        { titolo: 'Liberati', campo: (v) => v.dettaglio?.liberati_byte, testo: (v) => (numerico(v) ? byte(v) : '-') },
-      ], elenco(s.voci)),
+      tabellaEsiti(s),
       s.punto_ripristino === false && s.punto_ripristino_motivo
         ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
         : null,
@@ -321,7 +525,7 @@ function schermataReportTecnico(ctx) {
         sostituisci(risultato, riquadroErrore(errore));
         return;
       }
-      sostituisci(risultato, el('p', {}, 'Preparo il report...'));
+      sostituisci(risultato, attesa('Preparo il report...'));
       // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
       const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: sessione.value, cliente: nome }));
       if (!ancoraSu(ctx, 'tecnico-report')) return;
@@ -340,7 +544,7 @@ function schermataReportTecnico(ctx) {
   }
 
   async function carica() {
-    sostituisci(corpo, el('p', {}, 'Leggo le sessioni...'));
+    sostituisci(corpo, attesa('Leggo le sessioni...'));
     const r = await chiedi({ tipo: 'sessioni' });
     if (!ancoraSu(ctx, 'tecnico-report')) return;
     if (!r.ok) {
@@ -362,6 +566,7 @@ const TESSERE = [
   { titolo: 'Avvio', passo: 'tecnico-avvio', nota: "Programmi, attivita' e servizi che partono con Windows." },
   { titolo: 'Programmi', passo: 'tecnico-programmi', nota: 'Programmi installati e segnali.' },
   { titolo: 'Pulizia', passo: 'tecnico-pulizia', nota: 'Spazio che si puo\' liberare.' },
+  { titolo: 'Registro', passo: 'tecnico-registro', nota: 'Voci orfane o sospette, eliminate con copia di riserva.' },
   { titolo: 'Rete', passo: 'tecnico-rete', nota: 'Diagnosi e monitoraggio della connessione.' },
   { titolo: 'Consigli', passo: 'tecnico-consigli', nota: 'Disco, memoria, processore e batteria.' },
   { titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
@@ -385,9 +590,27 @@ registraSchermata('tecnico', schermataHome);
 registraSchermata('tecnico-misura', schermataModulo('tecnico-misura', 'Misura e punteggio', { tipo: 'punteggio' }, disegnaMisura));
 registraSchermata('tecnico-piano', schermataPianoTecnico);
 registraSchermata('tecnico-applico', schermataApplicoTecnico);
-registraSchermata('tecnico-avvio', schermataModulo('tecnico-avvio', 'Avvio', { tipo: 'avvio' }, disegnaAvvio));
+registraSchermata('tecnico-avvio', schermataModuloApplicabile('tecnico-avvio', 'Avvio', {
+  richiesta: { tipo: 'avvio' },
+  disegna: disegnaAvvio,
+  bottoneTesto: 'Disattiva i segnati',
+  conferma: (n) => `Disattivo all'avvio ${n === 1 ? '1 voce' : `${n} voci`}. Non cancello nulla: si riattivano dallo Storico.`,
+  nota: "Segnate ci sono le voci consigliate. Disattivare non disinstalla: il programma si apre comunque quando serve.",
+}));
 registraSchermata('tecnico-programmi', schermataModulo('tecnico-programmi', 'Programmi', { tipo: 'programmi' }, disegnaProgrammi));
-registraSchermata('tecnico-pulizia', schermataModulo('tecnico-pulizia', 'Pulizia', { tipo: 'pulizia' }, disegnaPulizia));
+registraSchermata('tecnico-pulizia', schermataModuloApplicabile('tecnico-pulizia', 'Pulizia', {
+  richiesta: { tipo: 'pulizia' },
+  disegna: disegnaPulizia,
+  bottoneTesto: 'Libera spazio',
+  conferma: (n) => `Cancello i file di ${n === 1 ? '1 voce' : `${n} voci`}. La pulizia non si puo' annullare.`,
+}));
+registraSchermata('tecnico-registro', schermataModuloApplicabile('tecnico-registro', 'Registro', {
+  richiesta: { tipo: 'registro' },
+  disegna: disegnaRegistro,
+  bottoneTesto: 'Elimina le voci segnate',
+  conferma: (n) => `Elimino ${n === 1 ? '1 voce' : `${n} voci`} dal registro. Prima ne salvo una copia: si rimettono dallo Storico.`,
+  nota: "Guardo solo l'avvio, i programmi installati e i percorsi delle app: niente pulizia profonda, che non velocizza il PC.",
+}));
 registraSchermata('tecnico-rete', schermataRete);
 registraSchermata('tecnico-consigli', schermataModulo('tecnico-consigli', 'Consigli', { tipo: 'consigli' }, disegnaConsigli));
 registraSchermata('tecnico-report', schermataReportTecnico);

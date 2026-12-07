@@ -1,6 +1,7 @@
 // Storico delle modifiche (modalita' Cliente e Tecnico): sessioni dalla piu' recente, annulla per sessione o
 // per voce dopo una conferma, confronto prima/dopo per le sessioni misurate dopo il riavvio.
 // Campi da Get-CCStorico (engine/report/Report.ps1) via { tipo: 'sessioni' } -> { sessioni, avvisi }.
+import { attesa } from './attesa.js';
 import { el } from './dom.js';
 import { data } from './formato.js';
 import { barreConfronto } from './grafici.js';
@@ -50,7 +51,7 @@ function schermataStorico(ctx) {
   }
 
   async function ripristina(richiesta) {
-    sostituisci(esiti, el('p', {}, 'Annullo le modifiche...'));
+    sostituisci(esiti, attesa('Annullo le modifiche...'));
     // Un ripristino alla volta: i bottoni dello storico restano spenti finche' il motore lavora.
     for (const b of elenco.querySelectorAll('button')) b.disabled = true;
     const r = await mentreOccupato(chiedi(richiesta));
@@ -126,7 +127,7 @@ function schermataStorico(ctx) {
     if (r.avvisi.length) elenco.prepend(riquadroAvvisi(r.avvisi));
   }
 
-  sostituisci(elenco, el('p', {}, 'Leggo lo storico...'));
+  sostituisci(elenco, attesa('Leggo lo storico...'));
   carica();
   return sezione;
 }

@@ -310,7 +310,7 @@ fn togli_file(percorsi: &[PathBuf]) {
 /// della variante in snake_case e i campi con i nomi di `Richiesta` (tranne `importa_licenza`,
 /// rifiutato: ha il suo comando). Per `piano` e `applica` `profilo` e' un oggetto JSON; per
 /// `applica` anche `misura_prima` (facoltativo: un oggetto, oppure assente o `null`). Li salva
-/// `salva(nome, valore)` (`nome` e' `"profilo"` o `"misura"`), che restituisce il percorso del file.
+/// `salva(nome, valore)` (`nome` e' `"profilo"`, `"azioni"` o `"misura"`), che restituisce il percorso del file.
 pub fn richiesta_da_json(
     v: Value,
     mut salva: impl FnMut(&str, &Value) -> Result<PathBuf, String>,
@@ -330,6 +330,7 @@ pub fn richiesta_da_json(
         "punteggio" => Richiesta::Punteggio,
         "consigli" => Richiesta::Consigli,
         "avvio" => Richiesta::Avvio,
+        "registro" => Richiesta::Registro,
         "programmi" => Richiesta::Programmi,
         "pulizia" => Richiesta::Pulizia,
         "sessioni" => Richiesta::Sessioni,
@@ -355,10 +356,13 @@ pub fn richiesta_da_json(
                 }
             };
             let profilo = salva("profilo", profilo(&campi)?)?;
+            // Gli id passano anche in un file: con l'UAC la riga di comando ha un limite.
+            let elenco = salva("azioni", &Value::from(azioni.clone()))?;
             Richiesta::Applica {
                 azioni,
                 profilo,
                 misura_prima: misura.map(|m| salva("misura", m)).transpose()?,
+                elenco: Some(elenco),
             }
         }
         "ripristina" => Richiesta::Ripristina {
@@ -512,10 +516,12 @@ mod test {
                 azioni: vec!["a".into()],
                 profilo: PathBuf::from("C:/dati/profilo-1.json"),
                 misura_prima: Some(PathBuf::from("C:/dati/misura-1.json")),
+                elenco: Some(PathBuf::from("C:/dati/azioni-1.json")),
             }
         );
-        assert_eq!(salvati.len(), 2);
-        assert_eq!(salvati[1], ("misura".to_string(), misura));
+        assert_eq!(salvati.len(), 3);
+        assert_eq!(salvati[1], ("azioni".to_string(), json!(["a"])));
+        assert_eq!(salvati[2], ("misura".to_string(), misura));
     }
 
     #[test]
@@ -536,7 +542,7 @@ mod test {
                 ),
                 "{v}"
             );
-            assert_eq!(salvati.len(), 1, "{v}");
+            assert_eq!(salvati.len(), 2, "{v}");
         }
     }
 
@@ -706,6 +712,7 @@ mod test {
             ("punteggio", Richiesta::Punteggio),
             ("consigli", Richiesta::Consigli),
             ("avvio", Richiesta::Avvio),
+            ("registro", Richiesta::Registro),
             ("programmi", Richiesta::Programmi),
             ("pulizia", Richiesta::Pulizia),
             ("sessioni", Richiesta::Sessioni),
@@ -766,16 +773,18 @@ mod test {
         for (v, attesa) in casi {
             assert_eq!(richiesta_da_json(v, senza_profilo).unwrap(), attesa);
         }
+        let mut salvati = Vec::new();
         assert_eq!(
             richiesta_da_json(
                 json!({"tipo": "applica", "azioni": ["a1", "a2"], "profilo": {}}),
-                profilo_finto
+                salva_finto(&mut salvati)
             )
             .unwrap(),
             Richiesta::Applica {
                 azioni: vec!["a1".into(), "a2".into()],
                 profilo: PathBuf::from("C:/dati/profilo-1.json"),
                 misura_prima: None,
+                elenco: Some(PathBuf::from("C:/dati/azioni-1.json")),
             }
         );
     }

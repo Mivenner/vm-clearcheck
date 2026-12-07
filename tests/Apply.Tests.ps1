@@ -836,3 +836,37 @@ Describe 'Cartella dati protetta' {
         }
     }
 }
+
+Describe 'Read-CCElencoAzioni' {
+    BeforeAll {
+        $script:CartellaEA = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-ea-' + [guid]::NewGuid().ToString('N'))
+        $null = New-Item -ItemType Directory -Path $script:CartellaEA -Force
+        function Write-TestElenco {
+            param([string]$Testo)
+            $f = Join-Path $script:CartellaEA ('azioni-' + [guid]::NewGuid().ToString() + '.json')
+            [System.IO.File]::WriteAllText($f, $Testo, (New-Object System.Text.UTF8Encoding($false)))
+            $f
+        }
+    }
+    AfterAll { Remove-Item -LiteralPath $script:CartellaEA -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'legge un elenco di id, anche lungo' {
+        $ids = @(1..120 | ForEach-Object { "pulizia-voce-numero-$_" })
+        $letti = @(Read-CCElencoAzioni -Percorso (Write-TestElenco (ConvertTo-Json -InputObject $ids)))
+        $letti.Count | Should -Be 120
+        $letti[0] | Should -Be 'pulizia-voce-numero-1'
+    }
+    It 'un elenco di un solo id resta un elenco' {
+        $letti = @(Read-CCElencoAzioni -Percorso (Write-TestElenco '["rete-flush-dns"]'))
+        $letti | Should -Be @('rete-flush-dns')
+    }
+    It 'rifiuta cio'' che non e'' un elenco di testi' {
+        foreach ($t in @('{"a":1}', '[1,2]', '["a",{"b":1}]', 'non json', '"solo-un-testo"')) {
+            { Read-CCElencoAzioni -Percorso (Write-TestElenco $t) } | Should -Throw
+        }
+    }
+    It 'rifiuta un percorso relativo o inesistente' {
+        { Read-CCElencoAzioni -Percorso 'azioni.json' } | Should -Throw '*percorso completo*'
+        { Read-CCElencoAzioni -Percorso (Join-Path $script:CartellaEA 'manca.json') } | Should -Throw '*non trovato*'
+    }
+}

@@ -204,6 +204,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `avvio` | programmi e attivita' che partono con il PC | no |
 | `programmi` | programmi installati e app di Windows rimovibili | no |
 | `pulizia` | cosa si puo' pulire e quanto spazio si libera (non cancella nulla) | no |
+| `registro` | voci di registro orfane (avvio, programmi installati, percorsi delle app che puntano a file spariti) o sospette (non cancella nulla). In `piano -Modalita tecnico` ognuna diventa un'azione `registro-elimina`, avanzata e annullabile: prima di eliminare se ne salva una copia completa nella sessione | no |
 | `rete` | diagnosi della rete (`-Completa` per le prove lunghe) | no |
 | `monitora` | monitoraggio della rete nel tempo (`-Minuti 5 -Intervallo 30`); il CSV dei campioni va in `report\` da amministratore, altrimenti in `%LOCALAPPDATA%\VM ClearCheck\monitor\` | no |
 | `report` | report HTML e JSON di una sessione; `-Cliente`, `-Tecnico`, `-Semplice` (scrive nella cartella dati protetta) | si' |

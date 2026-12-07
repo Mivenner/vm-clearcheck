@@ -374,6 +374,7 @@ mod test {
             azioni: vec!["svc.sysmain".into()],
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         esegui_richiesta(&f, &r, &cliente()).unwrap();
         esegui_richiesta(&f, &r, &cliente()).unwrap();

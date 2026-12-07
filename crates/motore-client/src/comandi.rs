@@ -22,6 +22,8 @@ pub enum Richiesta {
     Punteggio,
     Consigli,
     Avvio,
+    /// Voci di registro orfane o sospette (in sola lettura).
+    Registro,
     Programmi,
     Pulizia,
     Sessioni,
@@ -41,6 +43,9 @@ pub enum Richiesta {
         /// La misura "prima" che l'app ha gia' mostrato (file JSON scritto dall'app): il motore elevato
         /// la usa al posto di rifarla. Il motore la tratta come dati non fidati.
         misura_prima: Option<PathBuf>,
+        /// Gli stessi id in un file JSON (un elenco di testi) scritto dall'app: con l'UAC la riga di
+        /// comando ha un limite, e un piano Tecnico completo lo supera. Se c'e', `-Azioni` non si passa.
+        elenco: Option<PathBuf>,
     },
     Ripristina {
         sessione: String,
@@ -85,6 +90,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         | Richiesta::Punteggio
         | Richiesta::Consigli
         | Richiesta::Avvio
+        | Richiesta::Registro
         | Richiesta::Programmi
         | Richiesta::Pulizia
         | Richiesta::Sessioni => {}
@@ -102,6 +108,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             azioni,
             profilo,
             misura_prima,
+            elenco,
         } => {
             if azioni.is_empty() {
                 return Err(ErroreMotore::ParametroNonValido(
@@ -111,8 +118,11 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             for id in azioni {
                 controlla_id_azione(id, "id di azione non valido")?;
             }
-            // Il motore divide -Azioni sulle virgole: gli id non ne contengono (controllato sopra).
-            a.extend(["-Azioni".into(), azioni.join(",")]);
+            match elenco {
+                Some(f) => a.extend(["-AzioniFile".into(), testo_percorso(f)?]),
+                // Il motore divide -Azioni sulle virgole: gli id non ne contengono (controllato sopra).
+                None => a.extend(["-Azioni".into(), azioni.join(",")]),
+            }
             aggiungi_profilo(&mut a, profilo)?;
             if let Some(m) = misura_prima {
                 // Qui un percorso vuoto e' un errore: chi non ha la misura passa None.
@@ -166,6 +176,7 @@ fn nome_comando(r: &Richiesta) -> &'static str {
         Richiesta::Punteggio => "punteggio",
         Richiesta::Consigli => "consigli",
         Richiesta::Avvio => "avvio",
+        Richiesta::Registro => "registro",
         Richiesta::Programmi => "programmi",
         Richiesta::Pulizia => "pulizia",
         Richiesta::Sessioni => "sessioni",
@@ -486,6 +497,7 @@ mod test {
             Richiesta::Punteggio,
             Richiesta::Consigli,
             Richiesta::Avvio,
+            Richiesta::Registro,
             Richiesta::Programmi,
             Richiesta::Pulizia,
             Richiesta::Sessioni,
@@ -501,6 +513,7 @@ mod test {
                 azioni: s(&["a"]),
                 profilo: PathBuf::from(PROFILO),
                 misura_prima: None,
+                elenco: None,
             },
             Richiesta::Ripristina {
                 sessione: SESSIONE.into(),
@@ -532,6 +545,7 @@ mod test {
             (Richiesta::Punteggio, "punteggio"),
             (Richiesta::Consigli, "consigli"),
             (Richiesta::Avvio, "avvio"),
+            (Richiesta::Registro, "registro"),
             (Richiesta::Programmi, "programmi"),
             (Richiesta::Pulizia, "pulizia"),
             (Richiesta::Sessioni, "sessioni"),
@@ -625,6 +639,7 @@ mod test {
                     azioni: s(&["svc.sysmain", "avvio.onedrive"]),
                     profilo: PathBuf::from(PROFILO),
                     misura_prima: None,
+                    elenco: None,
                 },
                 &c
             )
@@ -716,6 +731,7 @@ mod test {
                     azioni: s(&["a"]),
                     profilo: PathBuf::new(),
                     misura_prima: None,
+                    elenco: None,
                 },
                 &cliente()
             )
@@ -774,6 +790,7 @@ mod test {
                 azioni: s(&["a"]),
                 profilo: PathBuf::from(p),
                 misura_prima: None,
+                elenco: None,
             };
             assert!(non_valido(argomenti(&applica, &c)), "{p:?}");
             let lic = Richiesta::ImportaLicenza {
@@ -818,11 +835,35 @@ mod test {
     }
 
     #[test]
+    fn applica_con_elenco_in_file_non_passa_azioni() {
+        let azioni: Vec<String> = (0..100)
+            .map(|i| format!("pulizia-voce-numero-{i}"))
+            .collect();
+        let r = Richiesta::Applica {
+            azioni,
+            profilo: PathBuf::new(),
+            misura_prima: None,
+            elenco: Some(PathBuf::from(MISURA)),
+        };
+        let a = argomenti(&r, &tecnico()).unwrap();
+        assert_eq!(valore_di(&a, "-AzioniFile").as_deref(), Some(MISURA));
+        assert!(!a.iter().any(|x| x == "-Azioni"));
+        // Cento azioni stanno comunque sotto il limite della riga per l'UAC.
+        let riga = crate::esegui::riga_elevata(
+            std::path::Path::new(r"C:\Program Files\VM ClearCheck\engine\clearcheck.ps1"),
+            &a,
+            "00000000-0000-0000-0000-000000000000",
+        );
+        assert!(riga.is_ok());
+    }
+
+    #[test]
     fn azione_con_virgola_rifiutata() {
         let r = Richiesta::Applica {
             azioni: s(&["a,b"]),
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         assert!(non_valido(argomenti(&r, &tecnico())));
     }
@@ -846,6 +887,7 @@ mod test {
                 azioni: s(&["ok", id]),
                 profilo: PathBuf::new(),
                 misura_prima: None,
+                elenco: None,
             };
             assert!(non_valido(argomenti(&r, &cliente())), "{id:?}");
         }
@@ -853,6 +895,7 @@ mod test {
             azioni: s(&[&"a".repeat(128), "x.y_z-1"]),
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         assert!(argomenti(&r, &cliente()).is_ok());
     }
@@ -878,6 +921,7 @@ mod test {
             azioni: ids.to_vec(),
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         assert!(argomenti(&r, &cliente()).is_ok());
         for v in &ids {
@@ -906,6 +950,7 @@ mod test {
             azioni: s(&["a"]),
             profilo: PathBuf::from(PROFILO),
             misura_prima: Some(PathBuf::from(MISURA)),
+            elenco: None,
         };
         assert_eq!(
             argomenti(&r, &cliente()).unwrap(),
@@ -926,6 +971,7 @@ mod test {
             azioni: s(&["a"]),
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         assert!(!argomenti(&senza, &cliente())
             .unwrap()
@@ -940,6 +986,7 @@ mod test {
                 azioni: s(&["a"]),
                 profilo: PathBuf::new(),
                 misura_prima: Some(PathBuf::from(p)),
+                elenco: None,
             };
             assert!(non_valido(argomenti(&r, &cliente())), "{p:?}");
         }
@@ -951,6 +998,7 @@ mod test {
             azioni: vec![],
             profilo: PathBuf::new(),
             misura_prima: None,
+            elenco: None,
         };
         assert!(non_valido(argomenti(&r, &tecnico())));
     }
@@ -1001,6 +1049,7 @@ mod test {
                 azioni: s(&["a"]),
                 profilo: PathBuf::new(),
                 misura_prima: None,
+                elenco: None,
             },
             Richiesta::Ripristina {
                 sessione: SESSIONE.into(),
@@ -1023,6 +1072,7 @@ mod test {
             Richiesta::Punteggio,
             Richiesta::Consigli,
             Richiesta::Avvio,
+            Richiesta::Registro,
             Richiesta::Programmi,
             Richiesta::Pulizia,
             Richiesta::Sessioni,

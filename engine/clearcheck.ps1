@@ -8,6 +8,7 @@ param(
     [string]$Profilo,
     [string]$MisuraPrima,
     [string[]]$Azioni,
+    [string]$AzioniFile,
     [string]$Sessione,
     [string]$Voce,
     [string]$Out,
@@ -83,6 +84,12 @@ try {
     $nIntervallo = ConvertTo-CCInteroCli -Nome 'Intervallo' -Valore $Intervallo
     # Liste separate da virgola (come lo script rete): -Azioni a,b  ->  @('a','b')
     if ($Azioni) { $Azioni = @($Azioni | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    # Oppure da un file (l'app lo usa sempre: con l'UAC la riga di comando ha un limite).
+    if ($PSBoundParameters.ContainsKey('AzioniFile')) {
+        if ($Azioni) { throw 'Usare -Azioni oppure -AzioniFile, non tutti e due.' }
+        try { $Azioni = @(Read-CCElencoAzioni -Percorso $AzioniFile) }
+        catch { throw ('Elenco delle azioni non valido: ' + $_.Exception.Message) }
+    }
 
     switch ($Comando) {
         'versione' {
@@ -103,6 +110,11 @@ try {
         }
         'avvio' {
             $el = @(Get-CCStartupItems)
+            Write-CCEnvelope -Comando $Comando -Dati $el
+            $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
+        'registro' {
+            $el = @(Get-CCRegistroSegnalazioni)
             Write-CCEnvelope -Comando $Comando -Dati $el
             $codice = Get-CCCodiceDiagnosi -Elementi $el
         }
@@ -155,7 +167,7 @@ try {
         }
         'applica' {
             if (-not (Test-CCAdmin)) { throw 'Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.' }
-            if (-not $Azioni -or @($Azioni).Count -eq 0) { throw 'Manca -Azioni (id delle azioni del piano, separati da virgola).' }
+            if (-not $Azioni -or @($Azioni).Count -eq 0) { throw 'Manca -Azioni (id delle azioni del piano, separati da virgola) o -AzioniFile.' }
             # Da amministratore la cartella dati (sessioni e stato di ripristino) deve essere protetta.
             Assert-CCDataDirProtetta
             $prof = Read-CCProfiloCli -Percorso $Profilo

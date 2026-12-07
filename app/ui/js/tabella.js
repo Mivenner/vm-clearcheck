@@ -41,7 +41,9 @@ export function tabella(colonne, righe) {
       });
     }
     corpo.replaceChildren(...(ordinate.length
-      ? ordinate.map((r) => el('tr', {}, colonne.map((c) => el('td', {}, cella(c, r)))))
+      // Il contenuto sta in un blocco con larghezza minima e massima: nessuna colonna si prende tutto lo spazio
+      // e le parole brevi non si spezzano lettera per lettera.
+      ? ordinate.map((r) => el('tr', {}, colonne.map((c) => el('td', {}, el('div', { class: 'cella' }, cella(c, r))))))
       : [el('tr', {}, el('td', { colspan: colonne.length }, 'Nessun elemento.'))]));
     intestazioni.forEach((th, i) => {
       th.setAttribute('aria-sort', i !== attiva ? 'none' : (crescente ? 'ascending' : 'descending'));
