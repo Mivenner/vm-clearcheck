@@ -1,6 +1,7 @@
 // Modalita' Tecnico: aggiornamenti dell'app installata da GitHub Releases. Nessun controllo da solo: la rete
 // si usa solo quando il tecnico preme "Cerca aggiornamenti". La tessera c'e' solo con
 // stato.aggiornamenti_disponibili (deciso in Rust, che ricontrolla anche nei comandi).
+import { attesa } from './attesa.js';
 import { el } from './dom.js';
 import { cercaAggiornamento, installaAggiornamento } from './api.js';
 import { mentreOccupato } from './occupato.js';
@@ -37,7 +38,7 @@ function schermataAggiornamenti(ctx) {
 
   async function cerca() {
     sostituisci(conferma);
-    sostituisci(esito, el('p', {}, 'Cerco aggiornamenti...'));
+    sostituisci(esito, attesa('Cerco aggiornamenti...', { frasi: [] }));
     let r;
     try {
       r = await mentreOccupato(cercaAggiornamento());

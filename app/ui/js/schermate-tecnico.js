@@ -1,12 +1,13 @@
 // Modalita' Tecnico: la home con le tessere e una schermata per ogni modulo del motore, con tabelle ordinabili.
 // Applica, conferme e report riusano le funzioni del percorso Cliente (schermate-cliente.js).
+import { attesa, FRASI_RETE } from './attesa.js';
 import { el } from './dom.js';
 import { byte, data, giorno } from './formato.js';
 import { numero } from './grafici.js';
 import { tabella } from './tabella.js';
 import {
   registraSchermata, vaiA, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
-  barraAvanzamento, schermataPiano, applicaScelte, pannelloReport,
+  schermataPiano, applicaScelte, pannelloReport,
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
 import { mentreOccupato } from './occupato.js';
@@ -54,7 +55,7 @@ function schermataModulo(passo, titolo, richiesta, disegna) {
   return (ctx) => {
     const corpo = el('div', {});
     async function carica() {
-      sostituisci(corpo, el('p', {}, 'Leggo i dati...'));
+      sostituisci(corpo, attesa('Leggo i dati...'));
       const r = await chiedi(richiesta);
       if (!ancoraSu(ctx, passo)) return;
       if (!r.ok) {
@@ -145,8 +146,7 @@ function applicatore(ctx, passo, { conferma, dopo = () => {} }) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
 
   async function applica(ids) {
-    sostituisci(esito, el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
-      barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
+    sostituisci(esito, attesa('Creo un punto di ripristino e applico le modifiche...'));
     const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
@@ -198,7 +198,7 @@ function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottone
     const ap = applicatore(ctx, passo, { conferma, dopo: () => carica() });
 
     async function carica() {
-      sostituisci(corpo, el('p', {}, 'Leggo i dati...'));
+      sostituisci(corpo, attesa('Leggo i dati...'));
       const r = await chiedi(richiesta);
       if (!ancoraSu(ctx, passo)) return;
       if (!r.ok) {
@@ -331,7 +331,7 @@ function pannelloSoluzioniRete(ctx, passo) {
     conferma: (n) => `Applico ${n === 1 ? '1 soluzione' : `${n} soluzioni`}. I ripristini di rete non si annullano e alcuni chiedono il riavvio.`,
   });
   async function carica(risultati) {
-    sostituisci(nodo, el('p', {}, 'Cerco le soluzioni...'));
+    sostituisci(nodo, attesa('Cerco le soluzioni...', { frasi: FRASI_RETE }));
     const { piano, errori } = await pianoPerId(ctx);
     if (!ancoraSu(ctx, passo)) return;
     const voci = soluzioniRete(piano, risultati);
@@ -365,8 +365,8 @@ function schermataRete(ctx) {
   const soluzioni = pannelloSoluzioniRete(ctx, passo);
 
   // Un controllo alla volta: mentre il motore lavora (anche minuti, con monitora) ogni bottone e' spento.
-  async function esegui(richiesta, attesa) {
-    sostituisci(esito, el('p', {}, attesa));
+  async function esegui(richiesta, testo) {
+    sostituisci(esito, attesa(testo, { frasi: FRASI_RETE }));
     const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
@@ -442,7 +442,7 @@ function schermataPianoTecnico(ctx) {
   }
 
   async function caricaDomande() {
-    sostituisci(modulo, el('p', {}, 'Preparo le caselle del profilo...'));
+    sostituisci(modulo, attesa('Preparo le caselle del profilo...'));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'tecnico-piano')) return;
     if (!r.ok) {
@@ -463,8 +463,7 @@ function schermataPianoTecnico(ctx) {
 function schermataApplicoTecnico(ctx) {
   const d = ctx.dati;
   const corpo = el('div', {},
-    el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
-    barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' }).nodo);
+    attesa('Creo un punto di ripristino e applico le modifiche...'));
   applicaScelte(ctx, { punteggioDopo: false }).then((esito) => {
     // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato),
     // anche se nel frattempo si e' andati altrove.
@@ -526,7 +525,7 @@ function schermataReportTecnico(ctx) {
         sostituisci(risultato, riquadroErrore(errore));
         return;
       }
-      sostituisci(risultato, el('p', {}, 'Preparo il report...'));
+      sostituisci(risultato, attesa('Preparo il report...'));
       // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
       const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: sessione.value, cliente: nome }));
       if (!ancoraSu(ctx, 'tecnico-report')) return;
@@ -545,7 +544,7 @@ function schermataReportTecnico(ctx) {
   }
 
   async function carica() {
-    sostituisci(corpo, el('p', {}, 'Leggo le sessioni...'));
+    sostituisci(corpo, attesa('Leggo le sessioni...'));
     const r = await chiedi({ tipo: 'sessioni' });
     if (!ancoraSu(ctx, 'tecnico-report')) return;
     if (!r.ok) {

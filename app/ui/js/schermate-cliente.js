@@ -2,6 +2,7 @@
 // ctx = { flusso, stato, dati } dove dati e' lo stato della sessione: misuraPrima, punteggioPrima, domande,
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
+import { attesa, FRASI_RETE } from './attesa.js';
 import { el, svg, mostra } from './dom.js';
 import { byte } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
@@ -137,7 +138,7 @@ function schermataMisura(ctx) {
   const esito = el('div', { class: 'esito' });
   const sezione = el('section', { class: 'schermata misura' },
     el('h1', {}, 'Misuro il PC'),
-    el('p', {}, 'Sto misurando il PC (circa un minuto)...'),
+    attesa('Sto misurando il PC (circa un minuto)...'),
     barra.nodo, esito);
 
   const inizio = Date.now();
@@ -252,7 +253,7 @@ function schermataColloquio(ctx) {
   }
 
   async function carica() {
-    sostituisci(sezione, el('p', {}, 'Preparo le domande...'));
+    sostituisci(sezione, attesa('Preparo le domande...'));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'colloquio')) return;
     if (!r.ok) {
@@ -317,8 +318,8 @@ function rigaPiano(voce, scelte, modalita, cambia) {
 function schedaRete(ctx) {
   const passo = ctx.flusso.stato.passo;
   const stato = el('div', { class: 'stato-rete', 'aria-live': 'polite' });
-  async function esegui(richiesta, attesa) {
-    sostituisci(stato, el('p', {}, attesa));
+  async function esegui(richiesta, testo) {
+    sostituisci(stato, attesa(testo, { frasi: FRASI_RETE }));
     const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
@@ -409,7 +410,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
   }
 
   async function carica() {
-    sostituisci(sezione, el('p', {}, 'Preparo il piano...'));
+    sostituisci(sezione, attesa('Preparo il piano...'));
     const passo = ctx.flusso.stato.passo;
     const r = await chiedi({ tipo: 'piano', profilo: d.profilo ?? PROFILO_VUOTO });
     if (!ancoraSu(ctx, passo)) return;
@@ -479,7 +480,7 @@ function schermataApplico(ctx) {
   const barra = barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' });
   const sezione = el('section', { class: 'schermata applico' },
     el('h1', {}, 'Ci siamo quasi'),
-    el('p', {}, 'Creo un punto di ripristino e applico le modifiche...'),
+    attesa('Creo un punto di ripristino e applico le modifiche...'),
     barra.nodo);
   applicaScelte(ctx).then((esito) => {
     if (!ancoraSu(ctx, 'applico')) return;
@@ -617,7 +618,7 @@ function schermataReport(ctx) {
       sostituisci(corpo, riquadroErrore('Nessuna sessione da raccontare nel report.'));
       return;
     }
-    sostituisci(corpo, el('p', {}, 'Preparo il report...'));
+    sostituisci(corpo, attesa('Preparo il report...'));
     // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
     const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: d.sessione.id, cliente: '' }));
     if (!ancoraSu(ctx, 'report')) return;
