@@ -242,6 +242,83 @@ describe('schermate tecnico', () => {
     expect(schermo().querySelector('b')).toBeNull();
   });
 
+  it('pulizia_libera_spazio_applica_le_voci_segnate', async () => {
+    const ctx = await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    // Solo le voci che il piano sa pulire; il Cestino c'e' ma non e' segnato.
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([
+      ['pulizia-temp-utente', true], ['pulizia-cestino', false]]);
+    bottone('Libera spazio', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+    expect(schermo().textContent).toContain("non si puo' annullare");
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+    expect(chiamate('applica')).toEqual([{ tipo: 'applica', azioni: ['pulizia-temp-utente'], profilo: { etichette: [], sintomi: [] } }]);
+    expect(ctx.dati.sessione.id).toBe('20261205-102030-a1b2');
+    // Dopo l'applicazione l'elenco si rilegge.
+    await vi.waitFor(() => expect(chiamate('pulizia')).toHaveLength(2));
+  });
+
+  it('pulizia_niente_segnato_non_chiama', async () => {
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    schermo().querySelectorAll('input[name="scelta"]').forEach((c) => { c.checked = false; });
+    bottone('Libera spazio', schermo()).click();
+    expect(allarme().textContent).toContain('Segna almeno una voce');
+    expect(chiamate('applica')).toHaveLength(0);
+  });
+
+  it('pulizia_annulla_non_chiama_e_uac_rifiutato_lo_dice', async () => {
+    risposte.applica = busta(null, { ok: false, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    bottone('Libera spazio', schermo()).click();
+    bottone('Annulla', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+    bottone('Libera spazio', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(allarme()).toBeTruthy());
+    expect(allarme().textContent).toContain('permesso di amministratore');
+  });
+
+  it('avvio_mostra_parere_e_disattiva_i_segnati', async () => {
+    risposte.piano = busta([
+      { id: 'avvio-run-macchina-b-x-b', modulo: 'avvio', titolo: 'Non avviare <b>x</b> all\'accensione', livello: 'avanzata', tipo: 'avvio-run', annullabile: true },
+      { id: 'avvio-attivita-adobe-acrobat-update-task', modulo: 'avvio', titolo: 'x', livello: 'sicura', tipo: 'attivita', annullabile: true },
+    ]);
+    await apri('tecnico-avvio');
+    await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
+    const testo = schermo().textContent;
+    expect(testo).toContain('Lascia attivo (Windows o Microsoft)');
+    expect(testo).toContain('Comando sospetto: controlla e disattiva');
+    expect(testo).toContain("Gia' disattivato");
+    expect(schermo().querySelector('b')).toBeNull();
+    // La voce gia' spenta non ha casella anche se il piano la elenca.
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['avvio-run-macchina-b-x-b', true]]);
+    bottone('Disattiva i segnati', schermo()).click();
+    expect(schermo().textContent).toContain('si riattivano dallo Storico');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['avvio-run-macchina-b-x-b']);
+  });
+
+  it('avvio_senza_piano_mostra_la_tabella_e_l_errore', async () => {
+    risposte.piano = busta(null, { ok: false, errori: ['piano non disponibile'] });
+    await apri('tecnico-avvio');
+    await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
+    expect(schermo().textContent).toContain('OneDrive');
+    expect(schermo().textContent).toContain('piano non disponibile');
+    expect(schermo().querySelectorAll('input[name="scelta"]')).toHaveLength(0);
+  });
+
+  it('consigli_portano_alla_pulizia', async () => {
+    const ctx = await apri('tecnico-consigli');
+    bottone("Programmi all'avvio", schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico-avvio');
+  });
+
   it('misura_mostra_punteggio_numeri_e_penalita', async () => {
     await apri('tecnico-misura');
     expect(schermo().textContent).toContain('48');
