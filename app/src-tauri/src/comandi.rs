@@ -48,7 +48,8 @@ impl Licenza {
     /// Salva lo stato con `aggiornamenti_disponibili` deciso qui e lo restituisce.
     fn scrivi(&self, mut stato: StatoApp) -> StatoApp {
         stato.aggiornamenti_disponibili =
-            disponibili(stato.modalita, stato.portatile, &self.chiave_aggiornamenti);
+            disponibili(stato.livello, stato.portatile, &self.chiave_aggiornamenti);
+        stato.negozio = negozio_aperto();
         let mut attuale = self.stato.lock().unwrap_or_else(|e| e.into_inner());
         // La sessione da confrontare viene dagli argomenti dell'avvio: ricaricare la licenza non la cambia.
         if stato.confronto.is_none() {
@@ -59,7 +60,7 @@ impl Licenza {
     }
 }
 
-/// Cerca la licenza del tecnico accanto all'eseguibile e nella cartella dati.
+/// Cerca la licenza (Casa o Tecnico) accanto all'eseguibile e nella cartella dati.
 pub fn cerca_licenza() -> StatoApp {
     cerca_licenza_in(&cartella_exe())
 }
@@ -103,16 +104,14 @@ pub fn licenza_importabile(
     percorso: &Path,
     chiave: Option<&[u8; 32]>,
     oggi: time::Date,
-) -> Result<(), String> {
+) -> Result<licenza::DatiLicenza, String> {
     if !percorso.is_absolute() {
         return Err(format!(
             "Serve il percorso completo del file di licenza, non {:?}.",
             percorso.display().to_string()
         ));
     }
-    licenza::verifica_file(percorso, chiave, oggi)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    licenza::verifica_file(percorso, chiave, oggi).map_err(|e| e.to_string())
 }
 
 const ERRORE_INTERNO: &str = "Errore interno di VM ClearCheck";
@@ -184,11 +183,11 @@ pub async fn importa_licenza(
     let busta = tauri::async_runtime::spawn_blocking(move || {
         // Una licenza non valida si rifiuta qui, senza chiedere il permesso di amministratore.
         let chiave = licenza::chiave_pubblica_incorporata();
-        licenza_importabile(&percorso, chiave.as_ref(), oggi())?;
-        // Provvisorio: il livello (casa o tecnico) lo prendera' dalla licenza il Task 5.
+        let dati = licenza_importabile(&percorso, chiave.as_ref(), oggi())?;
+        // Il livello (casa o tecnico) lo decidono i permessi della licenza.
         let r = Richiesta::ImportaLicenza {
             percorso,
-            livello: "tecnico".into(),
+            livello: licenza::livello_di(&dati).testo().into(),
         };
         esegui_bloccante(&script, &r, &contesto)
     })
@@ -223,14 +222,30 @@ pub async fn apri_percorso(app: AppHandle, percorso: String) -> Result<(), Strin
 }
 
 /// Collegamenti ammessi per `apri_link`: la UI passa solo l'id, mai un indirizzo.
-const LINK: [(&str, &str); 3] = [
+const LINK: [(&str, &str); 5] = [
     ("rescuezilla", "https://rescuezilla.com/download"),
     ("rufus", "https://rufus.ie/"),
     ("etcher", "https://etcher.balena.io/"),
+    ("negozio-casa", NEGOZIO_CASA),
+    ("negozio-tecnico", NEGOZIO_TECNICO),
 ];
 
+/// Pagina di acquisto della licenza Casa. Vuota: Mike la compila quando il negozio apre.
+const NEGOZIO_CASA: &str = "";
+/// Pagina di acquisto della licenza Tecnico. Vuota: Mike la compila quando il negozio apre.
+const NEGOZIO_TECNICO: &str = "";
+
+/// Un indirizzo vuoto vale "non disponibile": nessun collegamento.
 fn url_link(id: &str) -> Option<&'static str> {
-    LINK.iter().find(|(i, _)| *i == id).map(|(_, u)| *u)
+    LINK.iter()
+        .find(|(i, _)| *i == id)
+        .map(|(_, u)| *u)
+        .filter(|u| !u.is_empty())
+}
+
+/// Il negozio e' aperto quando entrambi gli indirizzi sono compilati.
+fn negozio_aperto() -> bool {
+    !NEGOZIO_CASA.is_empty() && !NEGOZIO_TECNICO.is_empty()
 }
 
 #[tauri::command]
@@ -645,6 +660,64 @@ mod test {
     }
 
     #[test]
+    fn licenza_da_importare_restituisce_i_dati_col_livello() {
+        use ed25519_dalek::SigningKey;
+        let seme = [9u8; 32];
+        let chiave = SigningKey::from_bytes(&seme).verifying_key().to_bytes();
+        let oggi = time::macros::date!(2026 - 12 - 05);
+        let dir = tempfile::tempdir().unwrap();
+        for (permessi, livello) in [(vec!["casa"], "casa"), (vec![], "tecnico")] {
+            let dati = licenza::DatiLicenza {
+                nome: "Anna Bianchi".into(),
+                id: "VM-0002".into(),
+                emessa: "2026-01-01".into(),
+                scadenza: "2027-01-01".into(),
+                permessi: permessi.into_iter().map(String::from).collect(),
+            };
+            let f = dir.path().join(format!("{livello}.lic"));
+            std::fs::write(&f, licenza::emetti(&seme, &dati)).unwrap();
+            let letti = licenza_importabile(&f, Some(&chiave), oggi).unwrap();
+            assert_eq!(licenza::livello_di(&letti).testo(), livello);
+        }
+    }
+
+    #[test]
+    fn cerca_licenza_in_tecnico_scaduta_e_casa_valida() {
+        use ed25519_dalek::SigningKey;
+        let seme = [9u8; 32];
+        let chiave = SigningKey::from_bytes(&seme).verifying_key().to_bytes();
+        let oggi = time::macros::date!(2026 - 12 - 05);
+        let dati = |scadenza: &str, permessi: &[&str]| licenza::DatiLicenza {
+            nome: "Anna Bianchi".into(),
+            id: "VM-0002".into(),
+            emessa: "2026-01-01".into(),
+            scadenza: scadenza.into(),
+            permessi: permessi.iter().map(|p| p.to_string()).collect(),
+        };
+        let exe = tempfile::tempdir().unwrap();
+        let dati_dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            exe.path().join("tecnico.lic"),
+            licenza::emetti(&seme, &dati("2026-12-04", &["tecnico"])),
+        )
+        .unwrap();
+        std::fs::write(
+            exe.path().join("casa.lic"),
+            licenza::emetti(&seme, &dati("2027-12-31", &["casa"])),
+        )
+        .unwrap();
+        let stato = stato_da(licenza::cerca(
+            exe.path(),
+            dati_dir.path(),
+            Some(&chiave),
+            oggi,
+        ));
+        assert_eq!(stato.livello, "casa");
+        assert_eq!(stato.motivo_licenza, None);
+        assert_eq!(stato.contesto().modalita, motore_client::Modalita::Casa);
+    }
+
+    #[test]
     fn script_del_motore_nella_cartella_risorse() {
         let base = if cfg!(windows) {
             r"C:\Programmi\VM ClearCheck"
@@ -745,6 +818,19 @@ mod test {
         assert_eq!(url_link("etcher"), Some("https://etcher.balena.io/"));
         assert_eq!(url_link("https://evil"), None);
         assert_eq!(url_link(""), None);
+    }
+
+    #[test]
+    fn url_link_negozio_vuoto_e_none() {
+        // Finche' Mike non apre il negozio gli indirizzi sono vuoti: il collegamento non c'e'.
+        assert_eq!(url_link("negozio-casa"), None);
+        assert_eq!(url_link("negozio-tecnico"), None);
+        assert!(LINK.iter().any(|(i, _)| *i == "negozio-casa"));
+        assert!(LINK.iter().any(|(i, _)| *i == "negozio-tecnico"));
+        assert_eq!(
+            negozio_aperto(),
+            !NEGOZIO_CASA.is_empty() && !NEGOZIO_TECNICO.is_empty()
+        );
     }
 
     #[test]
@@ -990,13 +1076,17 @@ mod test {
     }
 
     fn stato_tecnico(portatile: bool) -> StatoApp {
+        let tecnico = crate::stato::Tecnico {
+            nome: "Mario Rossi".into(),
+            id: "VM-0001".into(),
+            scadenza: "2027-12-31".into(),
+        };
         StatoApp {
+            livello: "tecnico",
             modalita: "tecnico",
-            tecnico: Some(crate::stato::Tecnico {
-                nome: "Mario Rossi".into(),
-                id: "VM-0001".into(),
-                scadenza: "2027-12-31".into(),
-            }),
+            tecnico: Some(tecnico.clone()),
+            intestatario: Some(tecnico),
+            negozio: false,
             motivo_licenza: None,
             versione: crate::stato::VERSIONE,
             portatile,
