@@ -37,6 +37,7 @@ function Get-CCDismMessaggio {
         -2146498529 { return 'Windows Update non raggiungibile: collega Internet e riprova' }
         -2146498530 { return 'Windows Update non raggiungibile: collega Internet e riprova' }
         740 { return 'Servono i diritti di amministratore' }
+        3010 { return 'Immagine di Windows riparata: riavvia il PC' }
     }
     $hex = '{0:x}' -f $Codice
     "DISM non riuscito (codice 0x$hex)"
@@ -75,8 +76,8 @@ function Invoke-CCDism {
     param([Parameter(Mandatory)][string]$Argomento)
     $null = & dism.exe /Online /Cleanup-Image $Argomento 2>&1
     $codice = [int]$LASTEXITCODE
-    if ($codice -ne 0) { throw (Get-CCDismMessaggio -Codice $codice) }
-    Get-CCDismMessaggio -Codice 0
+    if ($codice -ne 0 -and $codice -ne 3010) { throw (Get-CCDismMessaggio -Codice $codice) }
+    Get-CCDismMessaggio -Codice $codice
 }
 
 Register-CCExecutor -Tipo 'manutenzione' -Reversibile $false `
