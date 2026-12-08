@@ -382,29 +382,50 @@ function Test-CCNetSistema {
 function Test-CCNetAdattatori {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = 'Adattatori e gateway'
-    # Niente $_.NetAdapter: su alcune macchine (schede multiple o virtuali) quella
-    # proprieta' arriva come array e l'accesso lancia "Exception setting NetAdapter".
-    # Si incrociano Get-NetAdapter e Get-NetIPConfiguration per InterfaceIndex.
+    # Niente Get-NetIPConfiguration: su alcune macchine (schede multiple o
+    # virtuali, es. runner windows-2025) la sua proprieta' NetAdapter arriva
+    # come array e la costruzione dell'oggetto lancia "Exception setting
+    # NetAdapter", facendo fallire l'intera sezione. Si usano i cmdlet
+    # granulari incrociati per InterfaceIndex: Get-NetAdapter,
+    # Get-NetIPAddress, Get-NetRoute, Get-DnsClientServerAddress.
     $attive = @{}
     foreach ($a in @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })) { $attive[[int]$a.InterfaceIndex] = $a }
-    $cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $attive.ContainsKey([int]$_.InterfaceIndex) })
-    if (-not $cfg.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Schede di rete' -Stato 'CRIT' -Msg 'nessuna scheda di rete collegata' -Act 'Controllare cavo/Wi-Fi e driver della scheda'; return }
-    foreach ($scheda in $cfg) {
-        $ad = $attive[[int]$scheda.InterfaceIndex]
-        $ip4 = @($scheda.IPv4Address | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ', '
-        $gw = @($scheda.IPv4DefaultGateway | ForEach-Object { $_.NextHop }) -join ', '
-        $dns = @($scheda.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses }) -join ', '
+    if (-not $attive.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Schede di rete' -Stato 'CRIT' -Msg 'nessuna scheda di rete collegata' -Act 'Controllare cavo/Wi-Fi e driver della scheda'; return }
+    $indirizzi = @{}
+    foreach ($i in @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+        $k = [int]$i.InterfaceIndex
+        if (-not $indirizzi.ContainsKey($k)) { $indirizzi[$k] = [System.Collections.ArrayList]@() }
+        $null = $indirizzi[$k].Add("$($i.IPAddress)/$($i.PrefixLength)")
+    }
+    $gateway = @{}
+    foreach ($r in @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)) {
+        $k = [int]$r.InterfaceIndex
+        if (-not $gateway.ContainsKey($k)) { $gateway[$k] = [System.Collections.ArrayList]@() }
+        if ($r.NextHop -and $r.NextHop -ne '0.0.0.0') { $null = $gateway[$k].Add([string]$r.NextHop) }
+    }
+    $dnsPerScheda = @{}
+    foreach ($d in @(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+        $k = [int]$d.InterfaceIndex
+        if (-not $dnsPerScheda.ContainsKey($k)) { $dnsPerScheda[$k] = [System.Collections.ArrayList]@() }
+        foreach ($srv in @($d.ServerAddresses)) { if ($srv) { $null = $dnsPerScheda[$k].Add([string]$srv) } }
+    }
+    foreach ($k in @($attive.Keys | Sort-Object)) {
+        $ad = $attive[$k]
+        $alias = [string]$ad.Name
+        $ip4 = if ($indirizzi.ContainsKey($k)) { (@($indirizzi[$k]) -join ', ') } else { '' }
+        $gw = if ($gateway.ContainsKey($k)) { (@($gateway[$k] | Select-Object -Unique) -join ', ') } else { '' }
+        $dns = if ($dnsPerScheda.ContainsKey($k)) { (@($dnsPerScheda[$k] | Select-Object -Unique) -join ', ') } else { '' }
         $det = "Descrizione: $($ad.InterfaceDescription)`nIPv4: $ip4`nGateway: $gw`nDNS: $dns`nVelocita': $($ad.LinkSpeed)  MAC: $($ad.MacAddress)"
-        $isVpn = ($ad.InterfaceDescription -match $script:CCNetVpnRx -or $scheda.InterfaceAlias -match $script:CCNetVpnRx)
+        $isVpn = ($ad.InterfaceDescription -match $script:CCNetVpnRx -or $alias -match $script:CCNetVpnRx)
         $stato = 'OK'
         $msg = "$ip4"
         $act = ''
         if ($ip4 -match '169\.254\.') { $stato = 'CRIT'; $msg = "$ip4 - indirizzo automatico APIPA: il DHCP non risponde"; $act = 'Controllare router/DHCP; ipconfig /renew' }
         elseif (-not $ip4) { $stato = 'INFO'; $msg = 'nessun indirizzo IPv4' }
         if ($isVpn) { $msg = "VPN o scheda virtuale attiva - $msg"; if ($stato -eq 'OK') { $stato = 'INFO' } }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit ([string]$scheda.InterfaceAlias) -Stato $stato -Msg $msg -Det $det -Act $act
-        if ($scheda.IPv4DefaultGateway) {
-            foreach ($g in $scheda.IPv4DefaultGateway) { $null = $Ctx.Gateways.Add([pscustomobject]@{ ip = $g.NextHop; ifindex = $scheda.InterfaceIndex; alias = $scheda.InterfaceAlias; vpn = $isVpn }) }
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit $alias -Stato $stato -Msg $msg -Det $det -Act $act
+        if ($gateway.ContainsKey($k)) {
+            foreach ($g in @($gateway[$k] | Select-Object -Unique)) { $null = $Ctx.Gateways.Add([pscustomobject]@{ ip = $g; ifindex = $k; alias = $alias; vpn = $isVpn }) }
         }
     }
     $rotte = @(Get-CCNetRotteDefault)

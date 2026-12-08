@@ -73,12 +73,16 @@ Describe 'Invoke-CCNetDiagnosi rapida' {
         $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
         (($na | ForEach-Object { $_.categoria + ': ' + $_.messaggio }) -join ' | ') | Should -Be ''
     }
-    It 'nessun accesso a NetAdapter delle configurazioni IP' {
-        # Su alcune macchine la proprieta' NetAdapter di Get-NetIPConfiguration
-        # arriva come array e l'accesso lancia "Exception setting NetAdapter":
-        # le schede vanno incrociate per InterfaceIndex, mai lette da li'.
+    It 'niente Get-NetIPConfiguration nel modulo rete' {
+        # Su alcune macchine (schede multiple o virtuali) Get-NetIPConfiguration
+        # lancia "Exception setting NetAdapter" gia' costruendo l'oggetto,
+        # perche' la proprieta' NetAdapter arriva come array: la sezione
+        # Adattatori deve usare i cmdlet granulari incrociati per
+        # InterfaceIndex (Get-NetAdapter, Get-NetIPAddress, Get-NetRoute,
+        # Get-DnsClientServerAddress).
         $sorgente = Get-Content -LiteralPath (Join-Path $script:Root 'engine\modules\Network.ps1') -Raw
         $sorgente | Should -Not -Match '\.NetAdapter\.'
+        $sorgente | Should -Not -Match 'Get-NetIPConfiguration\s+[-|]'
     }
     It 'almeno 15 risultati con i campi attesi' {
         @($script:Diag.risultati).Count | Should -BeGreaterOrEqual 15
