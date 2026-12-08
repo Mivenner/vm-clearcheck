@@ -9,6 +9,7 @@ import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
 import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
+import { pannelloApplica } from './avanzamento.js';
 
 // Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
 export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
@@ -535,11 +536,12 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
 
 function schermataApplico(ctx) {
   const barra = barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' });
+  const pannello = pannelloApplica();
   const sezione = el('section', { class: 'schermata applico' },
     el('h1', {}, 'Ci siamo quasi'),
-    attesa('Creo un punto di ripristino e applico le modifiche...'),
+    pannello.nodo,
     barra.nodo);
-  applicaScelte(ctx).then((esito) => {
+  applicaScelte(ctx).finally(pannello.chiudi).then((esito) => {
     if (!ancoraSu(ctx, 'applico')) return;
     if (esito.ok) {
       vaiA(ctx, 'prima-dopo');
@@ -599,7 +601,10 @@ function schermataPrimaDopo(ctx) {
   const prima = d.misuraPrima ?? d.punteggioPrima?.misura ?? sessione.misura_prima;
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
-  const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto');
+  // Le modifiche non partite per Ferma non sono fallite: hanno il loro elenco.
+  const fermata = (v) => v.esito === 'saltato' && v.errore === 'Fermato da te';
+  const fermate = (sessione.voci ?? []).filter(fermata);
+  const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto' && !fermata(v));
   const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:'))
     || (dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
     || el('p', {}, 'I numeri del confronto non sono disponibili.');
@@ -618,6 +623,11 @@ function schermataPrimaDopo(ctx) {
       ? el('div', { class: 'fallite' },
         el('p', {}, 'Queste modifiche non sono riuscite:'),
         el('ul', {}, fallite.map((v) => el('li', {}, v.titolo ?? v.id_azione, v.errore ? `: ${v.errore}` : ''))))
+      : null,
+    fermate.length
+      ? el('div', { class: 'fermate' },
+        el('p', {}, "Non sono partite perche' hai premuto Ferma:"),
+        el('ul', {}, fermate.map((v) => el('li', {}, v.titolo ?? v.id_azione))))
       : null,
     sessione.punto_ripristino === false && sessione.punto_ripristino_motivo
       ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${sessione.punto_ripristino_motivo}`)

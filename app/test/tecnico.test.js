@@ -394,6 +394,62 @@ describe('schermate tecnico', () => {
     expect(allarme().textContent).toContain('permesso di amministratore');
   });
 
+  it('applicaIn mostra la fase e Ferma', async () => {
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    risposte.avanzamento_applica = null;
+    risposte.ferma_applica = true;
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    vi.useFakeTimers();
+    try {
+      bottone('Libera spazio', schermo()).click();
+      bottone('Procedi', schermo()).click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(chiamate('applica')).toHaveLength(1);
+      // Il titolo dell'attesa resta quello del modulo, la fase sotto.
+      expect(schermo().querySelector('.attesa-titolo').textContent).toContain('Applico le modifiche scelte');
+      expect(schermo().querySelector('.fase-applica').textContent).toBe('Preparo le modifiche...');
+      expect(bottone('Ferma', schermo())).toBeUndefined();
+      risposte.avanzamento_applica = { fase: 'ripristino', indice: 0, totale: 1, titolo: '', tipo: '' };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(schermo().querySelector('.fase-applica').textContent).toBe('Creo il punto di ripristino...');
+      expect(bottone('Ferma', schermo()).disabled).toBe(false);
+      expect(bottone('Home tecnico', schermo()).disabled).toBe(true);
+      bottone('Ferma', schermo()).click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(invoke.mock.calls.filter(([c]) => c === 'ferma_applica')).toHaveLength(1);
+      expect(schermo().querySelector('.stato-ferma').textContent).toBe('Mi fermo appena finisce la modifica in corso...');
+      concludi(busta(fx('applica')));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(schermo().textContent).toContain('Fatto');
+      expect(schermo().querySelector('.fase-applica')).toBeNull();
+      const letture = invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica').length;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica')).toHaveLength(letture);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tabella esiti: saltato diventa saltata', async () => {
+    const s = fx('applica');
+    s.voci = [
+      { id_azione: 'pulizia-temp-utente', titolo: 'Svuota i file temporanei', esito: 'fatto', errore: null },
+      { id_azione: 'pulizia-cestino', titolo: 'Svuota il Cestino', esito: 'saltato', errore: 'Fermato da te' },
+    ];
+    risposte.applica = busta(s);
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    bottone('Libera spazio', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+    const tab = [...schermo().querySelectorAll('table')].find((t) => t.textContent.includes('Esito'));
+    const righe = [...tab.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
+    expect(righe.find((r) => r[0] === 'Svuota il Cestino').slice(1, 3)).toEqual(['saltata', 'Fermato da te']);
+    expect(righe.find((r) => r[0] === 'Svuota i file temporanei')[1]).toBe('fatta');
+  });
+
   it('avvio_mostra_parere_e_disattiva_i_segnati', async () => {
     risposte.piano = busta([
       { id: 'avvio-run-macchina-b-x-b', modulo: 'avvio', titolo: 'Non avviare <b>x</b> all\'accensione', livello: 'avanzata', tipo: 'avvio-run', annullabile: true },

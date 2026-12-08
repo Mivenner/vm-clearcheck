@@ -52,8 +52,10 @@ export function el(tag, attrs = {}, ...figli) {
   const nodo = document.createElement(tag);
   imposta(nodo, attrs);
   aggiungi(nodo, figli);
-  // Mentre il motore modifica il PC (occupato.js) i bottoni nuovi nascono spenti e si riaccendono alla fine.
-  if (nodo.localName === 'button' && !nodo.disabled && document.body?.hasAttribute('data-occupato')) {
+  // Mentre il motore modifica il PC (occupato.js) i bottoni nuovi nascono spenti e si riaccendono alla fine;
+  // tranne quelli con data-sempre-attivo (Ferma), che servono proprio mentre il motore lavora.
+  if (nodo.localName === 'button' && !nodo.disabled && !nodo.hasAttribute('data-sempre-attivo')
+    && document.body?.hasAttribute('data-occupato')) {
     nodo.disabled = true;
     nodo.setAttribute('data-spento-occupato', '');
   }

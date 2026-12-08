@@ -527,10 +527,40 @@ describe('applico', () => {
     const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] }, punteggioPrima: fx('punteggio') });
     ctx.flusso.vai('piano');
     vaiA(ctx, 'applico');
-    expect(schermo().textContent).toContain('Creo un punto di ripristino e applico le modifiche...');
+    expect(schermo().querySelector('.fase-applica').textContent).toBe('Preparo le modifiche...');
     expect(schermo().querySelector('[role="progressbar"]')).toBeTruthy();
     await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('prima-dopo'));
     expect(chiamate('punteggio')).toHaveLength(1);
+  });
+
+  it('applico_mostra_la_fase_e_Ferma', async () => {
+    vi.useFakeTimers();
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    risposte.avanzamento_applica = null;
+    risposte.ferma_applica = true;
+    const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] }, punteggioPrima: fx('punteggio') });
+    ctx.flusso.vai('piano');
+    vaiA(ctx, 'applico');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bottone('Ferma')).toBeUndefined();
+    risposte.avanzamento_applica = { fase: 'modifica', indice: 1, totale: 1, titolo: 'Svuota la memoria dei nomi di siti (DNS)', tipo: 'rete' };
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(schermo().querySelector('.fase-applica').textContent).toBe('Modifica 1 di 1: Svuota la memoria dei nomi di siti (DNS)');
+    // Il motore lavora: ogni bottone e' spento, Ferma no.
+    expect(document.body.hasAttribute('data-occupato')).toBe(true);
+    expect(bottone('Ferma').disabled).toBe(false);
+    bottone('Ferma').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke.mock.calls.filter(([c]) => c === 'ferma_applica')).toHaveLength(1);
+    expect(schermo().querySelector('.stato-ferma').textContent).toBe('Mi fermo appena finisce la modifica in corso...');
+    concludi(busta(fx('applica')));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('prima-dopo'));
+    // Finita l'applicazione non si legge piu' l'avanzamento.
+    const letture = invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica').length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica')).toHaveLength(letture);
   });
 });
 
@@ -573,6 +603,30 @@ describe('prima-dopo', () => {
     vaiA(ctxPrimaDopo(senza), 'prima-dopo');
     expect(schermo().querySelector('.fallite')).toBeNull();
     expect(schermo().textContent).not.toContain('Il tempo di avvio si confronta dopo il prossimo riavvio.');
+  });
+
+  it('prima_dopo_separa_le_modifiche_fermate', () => {
+    const s = fx('applica');
+    s.voci = [
+      { id_azione: 'a', titolo: 'Fatta bene', esito: 'fatto', errore: null },
+      { id_azione: 'b', titolo: 'Andata male', esito: 'errore', errore: 'Accesso negato' },
+      { id_azione: 'c', titolo: 'Mai partita', esito: 'saltato', errore: 'Fermato da te' },
+    ];
+    vaiA(ctxPrimaDopo(s), 'prima-dopo');
+    const fallite = schermo().querySelector('.fallite');
+    expect(fallite.textContent).toContain('Queste modifiche non sono riuscite:');
+    expect(fallite.textContent).toContain('Andata male: Accesso negato');
+    expect(fallite.textContent).not.toContain('Mai partita');
+    const fermate = schermo().querySelector('.fermate');
+    expect(fermate.querySelector('p').textContent).toBe("Non sono partite perche' hai premuto Ferma:");
+    expect([...fermate.querySelectorAll('ul > li')].map((l) => l.textContent)).toEqual(['Mai partita']);
+
+    // Solo modifiche fermate: niente elenco delle fallite.
+    s.voci = [s.voci[0], s.voci[2]];
+    vaiA(ctxPrimaDopo(s), 'prima-dopo');
+    expect(schermo().querySelector('.fallite')).toBeNull();
+    expect(schermo().querySelector('.fermate')).toBeTruthy();
+    expect(testiVuoti()).toEqual([]);
   });
 
   it('prima_dopo_senza_misura_dopo_mostra_i_numeri_di_prima_e_le_penalita', () => {

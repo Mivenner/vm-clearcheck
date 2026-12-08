@@ -158,6 +158,17 @@ describe('storico', () => {
     expect(bottone('Annulla', v)).toBeTruthy();
   });
 
+  it('storico_voce_fermata_e_saltata', async () => {
+    const dati = fx('sessioni');
+    Object.assign(dati.sessioni[0].voci[2], { esito: 'saltato', errore: 'Fermato da te' });
+    risposte.sessioni = busta(dati);
+    await apriStorico();
+    const v = voce("Disattiva l'invio dei dati di utilizzo a Microsoft");
+    expect(v.querySelector('.nota').textContent).toBe(' saltata: Fermato da te');
+    expect(v.textContent).not.toContain('non applicata');
+    expect(bottone('Annulla', v)).toBeUndefined();
+  });
+
   it('storico_dopo_riavvio_apre_confronto', async () => {
     await apriStorico();
     const [recente, vecchia] = sessioni();

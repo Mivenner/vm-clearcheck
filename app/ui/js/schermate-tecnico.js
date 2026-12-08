@@ -11,6 +11,7 @@ import {
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
 import { mentreOccupato } from './occupato.js';
+import { pannelloApplica } from './avanzamento.js';
 import { aggiornamentiDisponibili } from './aggiornamenti.js';
 // Prestazioni, Salute dischi, Ripara Windows e Passaggio a SSD: registrano le loro schermate.
 import './schermate-tecnico-avanzate.js';
@@ -44,7 +45,7 @@ const ETICHETTE_MISURA = {
   rete: 'Rete',
 };
 
-const ESITI_APPLICA = { fatto: 'fatta', errore: 'errore', 'in-corso': 'interrotta' };
+const ESITI_APPLICA = { fatto: 'fatta', errore: 'errore', 'in-corso': 'interrotta', saltato: 'saltata' };
 
 // ---------------------------------------------------------------- schermate dei moduli --------------------------
 
@@ -145,13 +146,20 @@ function tabellaEsiti(sessione) {
   ], elenco(sessione?.voci));
 }
 
-const ATTESA_APPLICA = 'Creo un punto di ripristino e applico le modifiche...';
+// La fase (punto di ripristino, modifica N di M) la dice il pannello sotto il titolo.
+const ATTESA_APPLICA = 'Applico le modifiche scelte';
 
 // Applica le voci (punto di ripristino compreso) e disegna l'esito in nodo: la tabella delle voci con il loro
 // esito, o l'allarme. Restituisce sempre la risposta, cosi' chi chiama puo' decidere il passo dopo.
 export async function applicaIn(ctx, passo, nodo, ids, { attesaTitolo = ATTESA_APPLICA, frasi, intestazione = 'Fatto' } = {}) {
-  sostituisci(nodo, attesa(attesaTitolo, frasi ? { frasi } : {}));
-  const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
+  const pannello = pannelloApplica({ titolo: attesaTitolo, frasi });
+  sostituisci(nodo, pannello.nodo);
+  let r;
+  try {
+    r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
+  } finally {
+    pannello.chiudi();
+  }
   if (!ancoraSu(ctx, passo)) return r;
   if (!r.ok) {
     sostituisci(nodo, riquadroErrore(r.errori));
@@ -487,9 +495,9 @@ function schermataPianoTecnico(ctx) {
 
 function schermataApplicoTecnico(ctx) {
   const d = ctx.dati;
-  const corpo = el('div', {},
-    attesa('Creo un punto di ripristino e applico le modifiche...'));
-  applicaScelte(ctx, { punteggioDopo: false }).then((esito) => {
+  const pannello = pannelloApplica();
+  const corpo = el('div', {}, pannello.nodo);
+  applicaScelte(ctx, { punteggioDopo: false }).finally(pannello.chiudi).then((esito) => {
     // Applicato: riaprendo il riquadro si prepara un piano nuovo (quello di prima e' gia' stato usato),
     // anche se nel frattempo si e' andati altrove.
     if (esito.ok) {
