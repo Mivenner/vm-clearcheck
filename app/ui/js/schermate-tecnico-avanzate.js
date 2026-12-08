@@ -125,6 +125,10 @@ function schermataRipara(ctx) {
       attesaTitolo: 'Riparo Windows con DISM (di solito 10-30 minuti)...', frasi: FRASI_RIPARA, intestazione: 'DISM',
     });
     if (!ancoraSu(ctx, passo)) return;
+    if (r?.fermatoDaTe) {
+      sostituisci(sfc, el('p', { class: 'nota' }, "Fermato da te: SFC non e' partito."));
+      return;
+    }
     if (!deveContinuareRiparazione(r)) {
       if (r.ok) sostituisci(sfc, el('p', { class: 'nota' }, "Mi fermo qui: SFC parte solo dopo un DISM riuscito. Il motivo e' nella colonna Errore."));
       return;
@@ -302,8 +306,8 @@ registraSchermata('tecnico-prestazioni', schermataModuloApplicabile('tecnico-pre
   conferma: (n, ids) => `Applico ${n === 1 ? '1 modifica' : `${n} modifiche`}. Si annullano dallo Storico.${ids.includes(COMPONENTI) ? " La pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti)." : ''}`,
   nota: 'Segnate ci sono le voci consigliate. Gli effetti visivi valgono dal prossimo accesso.',
   attesaTitolo: (ids) => (ids.includes(COMPONENTI)
-    ? 'Creo un punto di ripristino e applico il profilo (la pulizia dei componenti richiede 5-15 minuti)...'
-    : 'Creo un punto di ripristino e applico il profilo...'),
+    ? 'Applico il profilo prestazioni (la pulizia dei componenti richiede 5-15 minuti)'
+    : 'Applico il profilo prestazioni'),
 }));
 registraSchermata('tecnico-dischi', schermataModulo('tecnico-dischi', 'Salute dischi', { tipo: 'salute' }, disegnaDischi, 'Leggo lo stato dei dischi...'));
 registraSchermata('tecnico-ripara', schermataRipara);

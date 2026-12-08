@@ -938,7 +938,8 @@ describe('schermate nuove', () => {
     await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
     expect(chiamate('applica')[0].azioni).not.toContain('pulizia-componenti');
     const titolo = schermo().querySelector('.attesa-titolo').textContent;
-    expect(titolo).toContain('Creo un punto di ripristino e applico il profilo...');
+    expect(titolo).toContain('Applico il profilo prestazioni');
+    expect(titolo).not.toContain('Creo un punto');
     expect(titolo).not.toContain('componenti');
     concludi(busta(fx('applica')));
     await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
@@ -1009,6 +1010,25 @@ describe('schermate nuove', () => {
     const tabelle = [...schermo().querySelectorAll('table')];
     expect(tabelle[0].textContent).toContain('Titolo riparazione-dism');
     expect(tabelle[1].textContent).toContain('Titolo riparazione-sfc');
+  });
+
+  it('ripara_windows_ferma_durante_dism_non_avvia_sfc', async () => {
+    let concludi;
+    risposte.applica = (r) => new Promise((ok) => { concludi = () => ok(busta(sessioneDi(r.azioni))); });
+    risposte.avanzamento_applica = { fase: 'modifica', indice: 1, totale: 1, titolo: 'Ripara Windows con DISM', tipo: 'riparazione' };
+    risposte.ferma_applica = true;
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows (di solito 20-50 minuti)', schermo())).toBeTruthy());
+    bottone('Ripara Windows (di solito 20-50 minuti)', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Ferma', schermo())).toBeTruthy(), { timeout: 3000 });
+    bottone('Ferma', schermo()).click();
+    await vi.waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'ferma_applica')).toHaveLength(1));
+    concludi();
+    await vi.waitFor(() => expect(schermo().textContent).toContain("Fermato da te: SFC non e' partito."));
+    expect(chiamate('applica').map((r) => r.azioni)).toEqual([['riparazione-dism']]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(chiamate('applica')).toHaveLength(1);
   });
 
   it('ripara_windows_dism_in_errore_si_ferma', async () => {

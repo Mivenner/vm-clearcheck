@@ -160,6 +160,8 @@ export async function applicaIn(ctx, passo, nodo, ids, { attesaTitolo = ATTESA_A
   } finally {
     pannello.chiudi();
   }
+  // Chi applica in piu' passi (Ripara Windows: DISM poi SFC) non fa partire il passo dopo.
+  if (r && typeof r === 'object') r.fermatoDaTe = pannello.fermato();
   if (!ancoraSu(ctx, passo)) return r;
   if (!r.ok) {
     sostituisci(nodo, riquadroErrore(r.errori));

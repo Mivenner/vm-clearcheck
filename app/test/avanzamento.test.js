@@ -150,26 +150,52 @@ describe('pannelloApplica', () => {
     expect(nodo.querySelector('.stato-ferma').textContent).toBe('Mi fermo appena finisce la modifica in corso...');
   });
 
-  it("Ferma rifiutato mostra l'errore e riaccende il bottone", async () => {
+  it("Ferma rifiutato dice che non riesce a fermare e riaccende il bottone", async () => {
     risposte.avanzamento_applica = modifica(1, 2, 'Prima');
-    risposte.ferma_applica = new Error("il segnale di stop non e' un file normale.");
-    const { nodo } = monta();
+    risposte.ferma_applica = new Error('C:\\ProgramData\\x.continua: Accesso negato. (os error 5)');
+    const p = monta();
     await vi.advanceTimersByTimeAsync(1000);
-    ferma(nodo).click();
+    ferma(p.nodo).click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(nodo.querySelector('.stato-ferma').textContent).toBe("il segnale di stop non e' un file normale.");
-    expect(ferma(nodo).disabled).toBe(false);
+    expect(p.nodo.querySelector('.stato-ferma').textContent).toBe('Non riesco a fermare: le modifiche vanno avanti.');
+    expect(p.nodo.textContent).not.toContain('os error');
+    expect(ferma(p.nodo).disabled).toBe(false);
+    // La richiesta di fermarsi resta: chi chiama non fa partire altro.
+    expect(p.fermato()).toBe(true);
   });
 
-  it("Ferma senza niente da fermare dice che le modifiche sono finite", async () => {
-    risposte.avanzamento_applica = modifica(2, 2, 'Ultima');
+  it("Ferma senza segnale da togliere, a lavoro in corso, dice che le modifiche vanno avanti", async () => {
+    risposte.avanzamento_applica = modifica(2, 3, 'Seconda');
     risposte.ferma_applica = false;
-    const { nodo } = monta();
+    const p = monta();
     await vi.advanceTimersByTimeAsync(1000);
-    ferma(nodo).click();
+    expect(p.fermato()).toBe(false);
+    ferma(p.nodo).click();
+    expect(p.fermato()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(nodo.querySelector('.stato-ferma').textContent).toBe("Le modifiche sono gia' finite.");
-    expect(ferma(nodo).disabled).toBe(true);
+    expect(p.nodo.querySelector('.stato-ferma').textContent).toBe('Non posso fermare adesso: le modifiche vanno avanti.');
+    expect(ferma(p.nodo).disabled).toBe(true);
+  });
+
+  it("Ferma senza segnale da togliere, a lavoro finito, dice che le modifiche sono finite", async () => {
+    let rispondiFerma;
+    risposte.avanzamento_applica = modifica(2, 2, 'Ultima');
+    risposte.ferma_applica = () => new Promise((r) => { rispondiFerma = r; });
+    const p = monta();
+    await vi.advanceTimersByTimeAsync(1000);
+    ferma(p.nodo).click();
+    await vi.advanceTimersByTimeAsync(0);
+    p.finito();
+    rispondiFerma(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(p.nodo.querySelector('.stato-ferma').textContent).toBe("Le modifiche sono gia' finite.");
+  });
+
+  it('fermato() e\' falso finche\' Ferma non e\' premuto', async () => {
+    const p = monta();
+    expect(p.fermato()).toBe(false);
+    p.chiudi();
+    expect(p.fermato()).toBe(false);
   });
 
   it('finito() toglie Ferma e l\'avviso, smette di leggere e dice la misura', async () => {

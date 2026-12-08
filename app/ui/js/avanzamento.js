@@ -29,13 +29,18 @@ export function testoDisinstalla(a) {
 
 const ATTESA_FERMA = 'Mi fermo appena finisce la modifica in corso...';
 const GIA_FINITE = "Le modifiche sono gia' finite.";
+// false a lavoro ancora in corso: il motore non ha il segnale da togliere (niente da cancellare).
+const NON_POSSO = 'Non posso fermare adesso: le modifiche vanno avanti.';
+// Ferma rifiutato da Rust (per esempio accesso negato): niente errore grezzo sullo schermo.
+const NON_RIESCO = 'Non riesco a fermare: le modifiche vanno avanti.';
 const MISURA_DOPO = 'Misuro di nuovo il PC per il confronto...';
 // Se il pannello non arriva mai sullo schermo, dopo questi giri smette comunque di leggere (come attesa.js).
 const GIRI_SENZA_SCHERMO = 5;
 
 // L'attesa dell'applicazione con la fase, Ferma e l'avviso di rimozione. chiudi() smette di leggere; la lettura
 // si ferma da sola anche quando il pannello sparisce dallo schermo (come in attesa.js). finito(testo) dice che il
-// motore ha finito: smette di leggere, toglie Ferma e l'avviso e mette il testo al posto della fase.
+// motore ha finito: smette di leggere, toglie Ferma e l'avviso e mette il testo al posto della fase. fermato() dice
+// se Ferma e' stato premuto (anche se poi il segnale non e' arrivato): chi chiama non fa partire altro.
 export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi, ogniMs = 1000 } = {}) {
   const fase = el('p', { class: 'fase-applica', 'aria-live': 'polite' }, 'Preparo le modifiche...');
   const postoNota = el('div', { class: 'posto-nota' });
@@ -47,15 +52,18 @@ export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi,
   // Ferma compare solo dopo il primo avanzamento valido: prima il motore non ha ancora il segnale da togliere
   // (UAC aperto, misura in corso) e premerlo non fermerebbe niente. Resta acceso anche mentre l'app e' occupata.
   let bottoneFerma = null;
+  let premuto = false;
   async function ferma() {
+    premuto = true;
     bottoneFerma.disabled = true;
     statoFerma.textContent = ATTESA_FERMA;
     try {
       const fermato = await fermaApplica();
-      if (!chiuso && fermato === false) statoFerma.textContent = GIA_FINITE;
-    } catch (e) {
+      // false: se il pannello ha gia' finito il motore ha chiuso da solo, altrimenti non c'era niente da togliere.
+      if (fermato === false) statoFerma.textContent = chiuso ? GIA_FINITE : NON_POSSO;
+    } catch {
       if (chiuso) return;
-      statoFerma.textContent = e?.message ?? String(e);
+      statoFerma.textContent = NON_RIESCO;
       bottoneFerma.disabled = false;
     }
   }
@@ -105,5 +113,5 @@ export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi,
     fase.textContent = testo;
   }
 
-  return { nodo, chiudi, finito };
+  return { nodo, chiudi, finito, fermato: () => premuto };
 }

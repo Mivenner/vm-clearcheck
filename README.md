@@ -265,7 +265,7 @@ Il valore deve essere un GUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`): altrimen
 `Parametro -Out non valido.` senza fare altro. La cartella `uscite` eredita i permessi della cartella dati (gli utenti
 leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora (un file `.continua`, dopo 24 ore).
 
-Con `applica` il motore scrive anche `uscite\<guid>.avanzamento.json` (fase, N di M, titolo, tipo) e
+Con `applica` e `-Out` il motore scrive anche `uscite\<guid>.avanzamento.json` (fase, N di M, titolo, tipo) e
 `uscite\<guid>.continua`. Chi usa l'app puo' soltanto cancellare `.continua`: cancellarlo ferma la sessione prima della
 modifica successiva. Entrambi i file spariscono a fine sessione.
 
