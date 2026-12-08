@@ -1,6 +1,6 @@
 @{
     RootModule        = 'VMClearCheck.psm1'
-    ModuleVersion     = '0.5.1'
+    ModuleVersion     = '0.5.2'
     GUID              = '6f1d3a52-8c1e-4b7a-9d57-2a0c5e41b7c3'
     Author            = 'vm technology'
     CompanyName       = 'vm technology'
