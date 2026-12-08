@@ -54,9 +54,16 @@ export function schermata(passo, ctx) {
   return costruttore(ctx);
 }
 
-// Ogni schermata nuova parte dall'alto.
+// Ogni schermata nuova parte dall'alto e il fuoco va sul titolo, cosi' tastiera
+// e lettori di schermo ripartono dall'inizio della schermata aperta.
 function apri(passo, ctx) {
-  mostra(schermata(passo, ctx)).scrollTop = 0;
+  const nodo = mostra(schermata(passo, ctx));
+  nodo.scrollTop = 0;
+  const titolo = nodo.querySelector('h1');
+  if (titolo) {
+    titolo.tabIndex = -1;
+    titolo.focus({ preventScroll: true });
+  }
   dopoApertura(ctx, passo);
 }
 

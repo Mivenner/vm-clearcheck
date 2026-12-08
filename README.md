@@ -77,8 +77,8 @@ prima della build.
 
 ### Aggiornamenti
 
-Solo in modalita' **Tecnico** e solo nell'app installata (mai nella portatile): nella home tecnico c'e' la tessera
-**Aggiornamenti**. L'app non controlla mai da sola: si collega a GitHub solo quando premi **Cerca aggiornamenti**.
+Solo con una licenza **Casa** o **Tecnico** e solo nell'app installata (mai nella portatile): nella home del livello
+c'e' la tessera **Aggiornamenti**. L'app non controlla mai da sola: si collega a GitHub solo quando premi **Cerca aggiornamenti**.
 Se c'e' una versione nuova la mostra con le note; **Installa e riavvia** (dopo una conferma) scarica il pacchetto,
 ne verifica la firma, lo installa e riapre l'app. I pacchetti vengono da GitHub Releases
 (`https://github.com/Mivenner/vm-clearcheck/releases/latest/download/latest.json`) e sono firmati con la chiave
@@ -99,18 +99,20 @@ I pacchetti per l'updater (`.sig` e `latest.json`) li prepara il workflow di ril
 build normale dell'app non li crea (`bundle.createUpdaterArtifacts` e' `false` in `tauri.conf.json`, perche' senza
 `TAURI_SIGNING_PRIVATE_KEY` la build fallirebbe).
 
-### Cliente e Tecnico
+### Gratis, Casa e Tecnico
 
-- **Cliente** (sempre all'avvio, se non c'e' una licenza valida): un percorso guidato per chi non e' esperto. Mike
+- **Gratis** (sempre all'avvio, se non c'e' una licenza valida): un percorso guidato per chi non e' esperto. Mike
   misura il PC, fa qualche domanda, propone solo azioni sicure e le applica dopo una conferma (una seconda conferma per
-  quelle che non si possono annullare). Alla fine mostra prima/dopo con i numeri e prepara il report.
-- **Tecnico** (solo con una licenza valida): una home con un riquadro per ogni modulo (misura e punteggio, piano completo
-  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico), piu' quattro riquadri
-  della 0.4.0: **Prestazioni**, **Salute dischi**, **Ripara Windows** e **Passaggio a SSD** (vedi [Passaggio a SSD](#passaggio-a-ssd)). I dati sono in
-  tabelle: un clic sull'intestazione ordina, un secondo clic inverte. Nel report il nome del tecnico viene dalla
-  licenza e non si puo' scrivere a mano; si scrive solo il nome del cliente (massimo 80 caratteri). Resta disponibile
-  anche il percorso guidato.
-- **Storico** (in tutte e due le modalita'): le sessioni di modifiche dalla piu' recente, con **Annulla tutta la
+  quelle che non si possono annullare). Alla fine mostra prima/dopo con i numeri e prepara il report semplice.
+- **Casa** (con una licenza Casa valida): la home **Strumenti** con le tessere Avvio, Programmi (consultazione),
+  Pulizia, **Prestazioni**, **Salute dischi**, **Ripara Windows**, **Passaggio a SSD** e Aggiornamenti, piu' lo Storico.
+  Il percorso guidato resta quello con le sole azioni sicure: le azioni avanzate di Casa si raggiungono dalle tessere.
+- **Tecnico** (con una licenza Tecnico valida): la home **Home tecnico** con un riquadro per ogni modulo (misura e
+  punteggio, piano completo con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, registro, consigli,
+  report, storico), piu' le quattro tessere della 0.4.0. I dati sono in tabelle: un clic sull'intestazione ordina, un
+  secondo clic inverte. Nel report il nome del tecnico viene dalla licenza e non si puo' scrivere a mano; si scrive
+  solo il nome del cliente (massimo 80 caratteri). Resta disponibile anche il percorso guidato, con il piano completo.
+- **Storico** (a ogni livello): le sessioni di modifiche dalla piu' recente, con **Annulla tutta la
   sessione** o **Annulla** sulla singola voce, sempre dopo una conferma. Le voci che non si possono annullare (per
   esempio i file cancellati dalla pulizia) sono segnate "non annullabile". Quando la misura "dopo" e' stata fatta dopo il
   riavvio, lo storico mostra il confronto prima/dopo di quella sessione.
@@ -122,17 +124,21 @@ lo dice e offre **Apri lo Storico**, dove il confronto compare appena e' complet
 (la chiavetta potrebbe non essere inserita): la misura "dopo" si fa lo stesso, e il confronto si trova nello Storico
 alla prossima apertura dell'app.
 
-### Sbloccare la modalita' Tecnico
+### Sbloccare Casa e Tecnico
 
-In alto c'e' il badge della modalita': `Cliente` oppure `Tecnico: <nome> (fino al <scadenza>)`. Per passare a Tecnico:
+In alto c'e' il badge del livello: `Gratis`, `Casa: <nome>` oppure `Tecnico: <nome> (fino al <scadenza>)`. Per
+sbloccare un livello a pagamento:
 
-- metti il file `tecnico.lic` **accanto a `vm-clearcheck.exe`** (per esempio sulla chiavetta) e riapri l'app; oppure
-- in modalita' Cliente premi **Sblocca modalita' Tecnico...** accanto al badge e scegli il file `.lic`: l'app lo
-  importa in `%ProgramData%\VM ClearCheck\licenze\` (chiede il permesso di amministratore) e passa subito a Tecnico.
+- metti il file `casa.lic` o `tecnico.lic` **accanto a `vm-clearcheck.exe`** (per esempio sulla chiavetta) e riapri
+  l'app; oppure
+- premi **Sblocca di piu'...** accanto al badge: la schermata spiega i tre livelli e con **Ho gia' una licenza**
+  scegli il file `.lic`. L'app lo importa in `%ProgramData%\VM ClearCheck\licenze\` come `casa.lic` o `tecnico.lic`
+  secondo i permessi della licenza (chiede il permesso di amministratore) e passa subito al nuovo livello.
 
-L'app cerca la licenza prima accanto all'eseguibile, poi in `%ProgramData%\VM ClearCheck\licenze\`. Una licenza
-scaduta o non valida lascia l'app in modalita' Cliente e il motivo compare in un avviso sotto la barra. Come si
-emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
+L'app cerca le licenze prima accanto all'eseguibile, poi in `%ProgramData%\VM ClearCheck\licenze\`, e usa la valida
+di livello piu' alto: una Tecnico scaduta con una Casa valida fa tornare l'app a Casa, con un avviso che lo spiega.
+Una licenza scaduta o non valida senza ripiego lascia l'app in Gratis e il motivo compare in un avviso sotto la
+barra. Come si emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tecnico).
 
 ### Dati e permessi
 
@@ -177,10 +183,14 @@ creare rilasci ne' caricare file.
 
 Restano da fare, e dipendono da Mike:
 
-- le chiavi: la chiave pubblica della licenza del tecnico e la chiave dell'updater (segreti
-  `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e chiave pubblica in `tauri.conf.json`);
 - la firma digitale dell'eseguibile (fino ad allora Windows SmartScreen puo' mostrare un avviso all'avvio);
-- le prove a mano su Windows (installazione, versione portatile, riapertura dopo il riavvio, aggiornamento).
+- le prove a mano su Windows (installazione, versione portatile, riapertura dopo il riavvio, aggiornamento,
+  estensione di C: con BitLocker attivo, SFC con un riavvio in attesa);
+- il negozio: gli indirizzi `NEGOZIO_CASA` e `NEGOZIO_TECNICO` in `app/src-tauri/src/comandi.rs` sono vuoti, quindi
+  i pulsanti di acquisto non compaiono.
+
+Le chiavi sono gia' configurate: la chiave pubblica delle licenze e' in `crates/licenza/chiave-pubblica.txt` e
+quella dell'updater in `app/src-tauri/tauri.conf.json`; il workflow di rilascio produce `latest.json` firmato.
 
 ## Livelli
 
@@ -219,10 +229,10 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `versione` | versione del motore, di PowerShell e di Windows | no |
 | `domande` | le domande per capire il PC (con risposta suggerita dal rilevamento automatico) | no |
 | `profilo-auto` | rileva da solo stampanti, Bluetooth, dominio, VPN, touch, condivisioni, desktop remoto | no |
-| `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure) o `tecnico`; `-Profilo file.json`. Ogni voce dice se e' `annullabile`; la pulizia anche `file` e `byte` | no |
+| `piano` | elenco delle azioni proposte; `-Modalita cliente` (solo sicure), `casa` (sicure e avanzate dei moduli di Casa) o `tecnico`; `-Profilo file.json`. Ogni voce dice se e' `annullabile`; la pulizia anche `file` e `byte` | no |
 | `applica` | applica le azioni indicate con `-Azioni id1,id2`; `-Profilo file.json`; `-MisuraPrima file.json` (facoltativo, percorso completo): la misura "prima" gia' fatta (quella che l'app ha mostrato), usata al posto di rifarla se ha meno di 2 ore. Il file e' trattato come dati non fidati: se ne prendono solo la data e i numeri, controllati; se non va bene c'e' un avviso e il PC si misura di nuovo | si' |
 | `ripristina` | annulla una sessione (`-Sessione`) o una sola azione (`-Voce`) | si' |
-| `importa-licenza` | copia il file di licenza del tecnico (`-Licenza file`, al massimo 16 KB, oggetto JSON con `formato` uguale al numero `1` e i testi `licenza` e `firma`, come lo scrive `nuova-licenza`) in `%ProgramData%\VM ClearCheck\licenze\tecnico.lic`; la firma non si verifica qui (la verifica l'app, prima di chiedere il permesso e a ogni lettura) | si' |
+| `importa-licenza` | copia il file di licenza (`-Licenza file`, al massimo 16 KB, oggetto JSON con `formato` uguale al numero `1` e i testi `licenza` e `firma`, come lo scrive `nuova-licenza`) in `%ProgramData%\VM ClearCheck\licenze\casa.lic` o `tecnico.lic` secondo `-Livello casa` o `tecnico` (predefinito `tecnico`); la firma non si verifica qui (la verifica l'app, prima di chiedere il permesso e a ogni lettura) | si' |
 | `sessioni` | storico delle sessioni, con le azioni "non annullabili" segnate | no |
 | `misura` | misura del PC (`-Secondi 30`); salvata in `misure\` solo da amministratore (`salvata: true`) | no |
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
@@ -380,7 +390,7 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
 2. **Incorpora la chiave pubblica**: copia `chiave-pubblica.txt` in `crates/licenza/chiave-pubblica.txt` e committalo. Non serve cambiare nessun test: i test di `crates/licenza` provano la lettura della chiave su testi di prova e non guardano il contenuto del file.
 3. **Emetti una licenza**:
    `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --mesi 12 --permessi tecnico --uscita tecnico.lic`
-   Per il livello Casa o Tecnico si puo' usare `--livello casa|tecnico` al posto di `--permessi` (i due non si usano insieme): `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --livello casa --uscita casa.lic` crea una licenza Casa (il file ha il nome dato con `--uscita`, qui `casa.lic`), senza scadenza (non si usa con `--mesi`); `--livello tecnico` crea una licenza Tecnico (anche qui il nome del file e' quello dato con `--uscita`, per esempio `--uscita tecnico.lic`) con la durata di `--mesi`. Lo script Node `scripts/nuova-licenza.mjs` accetta le stesse opzioni, `--livello` compreso.
+   Per il livello Casa o Tecnico si puo' usare `--livello casa|tecnico` al posto di `--permessi` (i due non si usano insieme, e uno dei due e' obbligatorio: senza, l'emissione si ferma invece di dare Tecnico in silenzio): `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --livello casa --uscita casa.lic` crea una licenza Casa (il file ha il nome dato con `--uscita`, qui `casa.lic`), senza scadenza (non si usa con `--mesi`); `--livello tecnico` crea una licenza Tecnico (anche qui il nome del file e' quello dato con `--uscita`, per esempio `--uscita tecnico.lic`) con la durata di `--mesi`. Lo script Node `scripts/nuova-licenza.mjs` accetta le stesse opzioni, `--livello` compreso.
    Il nome ha da 1 a 80 caratteri; `--mesi` va da 1 a 36 (predefinito 12); `--id` e' casuale se manca; non sovrascrive `--uscita`. Il tecnico mette `tecnico.lic` accanto all'eseguibile o la importa con `importa-licenza`.
 4. **Controlla una licenza**: `nuova-licenza mostra --file tecnico.lic [--pubblica chiave-pubblica.txt]` stampa nome, ID, date e se e' valida (codice di uscita 0), oppure il motivo per cui non lo e' (codice 2). Senza `--pubblica` usa la chiave incorporata.
 

@@ -137,6 +137,14 @@ Describe 'Piano' {
         $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
         @(Get-CCPlan -Profilo $profilo -Modalita casa -Percorso $p).Count | Should -Be 0
     }
+    It 'Get-CCPlan in casa esclude avanzata di programmi (decisione da tecnico)' {
+        $a1 = New-TestCatAzione -Id 'cp1' -Livello 'avanzata'; $a1.modulo = 'programmi'
+        $a2 = New-TestCatAzione -Id 'cp2'; $a2.modulo = 'programmi'
+        $p = Write-TestCatalogo @($a1, $a2)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita casa -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('cp2')
+    }
     It 'Get-CCPlan in casa include tutte le sicure' {
         $a1 = New-TestCatAzione -Id 'cc1'; $a1.modulo = 'rete'
         $a2 = New-TestCatAzione -Id 'cc2'; $a2.modulo = 'impostazioni'

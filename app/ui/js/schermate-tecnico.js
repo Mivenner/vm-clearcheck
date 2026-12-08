@@ -274,7 +274,8 @@ export function caselle(righe, idAzione, acceso) {
 export function parereAvvio(voce, azione) {
   if (voce?.attiva === false) return { testo: "Gia' disattivato", consigliata: false };
   if (!azione) return { testo: 'Lascia attivo (serve a Windows o al PC)', consigliata: false };
-  if (voce.sospetta) return { testo: 'Comando sospetto: controlla e disattiva', consigliata: true };
+  // Una voce sospetta va controllata prima: non parte mai gia' segnata.
+  if (voce.sospetta) return { testo: 'Comando sospetto: controlla prima di disattivare', consigliata: false };
   if (azione.livello === 'sicura') return { testo: 'Consigliato: disattiva', consigliata: true };
   return { testo: "Si puo' disattivare se non serve", consigliata: false };
 }
@@ -614,22 +615,30 @@ const TESSERE = [
 // Solo con stato.aggiornamenti_disponibili (Casa o Tecnico, app installata, chiave dell'updater presente).
 const TESSERA_AGGIORNAMENTI = { livello: 'casa', titolo: 'Aggiornamenti', passo: 'tecnico-aggiornamenti', nota: 'Nuove versioni di VM ClearCheck.' };
 
-// Una tessera sopra il livello dell'utente e' un bottone spento (non si apre) con la nota "Disponibile con Tecnico".
+// Una tessera sopra il livello dell'utente porta alla schermata "Sblocca di piu'"
+// (resta raggiungibile da tastiera e dai lettori di schermo, a differenza di un
+// bottone disabilitato) con la nota "Disponibile con Tecnico".
 function tessera(ctx, x) {
   if (almeno(ctx.stato, x.livello)) {
     return el('li', { class: 'tessera' }, bottone(x.titolo, () => vaiA(ctx, x.passo)), el('p', { class: 'nota' }, x.nota));
   }
   return el('li', { class: 'tessera tessera-bloccata' },
-    el('button', { type: 'button', disabled: true }, x.titolo),
+    bottone(x.titolo, () => vaiA(ctx, 'sblocca')),
     el('p', { class: 'nota' }, 'Disponibile con Tecnico'));
 }
 
 function schermataHome(ctx) {
   const t = ctx.stato?.tecnico ?? ctx.stato?.intestatario;
   const tessere = aggiornamentiDisponibili(ctx.stato) ? [...TESSERE, TESSERA_AGGIORNAMENTI] : TESSERE;
+  // Casa non scade: la sua scadenza tecnica (2099) non si mostra.
+  const licenza = t
+    ? (livello(ctx.stato) === 'casa'
+      ? `Licenza di ${t.nome} (${t.id}), senza scadenza.`
+      : `Licenza di ${t.nome} (${t.id}), valida fino al ${giorno(t.scadenza)}.`)
+    : null;
   return el('section', { class: `schermata tecnico home-tecnico livello-${livello(ctx.stato)}` },
     el('h1', {}, titoloHome(ctx.stato)),
-    t ? el('p', { class: 'nota' }, `Licenza di ${t.nome} (${t.id}), valida fino al ${giorno(t.scadenza)}.`) : null,
+    licenza ? el('p', { class: 'nota' }, licenza) : null,
     el('ul', { class: 'tessere' }, tessere.map((x) => tessera(ctx, x))));
 }
 

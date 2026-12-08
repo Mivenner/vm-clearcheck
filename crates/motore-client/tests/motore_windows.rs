@@ -286,7 +286,7 @@ fn licenza_di_prova(dir: &Path) -> (PathBuf, [u8; 32], licenza::DatiLicenza, tim
         nome: "Tecnico \u{e8} di Prova".into(),
         id: "VM-CI-0001".into(),
         emessa,
-        scadenza,
+        scadenza: Some(scadenza),
         permessi: vec!["tecnico".into()],
     };
     let testo = licenza::emetti(&seme, &dati);

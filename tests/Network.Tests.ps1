@@ -57,11 +57,32 @@ AfterAll {
 
 Describe 'Invoke-CCNetDiagnosi rapida' {
     BeforeAll {
-        $script:Diag = Invoke-CCNetDiagnosi -Siti 'www.github.com', 'www.microsoft.com'
+        # La diagnosi interroga la rete vera (DNS e siti): su un runner CI un
+        # intoppo transitorio di rete puo' far fallire una sezione una volta
+        # sola. Riprova fino a tre volte; se una sezione continua a non
+        # completarsi, il test sotto fallisce comunque con categoria e motivo.
+        $script:Diag = $null
+        foreach ($tentativo in 1..3) {
+            $script:Diag = Invoke-CCNetDiagnosi -Siti 'www.github.com', 'www.microsoft.com'
+            $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
+            if ($na.Count -eq 0) { break }
+            if ($tentativo -lt 3) { Start-Sleep -Seconds 5 }
+        }
     }
     It "nessun 'Controllo non completato'" {
         $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
         (($na | ForEach-Object { $_.categoria + ': ' + $_.messaggio }) -join ' | ') | Should -Be ''
+    }
+    It 'niente Get-NetIPConfiguration nel modulo rete' {
+        # Su alcune macchine (schede multiple o virtuali) Get-NetIPConfiguration
+        # lancia "Exception setting NetAdapter" gia' costruendo l'oggetto,
+        # perche' la proprieta' NetAdapter arriva come array: la sezione
+        # Adattatori deve usare i cmdlet granulari incrociati per
+        # InterfaceIndex (Get-NetAdapter, Get-NetIPAddress, Get-NetRoute,
+        # Get-DnsClientServerAddress).
+        $sorgente = Get-Content -LiteralPath (Join-Path $script:Root 'engine\modules\Network.ps1') -Raw
+        $sorgente | Should -Not -Match '\.NetAdapter\.'
+        $sorgente | Should -Not -Match 'Get-NetIPConfiguration\s+[-|]'
     }
     It 'almeno 15 risultati con i campi attesi' {
         @($script:Diag.risultati).Count | Should -BeGreaterOrEqual 15

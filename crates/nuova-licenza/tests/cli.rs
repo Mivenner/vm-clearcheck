@@ -99,7 +99,7 @@ fn emetti_e_mostra_valida() {
     let t = tempfile::tempdir().unwrap();
     genera(t.path());
     let lic = t.path().join("tecnico.lic");
-    let o = emetti(t.path(), &["--permessi", "tecnico,report"], s(&lic));
+    let o = emetti(t.path(), &["--permessi", "tecnico"], s(&lic));
     assert_eq!(o.status.code(), Some(0), "{}", testo(&o));
     let pubblica = t.path().join("chiave-pubblica.txt");
     let m = esegui(&["mostra", "--file", s(&lic), "--pubblica", s(&pubblica)]);
@@ -117,7 +117,7 @@ fn mostra_con_chiave_sbagliata_esce_2() {
     genera(t.path());
     genera(altra.path());
     let lic = t.path().join("tecnico.lic");
-    emetti(t.path(), &[], s(&lic));
+    emetti(t.path(), &["--livello", "tecnico"], s(&lic));
     let pubblica = altra.path().join("chiave-pubblica.txt");
     let m = esegui(&["mostra", "--file", s(&lic), "--pubblica", s(&pubblica)]);
     let out = testo(&m);
@@ -132,14 +132,14 @@ fn emetti_mesi_fuori_intervallo() {
     genera(t.path());
     for mesi in ["0", "37", "abc"] {
         let lic = t.path().join(format!("m{mesi}.lic"));
-        let o = emetti(t.path(), &["--mesi", mesi], s(&lic));
+        let o = emetti(t.path(), &["--livello", "tecnico", "--mesi", mesi], s(&lic));
         assert_eq!(o.status.code(), Some(2), "mesi={mesi}");
         assert!(!lic.exists());
     }
     for mesi in ["1", "36"] {
         let lic = t.path().join(format!("m{mesi}.lic"));
         assert_eq!(
-            emetti(t.path(), &["--mesi", mesi], s(&lic)).status.code(),
+            emetti(t.path(), &["--livello", "tecnico", "--mesi", mesi], s(&lic)).status.code(),
             Some(0)
         );
     }
@@ -150,9 +150,9 @@ fn emetti_non_sovrascrive() {
     let t = tempfile::tempdir().unwrap();
     genera(t.path());
     let lic = t.path().join("tecnico.lic");
-    assert_eq!(emetti(t.path(), &[], s(&lic)).status.code(), Some(0));
+    assert_eq!(emetti(t.path(), &["--livello", "tecnico"], s(&lic)).status.code(), Some(0));
     let prima = std::fs::read(&lic).unwrap();
-    assert_eq!(emetti(t.path(), &[], s(&lic)).status.code(), Some(2));
+    assert_eq!(emetti(t.path(), &["--livello", "tecnico"], s(&lic)).status.code(), Some(2));
     assert_eq!(std::fs::read(&lic).unwrap(), prima);
 }
 
@@ -183,8 +183,8 @@ fn emetti_senza_id_ne_genera_uno_casuale() {
     genera(t.path());
     let a = t.path().join("a.lic");
     let b = t.path().join("b.lic");
-    emetti(t.path(), &[], s(&a));
-    emetti(t.path(), &["--id", "VM-0007"], s(&b));
+    emetti(t.path(), &["--livello", "tecnico"], s(&a));
+    emetti(t.path(), &["--livello", "tecnico", "--id", "VM-0007"], s(&b));
     let pubblica = t.path().join("chiave-pubblica.txt");
     let ma = testo(&esegui(&[
         "mostra",

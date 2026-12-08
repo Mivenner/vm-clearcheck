@@ -96,6 +96,8 @@ header.barra {
 
 h1, h2 { color: var(--accento); line-height: 1.2; }
 h1 { margin: 4px 0 12px; font-size: 1.75rem; font-weight: 650; }
+/* Il fuoco programmatico sul titolo a ogni schermata nuova non disegna un riquadro. */
+.schermata h1:focus { outline: none; }
 h2 { font-size: 1.25rem; font-weight: 600; }
 
 button, .bottone {

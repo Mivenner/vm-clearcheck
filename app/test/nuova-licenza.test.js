@@ -54,5 +54,12 @@ describe('scripts/nuova-licenza.mjs --livello', () => {
     const c = emetti('x3.lic', '--livello', 'oro');
     expect(c.status).toBe(2);
     expect(c.stderr).toContain('--livello vuole casa o tecnico.');
+    const d = emetti('x4.lic', '--permessi', 'casaa');
+    expect(d.status).toBe(2);
+    expect(d.stderr).toContain('--permessi vuole solo casa o tecnico');
+    // Dimenticare --livello casa non emette una Tecnico in silenzio.
+    const e = emetti('x5.lic');
+    expect(e.status).toBe(2);
+    expect(e.stderr).toContain('--livello o --permessi obbligatorio: scegli casa o tecnico.');
   });
 });

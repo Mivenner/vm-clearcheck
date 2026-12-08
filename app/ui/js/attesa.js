@@ -48,25 +48,27 @@ export function attesa(titolo, { frasi = FRASI_PC, aree = null, grande = false }
     svg('circle', { class: 'radar-onda', cx: 24, cy: 24, r: 8 }),
     svg('path', { class: 'radar-arco', d: 'M24 4 A20 20 0 0 1 44 24' }),
     svg('circle', { class: 'radar-centro', cx: 24, cy: 24, r: 3 }));
-  const orologio = el('span', { class: 'attesa-tempo' }, '');
+  // Il tempo trascorso e' decorativo per i lettori di schermo (aria-hidden):
+  // si annunciano il titolo una volta e le frasi, non i secondi.
+  const orologio = el('span', { class: 'attesa-tempo', 'aria-hidden': 'true' }, '');
   let indice = frasi.length ? Math.floor(Math.random() * frasi.length) : 0;
-  const frase = el('p', { class: 'attesa-frase' }, frasi[indice] ?? '');
+  const frase = el('p', { class: 'attesa-frase', 'aria-live': 'polite' }, frasi[indice] ?? '');
   const elencoAree = aree?.length
     ? el('ul', { class: 'aree' }, aree.map((a) => el('li', { class: 'area' },
       el('span', { class: 'area-punto', 'aria-hidden': 'true' }),
       el('span', { class: 'area-testo' }, el('strong', {}, a.titolo), el('small', {}, a.dettaglio)))))
     : null;
   const nodo = grande
-    ? el('div', { class: 'attesa attesa-grande', role: 'status', 'aria-live': 'polite' },
+    ? el('div', { class: 'attesa attesa-grande' },
       el('div', { class: 'radar-quadro' }, radar, orologio),
       el('div', { class: 'attesa-testi' },
-        el('p', { class: 'attesa-titolo' }, titolo),
+        el('p', { class: 'attesa-titolo', role: 'status' }, titolo),
         frase,
         elencoAree))
-    : el('div', { class: 'attesa', role: 'status', 'aria-live': 'polite' },
+    : el('div', { class: 'attesa' },
       radar,
       el('div', { class: 'attesa-testi' },
-        el('p', { class: 'attesa-titolo' }, titolo, ' ', orologio),
+        el('p', { class: 'attesa-titolo', role: 'status' }, titolo, ' ', orologio),
         frase,
         elencoAree));
 

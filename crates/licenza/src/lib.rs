@@ -17,8 +17,9 @@ pub struct DatiLicenza {
     pub id: String,
     /// AAAA-MM-GG
     pub emessa: String,
-    /// AAAA-MM-GG
-    pub scadenza: String,
+    /// AAAA-MM-GG; null = nessuna scadenza (licenze una tantum, es. bundle Casa)
+    #[serde(default)]
+    pub scadenza: Option<String>,
     pub permessi: Vec<String>,
 }
 
@@ -31,7 +32,7 @@ pub struct FileLicenza {
     pub firma: String,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ErroreLicenza {
     Formato(String),
     Firma,
@@ -154,13 +155,31 @@ pub fn verifica(
     let dati: DatiLicenza = serde_json::from_slice(&payload)
         .map_err(|_| ErroreLicenza::Formato("dati della licenza non validi".into()))?;
     let emessa = leggi_data(&dati.emessa, "emissione")?;
-    let scadenza = leggi_data(&dati.scadenza, "scadenza")?;
-    if scadenza < oggi {
-        return Err(ErroreLicenza::Scaduta(dati.scadenza));
+    if let Some(scadenza_testo) = &dati.scadenza {
+        let scadenza = leggi_data(scadenza_testo, "scadenza")?;
+        if scadenza < oggi {
+            return Err(ErroreLicenza::Scaduta(scadenza_testo.clone()));
+        }
     }
     // un giorno di tolleranza per i fusi orari
     if emessa > oggi.saturating_add(time::Duration::days(1)) {
         return Err(ErroreLicenza::NonAncoraValida(dati.emessa));
+    }
+    // I permessi decidono il livello: un valore sconosciuto (per esempio un refuso
+    // in emissione) non deve dare il livello massimo, la licenza non e' valida.
+    // Anche l'elenco vuoto non e' valido: nessuna licenza reale e' mai stata
+    // emessa senza livello, e un elenco vuoto non dichiara nessun livello.
+    if dati.permessi.is_empty() {
+        return Err(ErroreLicenza::Formato(
+            "permessi mancanti: la licenza non dichiara il livello".into(),
+        ));
+    }
+    for p in &dati.permessi {
+        if p != "casa" && p != "tecnico" {
+            return Err(ErroreLicenza::Formato(format!(
+                "permesso non riconosciuto ({p})"
+            )));
+        }
     }
     Ok(dati)
 }
@@ -211,20 +230,23 @@ impl Livello {
     }
 }
 
-/// Livello dai soli `permessi`: "casa" senza "tecnico" e' Casa, ogni altro caso e' Tecnico.
+/// Livello dai soli `permessi`: "tecnico" e' Tecnico, "casa" senza "tecnico" e'
+/// Casa. Permessi vuoti o sconosciuti rendono la licenza non valida in
+/// `verifica`; qui, per dati non verificati, non concedono mai piu' di Casa.
 pub fn livello_di(d: &DatiLicenza) -> Livello {
     let ha = |p: &str| d.permessi.iter().any(|x| x == p);
-    if ha("casa") && !ha("tecnico") {
-        Livello::Casa
-    } else {
+    if ha("tecnico") {
         Livello::Tecnico
+    } else {
+        Livello::Casa
     }
 }
 
 /// Cerca `tecnico.lic` e `casa.lic` accanto all'eseguibile e in
 /// `<cartella_dati>/licenze` e restituisce la licenza valida di livello piu' alto
 /// (a parita', la prima trovata; il livello viene dai permessi, non dal nome del file).
-/// Senza licenze valide, il motivo e' quello del primo errore incontrato.
+/// Senza licenze valide, il motivo e' quello del primo errore incontrato. Con una
+/// Casa valida e una Tecnico non valida, il motivo spiega il ripiego su Casa.
 pub fn cerca(
     cartella_exe: &Path,
     cartella_dati: &Path,
@@ -243,7 +265,8 @@ pub fn cerca(
     ];
     let mut migliore: Option<(DatiLicenza, PathBuf)> = None;
     let mut primo_errore: Option<ErroreLicenza> = None;
-    for percorso in candidati {
+    let mut errore_tecnico: Option<ErroreLicenza> = None;
+    for (i, percorso) in candidati.into_iter().enumerate() {
         if !percorso.is_file() {
             continue;
         }
@@ -257,14 +280,30 @@ pub fn cerca(
                 }
             }
             Err(e) => {
+                // I primi due candidati sono i file tecnico.lic.
+                if i < 2 && errore_tecnico.is_none() {
+                    errore_tecnico = Some(e.clone());
+                }
                 primo_errore.get_or_insert(e);
             }
         }
     }
-    if migliore.is_some() {
+    if let Some((dati, _)) = &migliore {
+        // Ripiego su Casa con una Tecnico non valida: si dice perche' le funzioni
+        // Tecnico sono bloccate, invece di farlo in silenzio.
+        let motivo = match (livello_di(dati), &errore_tecnico) {
+            (Livello::Casa, Some(ErroreLicenza::Scaduta(d))) => Some(format!(
+                "La licenza Tecnico e' scaduta il {}: ora e' attiva la licenza Casa.",
+                data_italiana(d)
+            )),
+            (Livello::Casa, Some(_)) => Some(
+                "La licenza Tecnico non e' valida: ora e' attiva la licenza Casa.".to_string(),
+            ),
+            _ => None,
+        };
         return EsitoRicerca {
             licenza: migliore,
-            motivo: None,
+            motivo,
         };
     }
     EsitoRicerca {
@@ -294,9 +333,19 @@ mod tests {
             nome: "Mario Rossi".into(),
             id: "VM-0001".into(),
             emessa: emessa.into(),
-            scadenza: scadenza.into(),
+            scadenza: Some(scadenza.into()),
             permessi: vec!["tecnico".into()],
         }
+    }
+
+    #[test]
+    fn scadenza_null_significa_senza_scadenza() {
+        // Bundle Casa: scadenza null nel payload firmato, la licenza non scade.
+        let mut d = dati("2026-12-08", "2099-12-31");
+        d.scadenza = None;
+        let testo = emetti(&SEME, &d);
+        let out = verifica(testo.as_bytes(), Some(&pubblica(&SEME)), date!(2040 - 01 - 01)).unwrap();
+        assert_eq!(out.scadenza, None);
     }
 
     fn lic(emessa: &str, scadenza: &str) -> String {
@@ -560,14 +609,15 @@ mod tests {
 
     #[test]
     fn livello_da_permessi() {
-        assert_eq!(livello_di(&con_permessi(&[])), Livello::Tecnico);
+        assert_eq!(livello_di(&con_permessi(&[])), Livello::Casa);
         assert_eq!(livello_di(&con_permessi(&["tecnico"])), Livello::Tecnico);
         assert_eq!(livello_di(&con_permessi(&["casa"])), Livello::Casa);
         assert_eq!(
             livello_di(&con_permessi(&["casa", "tecnico"])),
             Livello::Tecnico
         );
-        assert_eq!(livello_di(&con_permessi(&["altro"])), Livello::Tecnico);
+        // Un permesso sconosciuto non concede mai Tecnico (e `verifica` lo rifiuta).
+        assert_eq!(livello_di(&con_permessi(&["altro"])), Livello::Casa);
         assert!(Livello::Tecnico > Livello::Casa);
         assert_eq!(Livello::Casa.testo(), "casa");
         assert_eq!(Livello::Tecnico.testo(), "tecnico");
@@ -607,7 +657,29 @@ mod tests {
         let (d, p) = e.licenza.unwrap();
         assert_eq!(livello_di(&d), Livello::Casa);
         assert_eq!(p, casa);
-        assert_eq!(e.motivo, None);
+        // Il ripiego su Casa si spiega: la Tecnico e' scaduta.
+        assert_eq!(
+            e.motivo.as_deref(),
+            Some("La licenza Tecnico e' scaduta il 01/01/2025: ora e' attiva la licenza Casa.")
+        );
+    }
+
+    #[test]
+    fn verifica_rifiuta_permessi_sconosciuti() {
+        let k = pubblica(&SEME);
+        for permessi in [&["altro"][..], &["casaa"][..], &["casa", "altro"][..]] {
+            let testo = emetti(&SEME, &con_permessi(permessi));
+            let e = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap_err();
+            assert!(
+                e.to_string().contains("permesso non riconosciuto"),
+                "{permessi:?}: {e}"
+            );
+        }
+        // Anche l'elenco vuoto e' rifiutato: nessuna licenza reale e' mai stata
+        // emessa senza livello.
+        let testo = emetti(&SEME, &con_permessi(&[]));
+        let e = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap_err();
+        assert!(e.to_string().contains("permessi mancanti"), "{e}");
     }
 
     #[test]

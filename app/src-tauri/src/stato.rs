@@ -70,7 +70,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             let persona = Tecnico {
                 nome: dati.nome,
                 id: dati.id,
-                scadenza: dati.scadenza,
+                scadenza: dati.scadenza.unwrap_or_default(),
             };
             let tecnico = livello == Livello::Tecnico;
             StatoApp {
@@ -79,7 +79,8 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
                 tecnico: tecnico.then(|| persona.clone()),
                 intestatario: Some(persona),
                 negozio: false,
-                motivo_licenza: None,
+                // Con il ripiego su Casa il motivo spiega la Tecnico non valida.
+                motivo_licenza: esito.motivo,
                 versione: VERSIONE,
                 portatile: false,
                 aggiornamenti_disponibili: false,
@@ -157,7 +158,7 @@ mod test {
             nome: "Mario Rossi".into(),
             id: "VM-0001".into(),
             emessa: "2026-01-01".into(),
-            scadenza: "2027-12-31".into(),
+            scadenza: Some("2027-12-31".into()),
             permessi: vec!["tecnico".into()],
         };
         let s = stato_da(EsitoRicerca {
@@ -251,7 +252,7 @@ mod test {
             nome: "Anna Bianchi".into(),
             id: "VM-0002".into(),
             emessa: "2026-01-01".into(),
-            scadenza: "2027-12-31".into(),
+            scadenza: Some("2027-12-31".into()),
             permessi: permessi.iter().map(|p| p.to_string()).collect(),
         };
         EsitoRicerca {
@@ -280,8 +281,8 @@ mod test {
 
     #[test]
     fn stato_tecnico_invariato() {
-        // Una licenza gia' emessa, senza permessi, resta Tecnico.
-        let s = stato_da(licenza_con(&[]));
+        // Una licenza Tecnico gia' emessa resta Tecnico.
+        let s = stato_da(licenza_con(&["tecnico"]));
         assert_eq!(s.livello, "tecnico");
         assert_eq!(s.modalita, "tecnico");
         assert!(s.tecnico.is_some());
