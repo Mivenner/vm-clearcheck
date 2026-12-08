@@ -137,6 +137,17 @@ function Get-CCNumeroDiscoSistema {
     catch { $null }
 }
 
+# Disco fisico (oggetto Get-PhysicalDisk) che ospita il disco di sistema, o $null.
+# Wrapper: i test mockano questo, mai i cmdlet Storage (CDXML, non mockabili su PS 5.1).
+function Get-CCDiscoFisicoSistema {
+    try {
+        $num = Get-CCNumeroDiscoSistema
+        if ($null -eq $num) { return $null }
+        @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.DeviceId -eq [string]$num })[0]
+    }
+    catch { $null }
+}
+
 # Dischi fisici con i contatori di affidabilita' (ognuno $null se il controller non lo fornisce).
 function Get-CCDischiFisici {
     $sistema = Get-CCNumeroDiscoSistema

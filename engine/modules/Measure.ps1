@@ -326,11 +326,7 @@ function Get-CCOldPcAdvice {
     $ris = @()
 
     try {
-        $sd = $env:SystemDrive
-        if (-not $sd) { $sd = 'C:' }
-        $lettera = $sd.Substring(0, 1)
-        $num = (Get-Partition -DriveLetter $lettera -ErrorAction Stop | Select-Object -First 1).DiskNumber
-        $fisico = @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.DeviceId -eq [string]$num })[0]
+        $fisico = Get-CCDiscoFisicoSistema
         if ($null -ne $fisico -and [string]$fisico.HealthStatus -eq 'Unhealthy') {
             $ris += New-CCResult -Categoria $cat -Titolo 'Disco in pericolo' -Stato 'CRIT' -Messaggio 'Copia subito foto e documenti e chiama il tecnico' -Dettagli 'Windows segnala che il disco di sistema si sta guastando.'
         }
