@@ -713,24 +713,35 @@ function Test-CCUscitaId {
     [bool]($Id -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\z')
 }
 
-# Scrive la busta (UTF-8 senza BOM) in uscite\<guid>.json e toglie le uscite vecchie di oltre un'ora.
-function Write-CCUscitaFile {
+# Da amministratore non si scrive ne' si cancella in una radice dati non protetta: uscite potrebbe essere
+# un collegamento o una cartella messa li' da un utente.
+function Assert-CCUsciteScrivibili {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
-    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
-    # Da amministratore non si scrive ne' si cancella in una radice dati non protetta: uscite potrebbe essere
-    # un collegamento o una cartella messa li' da un utente.
+    param()
     if (Test-CCAdmin) {
         $base = Get-CCDataDir -WarningAction SilentlyContinue
         if (-not ($script:CCRadiciProtette.ContainsKey($base) -and $script:CCRadiciProtette[$base])) {
             throw "cartella dati non protetta: nessuna uscita scritta ($base)"
         }
     }
+}
+
+# Scrive la busta (UTF-8 senza BOM) in uscite\<guid>.json e toglie le uscite vecchie di oltre un'ora.
+# I file .continua (il permesso di proseguire di un applica) restano 24 ore: una modifica lunga (DISM) puo'
+# durare piu' di un'ora e un'altra esecuzione con -Out non deve cancellarlo, fingendo un "Ferma".
+function Write-CCUscitaFile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
+    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    Assert-CCUsciteScrivibili
     $dir = Get-CCCartellaUscite
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
     $limite = (Get-Date).AddHours(-1)
+    $limiteContinua = (Get-Date).AddHours(-24)
     foreach ($vecchio in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue)) {
-        if ($vecchio.LastWriteTime -lt $limite) { Remove-Item -LiteralPath $vecchio.FullName -Force -ErrorAction SilentlyContinue }
+        $soglia = $limite
+        if ($vecchio.Name -like '*.continua') { $soglia = $limiteContinua }
+        if ($vecchio.LastWriteTime -lt $soglia) { Remove-Item -LiteralPath $vecchio.FullName -Force -ErrorAction SilentlyContinue }
     }
     $file = Join-Path $dir ($Id + '.json')
     $tmp = $file + '.tmp'

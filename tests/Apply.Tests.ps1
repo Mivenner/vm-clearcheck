@@ -355,6 +355,193 @@ Describe 'Punto di ripristino con limite di tempo' {
     }
 }
 
+Describe 'Avanzamento e Ferma' {
+    BeforeAll {
+        # Esecutore spia: lo stato condiviso viaggia nei parametri dell'azione (elenchi), cosi' non dipende dagli scope.
+        Register-CCExecutor -Tipo 'test-spia' -Reversibile $true `
+            -GetState { param($Azione) $null = $Azione.parametri.stati.Add(1); $null } `
+            -Apply {
+                param($Azione)
+                $p = $Azione.parametri
+                if ($p.lavoro) {
+                    $f = Get-CCFileLavoro -Id $p.lavoro -Tipo 'avanzamento'
+                    if (Test-Path -LiteralPath $f) { $null = $p.visti.Add(([System.IO.File]::ReadAllText($f) | ConvertFrom-Json)) }
+                    else { $null = $p.visti.Add('nessun file') }
+                    $c = Get-CCFileLavoro -Id $p.lavoro -Tipo 'continua'
+                    if ($p.spazzatura) { [System.IO.File]::WriteAllText($c, 'ferma subito, stop, 0') }
+                    if ($p.ferma) { Remove-Item -LiteralPath $c -Force }
+                }
+                if ($p.lancia) { throw 'spia lancia' }
+            } `
+            -Restore { param($Azione, $Stato) }
+
+        function New-TestSpia {
+            param([string]$Id, [string]$Lavoro = '', $Visti, $Stati, [switch]$Ferma, [switch]$Lancia, [switch]$Spazzatura)
+            [pscustomobject]@{
+                id = $Id; titolo = ('Azione ' + $Id); tipo = 'test-spia'; riavvio = $false
+                parametri = [pscustomobject]@{
+                    lavoro = $Lavoro; visti = $Visti; stati = $Stati
+                    ferma = [bool]$Ferma; lancia = [bool]$Lancia; spazzatura = [bool]$Spazzatura
+                }
+            }
+        }
+        function Get-TestFileUscite {
+            @(Get-ChildItem -LiteralPath (Get-CCCartellaUscite) -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+        }
+    }
+    AfterAll { Unregister-CCExecutor -Tipo 'test-spia' }
+
+    It 'con -Lavoro scrive l''avanzamento prima di ogni modifica' {
+        $id = [guid]::NewGuid().ToString()
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id $visti $stati), (New-TestSpia 'b' $id $visti $stati)) -Lavoro $id
+        @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'fatto')
+        $visti.Count | Should -Be 2
+        foreach ($i in 0, 1) {
+            $visti[$i].fase | Should -Be 'modifica'
+            $visti[$i].indice | Should -Be ($i + 1)
+            $visti[$i].totale | Should -Be 2
+            $visti[$i].tipo | Should -Be 'test-spia'
+            @($visti[$i].PSObject.Properties.Name) | Sort-Object | Should -Be @('fase', 'indice', 'tipo', 'titolo', 'totale')
+        }
+        $visti[0].titolo | Should -Be 'Azione a'
+        $visti[1].titolo | Should -Be 'Azione b'
+    }
+
+    It 'con -Lavoro la prima fase e'' il punto di ripristino' {
+        $id = [guid]::NewGuid().ToString()
+        $env:VMCC_TEST_LAVORO = $id
+        try {
+            # Il mock restituisce nel motivo quello che ha letto nel file di avanzamento.
+            Mock -ModuleName VMClearCheck New-CCRestorePoint {
+                $f = Get-CCFileLavoro -Id $env:VMCC_TEST_LAVORO -Tipo 'avanzamento'
+                [pscustomobject]@{ ok = $false; motivo = [System.IO.File]::ReadAllText($f) }
+            }
+            $visti = New-Object System.Collections.ArrayList
+            $stati = New-Object System.Collections.ArrayList
+            $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id $visti $stati), (New-TestSpia 'b' $id $visti $stati)) -Lavoro $id -PuntoRipristino
+        }
+        finally { Remove-Item Env:\VMCC_TEST_LAVORO -ErrorAction SilentlyContinue }
+        $letto = $s.punto_ripristino_motivo | ConvertFrom-Json
+        $letto.fase | Should -Be 'ripristino'
+        $letto.indice | Should -Be 0
+        $letto.totale | Should -Be 2
+        $letto.titolo | Should -Be ''
+        $letto.tipo | Should -Be ''
+        $visti[0].fase | Should -Be 'modifica'
+    }
+
+    It 'alla fine i file del lavoro non ci sono piu''' {
+        $id = [guid]::NewGuid().ToString()
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        $null = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id $visti $stati)) -Lavoro $id
+        Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id -Tipo 'avanzamento') | Should -BeFalse
+        Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id -Tipo 'continua') | Should -BeFalse
+        $id2 = [guid]::NewGuid().ToString()
+        $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id2 $visti $stati -Lancia)) -Lavoro $id2
+        $s.voci[0].esito | Should -Be 'errore'
+        Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id2 -Tipo 'avanzamento') | Should -BeFalse
+        Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id2 -Tipo 'continua') | Should -BeFalse
+        @(Get-TestFileUscite | Where-Object { $_ -like "$id*" -or $_ -like "$id2*" }).Count | Should -Be 0
+    }
+
+    It 'Ferma: senza il file continua le modifiche dopo sono saltate' {
+        $id = [guid]::NewGuid().ToString()
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        $s = Invoke-CCApply -Azioni @(
+            (New-TestSpia 'a' $id $visti $stati -Ferma), (New-TestSpia 'b' $id $visti $stati), (New-TestSpia 'c' $id $visti $stati)
+        ) -Lavoro $id
+        @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'saltato', 'saltato')
+        $s.voci[1].errore | Should -Be 'Fermato da te'
+        $s.voci[2].errore | Should -Be 'Fermato da te'
+        $s.voci[1].stato_prima | Should -BeNullOrEmpty
+        $stati.Count | Should -Be 1
+        $visti.Count | Should -Be 1
+        $letta = Get-CCSession -Id $s.id
+        @($letta.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'saltato', 'saltato')
+        $letta.voci[0].errore | Should -BeNullOrEmpty
+        $letta.voci[1].errore | Should -Be 'Fermato da te'
+        $letta.voci[2].errore | Should -Be 'Fermato da te'
+        $letta.voci[2].stato_prima | Should -BeNullOrEmpty
+    }
+
+    It 'il file continua concede agli Utenti solo l''eliminazione' {
+        $id = [guid]::NewGuid().ToString()
+        try {
+            New-CCConsensoLavoro -Id $id | Should -BeTrue
+            $f = Get-CCFileLavoro -Id $id -Tipo 'continua'
+            (Get-Item -LiteralPath $f -Force).Length | Should -Be 0
+            $regole = @((Get-Acl -LiteralPath $f).Access | Where-Object {
+                    $_.AccessControlType -eq 'Allow' -and
+                    $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545'
+                })
+            $regole.Count | Should -BeGreaterThan 0
+            $diritti = 0
+            foreach ($regola in $regole) { $diritti = $diritti -bor [long]$regola.FileSystemRights }
+            $fsr = [System.Security.AccessControl.FileSystemRights]
+            ($diritti -band [long]$fsr::Delete) | Should -Not -Be 0
+            foreach ($vietato in 'WriteData', 'AppendData', 'ChangePermissions', 'TakeOwnership') {
+                ($diritti -band [long]($fsr::$vietato)) | Should -Be 0 -Because $vietato
+            }
+            @($regole | Where-Object { -not $_.IsInherited }).Count | Should -Be 1
+        }
+        finally { Remove-CCFileLavoro -Id $id }
+        Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id -Tipo 'continua') | Should -BeFalse
+    }
+
+    It 'il contenuto del file continua non conta' {
+        $id = [guid]::NewGuid().ToString()
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id $visti $stati -Spazzatura), (New-TestSpia 'b' $id $visti $stati)) -Lavoro $id
+        @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'fatto')
+        $stati.Count | Should -Be 2
+    }
+
+    It 'senza -Lavoro nessun file nuovo in uscite' {
+        $prima = @(Get-TestFileUscite)
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { [pscustomobject]@{ ok = $true; motivo = '' } }
+        $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' '' $visti $stati), (New-TestSpia 'b' '' $visti $stati)) -PuntoRipristino
+        @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'fatto')
+        (@(Get-TestFileUscite) -join '|') | Should -Be (@($prima) -join '|')
+    }
+
+    It '-Lavoro non valido lancia' {
+        $prima = @(Get-CCSessions).Count
+        $visti = New-Object System.Collections.ArrayList
+        $stati = New-Object System.Collections.ArrayList
+        { Invoke-CCApply -Azioni @((New-TestSpia 'a' '' $visti $stati)) -Lavoro '..\x' } | Should -Throw 'Parametro -Out non valido.'
+        @(Get-CCSessions).Count | Should -Be $prima
+        $stati.Count | Should -Be 0
+        { Get-CCFileLavoro -Id '..\x' -Tipo 'continua' } | Should -Throw 'Parametro -Out non valido.'
+    }
+
+    It 'Ferma prima del punto di ripristino' {
+        $id = [guid]::NewGuid().ToString()
+        $env:VMCC_TEST_LAVORO = $id
+        try {
+            Mock -ModuleName VMClearCheck New-CCRestorePoint {
+                Remove-Item -LiteralPath (Get-CCFileLavoro -Id $env:VMCC_TEST_LAVORO -Tipo 'continua') -Force
+                [pscustomobject]@{ ok = $true; motivo = '' }
+            }
+            $visti = New-Object System.Collections.ArrayList
+            $stati = New-Object System.Collections.ArrayList
+            $s = Invoke-CCApply -Azioni @((New-TestSpia 'a' $id $visti $stati), (New-TestSpia 'b' $id $visti $stati)) -Lavoro $id -PuntoRipristino
+        }
+        finally { Remove-Item Env:\VMCC_TEST_LAVORO -ErrorAction SilentlyContinue }
+        $s.punto_ripristino | Should -BeTrue
+        @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('saltato', 'saltato')
+        @($s.voci | ForEach-Object { $_.errore }) | Should -Be @('Fermato da te', 'Fermato da te')
+        $stati.Count | Should -Be 0
+        $visti.Count | Should -Be 0
+    }
+}
+
 Describe 'Id di sessione' {
     It 'Test-CCSessionId accetta solo il formato atteso' {
         Test-CCSessionId -Id '20261204-101500-ab12' | Should -BeTrue

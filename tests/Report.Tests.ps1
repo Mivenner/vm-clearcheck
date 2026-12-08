@@ -175,6 +175,12 @@ Describe 'Storico' {
         $reg = @($x.voci | Where-Object { $_.id_azione -eq 'popup-x' })[0]
         $reg.annullabile | Should -BeTrue
     }
+    It 'voce saltata ha etichetta saltata' {
+        $v = New-TestVoce -Id 'x-saltata' -Titolo 'Saltata' -Tipo 'registro' -Reversibile $true -Esito 'saltato' -Errore 'Fermato da te'
+        Get-CCVoceEtichetta $v | Should -Be 'saltata'
+        $e = New-TestVoce -Id 'x-errore' -Titolo 'Errore' -Tipo 'registro' -Reversibile $true -Esito 'errore' -Errore 'no'
+        Get-CCVoceEtichetta $e | Should -Be 'non applicata'
+    }
     It 'Get-CCStorico porta le misure prima e dopo e segna la misura fatta dopo il riavvio' {
         $s = Save-TestSessioneRep -Id '20261204-123000-gh78'
         $x = @(Get-CCStorico | Where-Object { $_.id -eq '20261204-123000-gh78' })[0]

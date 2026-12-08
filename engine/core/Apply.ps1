@@ -151,14 +151,114 @@ function Read-CCElencoAzioni {
     @($ids)
 }
 
+# File di lavoro di un applica, in uscite e con il nome del GUID di -Out (gia' controllato):
+# - <id>.avanzamento.json: a che punto siamo (lo legge l'app);
+# - <id>.continua: il permesso di proseguire. L'app (senza diritti) puo' solo cancellarlo, con "Ferma".
+function Get-CCFileLavoro {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Id,
+        [Parameter(Mandatory)][ValidateSet('avanzamento', 'continua')][string]$Tipo
+    )
+    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    $nome = $Id + '.continua'
+    if ($Tipo -eq 'avanzamento') { $nome = $Id + '.avanzamento.json' }
+    Join-Path (Get-CCCartellaUscite) $nome
+}
+
+# Crea il file vuoto <id>.continua e concede agli Utenti solo di cancellarlo (oltre ai permessi ereditati,
+# che per gli Utenti sono di sola lettura). Se qualcosa non va, "Ferma" non c'e' e l'applica va avanti.
+function New-CCConsensoLavoro {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Id)
+    $file = $null
+    $creato = $false
+    try {
+        $file = Get-CCFileLavoro -Id $Id -Tipo 'continua'
+        Assert-CCUsciteScrivibili
+        $dir = Get-CCCartellaUscite
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
+        # CreateNew: se al percorso c'e' gia' qualcosa (anche un collegamento) la creazione fallisce.
+        $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        $fs.Dispose()
+        $creato = $true
+        $utenti = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')
+        $regola = New-Object System.Security.AccessControl.FileSystemAccessRule($utenti,
+            [System.Security.AccessControl.FileSystemRights]::Delete, [System.Security.AccessControl.AccessControlType]::Allow)
+        $acl = Get-Acl -LiteralPath $file
+        $acl.AddAccessRule($regola)
+        Set-Acl -LiteralPath $file -AclObject $acl -ErrorAction Stop
+        return $true
+    }
+    catch {
+        $motivo = [string]$_.Exception.Message
+        if ($creato) { try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop } catch { $null = $_ } }
+        Write-CCAvviso ("Il pulsante Ferma non e' disponibile: " + $motivo)
+        return $false
+    }
+}
+
+# Vero se l'app ha cancellato il file .continua. Conta solo se c'e' o no: il contenuto non si legge mai.
+function Test-CCLavoroFermato {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Id)
+    -not (Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $Id -Tipo 'continua'))
+}
+
+# Scrive a che punto e' l'applica (file temporaneo e poi spostamento). Solo dati dell'azione del piano.
+# Un errore qui non ferma mai l'applica.
+function Write-CCAvanzamento {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Id,
+        [Parameter(Mandatory)][ValidateSet('ripristino', 'modifica')][string]$Fase,
+        [int]$Indice = 0,
+        [int]$Totale = 0,
+        [AllowEmptyString()][string]$Titolo = '',
+        [AllowEmptyString()][string]$Tipo = ''
+    )
+    try {
+        $file = Get-CCFileLavoro -Id $Id -Tipo 'avanzamento'
+        Assert-CCUsciteScrivibili
+        $t = [string]$Titolo
+        if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
+        $dati = [ordered]@{ fase = $Fase; indice = $Indice; totale = $Totale; titolo = $t; tipo = [string]$Tipo }
+        Write-CCJsonFile -Path $file -Oggetto $dati
+    }
+    catch { $null = $_ }
+}
+
+# Toglie i due file del lavoro; gli errori si ignorano.
+function Remove-CCFileLavoro {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Id)
+    foreach ($tipo in 'avanzamento', 'continua') {
+        try {
+            $f = Get-CCFileLavoro -Id $Id -Tipo $tipo
+            if (Test-CCEsisteVoce -Path $f) { Remove-Item -LiteralPath $f -Force -ErrorAction Stop }
+        }
+        catch { $null = $_ }
+    }
+    try {
+        $tmp = (Get-CCFileLavoro -Id $Id -Tipo 'avanzamento') + '.tmp'
+        if (Test-CCEsisteVoce -Path $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction Stop }
+    }
+    catch { $null = $_ }
+}
+
 function Invoke-CCApply {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Azioni,
         [string]$Descrizione = '',
         [switch]$PuntoRipristino,
-        $MisuraPrima = $null
+        $MisuraPrima = $null,
+        # GUID di -Out: con questo l'applica scrive l'avanzamento e si puo' fermare tra una modifica e l'altra.
+        [string]$Lavoro = ''
     )
+    if ($Lavoro -and -not (Test-CCUscitaId -Id $Lavoro)) { throw 'Parametro -Out non valido.' }
     $id = New-CCSessionId
     $voci = New-Object System.Collections.ArrayList
     $sessione = [pscustomobject][ordered]@{
@@ -172,60 +272,83 @@ function Invoke-CCApply {
     }
     Save-CCSession -Sessione $sessione
 
-    # Prima della prima azione; un rifiuto di Windows (protezione spenta, limite di uno ogni 24 ore) non ferma nulla.
-    if ($PuntoRipristino) {
-        if (@($Azioni).Count -eq 0) { $sessione.punto_ripristino_motivo = 'nessuna azione da applicare' }
-        else {
+    $totale = @($Azioni).Count
+    $conFerma = $false
+    if ($Lavoro) { $conFerma = [bool](New-CCConsensoLavoro -Id $Lavoro) }
+    try {
+        # Prima della prima azione; un rifiuto di Windows (protezione spenta, limite di uno ogni 24 ore) non ferma nulla.
+        if ($PuntoRipristino) {
+            if ($totale -eq 0) { $sessione.punto_ripristino_motivo = 'nessuna azione da applicare' }
+            else {
+                if ($Lavoro) { Write-CCAvanzamento -Id $Lavoro -Fase 'ripristino' -Indice 0 -Totale $totale }
+                try {
+                    $pr = New-CCRestorePoint
+                    $sessione.punto_ripristino = [bool]$pr.ok
+                    if ($pr.ok) { $sessione.punto_ripristino_motivo = '' } else { $sessione.punto_ripristino_motivo = [string]$pr.motivo }
+                }
+                catch {
+                    $sessione.punto_ripristino = $false
+                    $sessione.punto_ripristino_motivo = 'Punto di ripristino non creato: ' + [string]$_.Exception.Message
+                }
+            }
+            Save-CCSession -Sessione $sessione
+        }
+
+        $indice = 0
+        $fermato = $false
+        foreach ($azione in @($Azioni)) {
+            $indice++
+            $riavvio = $false
+            if ($azione.PSObject.Properties['riavvio']) { $riavvio = [bool]$azione.riavvio }
+            $ex = Get-CCExecutor -Tipo ([string]$azione.tipo)
+            $voce = [pscustomobject][ordered]@{
+                id_azione   = [string]$azione.id
+                titolo      = [string]$azione.titolo
+                tipo        = [string]$azione.tipo
+                reversibile = $(if ($ex) { [bool]$ex.Reversibile } else { $false })
+                azione      = $azione
+                stato_prima = $null
+                esito       = 'in-corso'
+                errore      = $null
+                ripristinata = $false
+                riavvio     = $riavvio
+                dettaglio   = $null
+            }
+            $null = $voci.Add($voce)
+            # "Ferma": l'app ha cancellato il file .continua. Questa modifica e le successive non partono.
+            if (-not $fermato -and $conFerma -and (Test-CCLavoroFermato -Id $Lavoro)) { $fermato = $true }
+            if ($fermato) {
+                $voce.esito = 'saltato'
+                $voce.errore = 'Fermato da te'
+                Save-CCSession -Sessione $sessione
+                continue
+            }
+            if ($Lavoro) {
+                Write-CCAvanzamento -Id $Lavoro -Fase 'modifica' -Indice $indice -Totale $totale -Titolo ([string]$azione.titolo) -Tipo ([string]$azione.tipo)
+            }
+            if ($null -eq $ex) {
+                $voce.esito = 'saltato'
+                $voce.errore = 'Tipo di azione sconosciuto: ' + [string]$azione.tipo
+                Save-CCSession -Sessione $sessione
+                continue
+            }
             try {
-                $pr = New-CCRestorePoint
-                $sessione.punto_ripristino = [bool]$pr.ok
-                if ($pr.ok) { $sessione.punto_ripristino_motivo = '' } else { $sessione.punto_ripristino_motivo = [string]$pr.motivo }
+                $voce.stato_prima = & $ex.GetState $azione
+                # Lo stato di partenza va su disco prima di toccare il sistema.
+                Save-CCSession -Sessione $sessione
+                # Quello che l'esecutore restituisce (es. byte liberati dalla pulizia) resta nella voce.
+                $voce.dettaglio = & $ex.Apply $azione
+                $voce.esito = 'fatto'
             }
             catch {
-                $sessione.punto_ripristino = $false
-                $sessione.punto_ripristino_motivo = 'Punto di ripristino non creato: ' + [string]$_.Exception.Message
+                $voce.esito = 'errore'
+                $voce.errore = [string]$_.Exception.Message
             }
+            Save-CCSession -Sessione $sessione
         }
-        Save-CCSession -Sessione $sessione
     }
-
-    foreach ($azione in @($Azioni)) {
-        $riavvio = $false
-        if ($azione.PSObject.Properties['riavvio']) { $riavvio = [bool]$azione.riavvio }
-        $ex = Get-CCExecutor -Tipo ([string]$azione.tipo)
-        $voce = [pscustomobject][ordered]@{
-            id_azione   = [string]$azione.id
-            titolo      = [string]$azione.titolo
-            tipo        = [string]$azione.tipo
-            reversibile = $(if ($ex) { [bool]$ex.Reversibile } else { $false })
-            azione      = $azione
-            stato_prima = $null
-            esito       = 'in-corso'
-            errore      = $null
-            ripristinata = $false
-            riavvio     = $riavvio
-            dettaglio   = $null
-        }
-        $null = $voci.Add($voce)
-        if ($null -eq $ex) {
-            $voce.esito = 'saltato'
-            $voce.errore = 'Tipo di azione sconosciuto: ' + [string]$azione.tipo
-            Save-CCSession -Sessione $sessione
-            continue
-        }
-        try {
-            $voce.stato_prima = & $ex.GetState $azione
-            # Lo stato di partenza va su disco prima di toccare il sistema.
-            Save-CCSession -Sessione $sessione
-            # Quello che l'esecutore restituisce (es. byte liberati dalla pulizia) resta nella voce.
-            $voce.dettaglio = & $ex.Apply $azione
-            $voce.esito = 'fatto'
-        }
-        catch {
-            $voce.esito = 'errore'
-            $voce.errore = [string]$_.Exception.Message
-        }
-        Save-CCSession -Sessione $sessione
+    finally {
+        if ($Lavoro) { Remove-CCFileLavoro -Id $Lavoro }
     }
     $sessione.voci = @($voci)
     $sessione

@@ -219,7 +219,8 @@ try {
             if ($null -eq $mis) { $mis = Get-CCMisuraRecente -Ore 2 }
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
             $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
-            $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis
+            # Con -Out (GUID gia' controllato) l'app segue l'avanzamento e puo' fermare tra una modifica e l'altra.
+            $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis -Lavoro ([string]$Out)
             # Il profilo usato per il piano resta nella sessione; senza -Profilo lo si dice.
             $sess | Add-Member -NotePropertyName profilo -NotePropertyValue $prof -Force
             if (-not $Profilo) { $avvisi += "Nessun profilo indicato (-Profilo): il piano non ha tenuto conto delle risposte del cliente (stampanti, Bluetooth, gioco, lavoro...)." }
