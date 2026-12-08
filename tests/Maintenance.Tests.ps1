@@ -45,13 +45,23 @@ Describe 'Manutenzione: esito di SFC dal CBS.log' {
         $e.letto | Should -BeTrue
         $e.testo | Should -Be 'Nessun file di Windows danneggiato'
     }
+    It 'conta le righe [SR] scritte nello stesso secondo dell''avvio' {
+        $e = InModuleScope VMClearCheck {
+            $righe = @('2026-12-08 10:00:05, Info                  CSI    00000001 [SR] Repairing corrupted file \??\C:\Windows\System32\x.dll')
+            Get-CCSfcEsito -Righe $righe -Dopo ([datetime]'2026-12-08 10:00:05.700')
+        }
+        $e.letto | Should -BeTrue
+        $e.riparati | Should -Be 1
+    }
 }
 
 Describe 'Manutenzione: messaggi DISM' {
     InModuleScope VMClearCheck {
         It 'traduce i codici noti' {
-            Get-CCDismMessaggio -2146498529 | Should -Match 'Internet'
-            Get-CCDismMessaggio -2146498530 | Should -Match 'Internet'
+            foreach ($c in @(-2146498298, -2146498297, -2146498224, -2146498529)) {
+                Get-CCDismMessaggio $c | Should -Be 'Windows Update non raggiungibile: collega Internet e riprova'
+            }
+            Get-CCDismMessaggio -2146498530 | Should -Match '0x800f081e'
             Get-CCDismMessaggio 0 | Should -Match 'sana'
             Get-CCDismMessaggio 740 | Should -Match 'amministratore'
             Get-CCDismMessaggio 3010 | Should -Match 'riavvia'

@@ -66,7 +66,13 @@ Register-CCExecutor -Tipo 'registro' -Reversibile $true `
         $p = $Azione.parametri
         if (-not (Test-Path -LiteralPath $p.chiave)) { $null = New-Item -Path $p.chiave -Force -ErrorAction Stop }
         if ($p.tipo -eq 'String') { $val = [string]$p.valore } else { $val = ConvertTo-CCDword $p.valore }
-        $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
+        try {
+            $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
+        }
+        catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
+            # Alcune versioni di Windows proteggono il valore (per esempio TaskbarDa dei widget).
+            throw "Windows non permette di cambiare questa impostazione su questa versione"
+        }
     } `
     -Restore {
         param($Azione, $Stato)

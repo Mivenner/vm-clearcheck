@@ -1089,7 +1089,7 @@
     },
     "bloccata_da": [],
     "sintomi": [],
-    "riavvio": false
+    "riavvio": true
   },
   {
     "id": "riparazione-sfc",

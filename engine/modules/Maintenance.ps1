@@ -9,11 +9,13 @@ function Get-CCSfcEsito {
     $letto = $false
     $riparati = 0
     $non = 0
+    # Il CBS.log ha i secondi interi: le righe scritte nello stesso secondo dell'avvio contano.
+    $da = $Dopo.AddTicks(-($Dopo.Ticks % [timespan]::TicksPerSecond))
     foreach ($r in @($Righe)) {
         if ([string]::IsNullOrEmpty($r) -or $r.Length -lt 19) { continue }
         $quando = [datetime]::MinValue
         $ok = [datetime]::TryParseExact($r.Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$quando)
-        if (-not $ok -or $quando -lt $Dopo) { continue }
+        if (-not $ok -or $quando -lt $da) { continue }
         if ($r.IndexOf('[SR]') -lt 0) { continue }
         $letto = $true
         if ($r -match 'Repairing corrupted file' -or $r -match 'Repaired file') { $riparati++ }
@@ -34,8 +36,8 @@ function Get-CCDismMessaggio {
     param([int]$Codice)
     switch ($Codice) {
         0 { return 'Immagine di Windows sana o riparata' }
-        -2146498529 { return 'Windows Update non raggiungibile: collega Internet e riprova' }
-        -2146498530 { return 'Windows Update non raggiungibile: collega Internet e riprova' }
+        # 0x800F0906, 0x800F0907, 0x800F0950, 0x800F081F: file sorgente non scaricati da Windows Update.
+        { @(-2146498298, -2146498297, -2146498224, -2146498529) -contains $_ } { return 'Windows Update non raggiungibile: collega Internet e riprova' }
         740 { return 'Servono i diritti di amministratore' }
         3010 { return 'Immagine di Windows riparata: riavvia il PC' }
     }

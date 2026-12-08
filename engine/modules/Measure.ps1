@@ -326,6 +326,7 @@ function Get-CCOldPcAdvice {
     $ris = @()
 
     try {
+        # consigli gira senza diritti di amministratore: si usa solo HealthStatus (i contatori di affidabilita' li richiedono).
         $fisico = Get-CCDiscoFisicoSistema
         if ($null -ne $fisico -and [string]$fisico.HealthStatus -eq 'Unhealthy') {
             $ris += New-CCResult -Categoria $cat -Titolo 'Disco in pericolo' -Stato 'CRIT' -Messaggio 'Copia subito foto e documenti e chiama il tecnico' -Dettagli 'Windows segnala che il disco di sistema si sta guastando.'
