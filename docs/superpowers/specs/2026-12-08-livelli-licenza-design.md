@@ -1,7 +1,7 @@
 # VM ClearCheck: tre livelli (Gratis, Casa, Tecnico)
 
 Data: 2026-12-08
-Stato: in attesa di approvazione di Mike.
+Stato: approvato da Mike (2026-12-08). Prezzo Casa 29,90 € su indicazione di Mike (prezzo medio in Italia per un utente normale).
 
 ## 1. Perche'
 
@@ -34,7 +34,7 @@ Anti-obiettivi (se succede, e' un fallimento anche se funziona):
 | | Gratis | Casa | Tecnico |
 |---|---|---|---|
 | Per chi | Chiunque | Persona di casa, 1-3 PC della famiglia | Tecnici, negozi, piccole aziende |
-| Prezzo proposto | 0 € | **9,90 € una volta** | **59 € all'anno** |
+| Prezzo proposto | 0 € | **29,90 € una volta** | **59 € all'anno** |
 | Durata licenza | - | Senza scadenza (aggiornamenti compresi) | 12 mesi, poi torna Casa/Gratis |
 | Colloquio, piano e azioni sicure (Cliente di oggi) | si' | si' | si' |
 | Punteggio prima/dopo e report semplice | si' | si' | si' |
