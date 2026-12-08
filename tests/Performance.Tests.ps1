@@ -4,7 +4,7 @@ BeforeAll {
     Import-Module $script:Psm -Force -DisableNameChecking
 }
 
-Describe 'Prestazioni: lettura di powercfg e fsutil' {
+Describe 'Prestazioni: lettura di powercfg e TRIM' {
     InModuleScope VMClearCheck {
         It 'trova il GUID attivo anche in italiano' {
             ConvertFrom-CCPowercfgAttivo 'GUID combinazione per il risparmio di energia: 381b4222-f694-41f0-9685-ff5bb260df2e  (Bilanciato)' |
@@ -19,11 +19,23 @@ Describe 'Prestazioni: lettura di powercfg e fsutil' {
             $g.Count | Should -Be 2
             $g[0] | Should -Be '381b4222-f694-41f0-9685-ff5bb260df2e'
         }
-        It 'legge TRIM' {
-            ConvertFrom-CCFsutilTrim 'NTFS DisableDeleteNotify = 0  (Disattivato)' | Should -BeTrue
-            ConvertFrom-CCFsutilTrim 'NTFS DisableDeleteNotify = 1' | Should -BeFalse
-            ConvertFrom-CCFsutilTrim 'boh' | Should -BeNullOrEmpty
-            ConvertFrom-CCFsutilTrim "NTFS DisableDeleteNotify = 0`nReFS DisableDeleteNotify = 1" | Should -BeTrue
+        It 'legge TRIM dal valore del registro' {
+            ConvertFrom-CCTrimRegistro 0 | Should -BeTrue
+            ConvertFrom-CCTrimRegistro 1 | Should -BeFalse
+            ConvertFrom-CCTrimRegistro $null | Should -BeNullOrEmpty
+            ConvertFrom-CCTrimRegistro 2 | Should -BeNullOrEmpty
+            ConvertFrom-CCTrimRegistro 'boh' | Should -BeNullOrEmpty
+        }
+        It 'riconosce il piano Prestazioni elevate e la sua copia con GUID fisso' {
+            Test-CCPianoPrestazioni '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' | Should -BeTrue
+            Test-CCPianoPrestazioni '6C3F2B4A-7D1E-4C9B-9A0F-5E8D2C1B7A30' | Should -BeTrue
+            Test-CCPianoPrestazioni '381b4222-f694-41f0-9685-ff5bb260df2e' | Should -BeFalse
+            Test-CCPianoPrestazioni '' | Should -BeFalse
+        }
+        It 'IsDone del piano energia vale anche per la copia' {
+            $e = Get-CCExecutor -Tipo 'piano-energia'
+            (& $e.IsDone $null '6c3f2b4a-7d1e-4c9b-9a0f-5e8d2c1b7a30') | Should -BeTrue
+            (& $e.IsDone $null '381b4222-f694-41f0-9685-ff5bb260df2e') | Should -BeFalse
         }
     }
 }

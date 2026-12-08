@@ -15,7 +15,7 @@ import { aggiornamentiDisponibili } from './aggiornamenti.js';
 // Prestazioni, Salute dischi, Ripara Windows e Passaggio a SSD: registrano le loro schermate.
 import './schermate-tecnico-avanzate.js';
 
-export { prestazioniScelte, deveContinuareRiparazione, righeDischi } from './schermate-tecnico-avanzate.js';
+export { prestazioniScelte, deveContinuareRiparazione, righeDischi, vociCorrezioniSsd } from './schermate-tecnico-avanzate.js';
 
 const MAX_CLIENTE = 80;
 // Limiti del motore: Invoke-CCNetMonitor accetta da 1 a 720 minuti e almeno 10 secondi di intervallo.

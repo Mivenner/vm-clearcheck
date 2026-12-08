@@ -168,6 +168,23 @@ Describe 'New-CCMigrazione' {
         ($m.controlli | Where-Object { $_.messaggio -eq 'C: non usa tutto l''SSD' }).stato | Should -Be 'WARN'
         ($m.controlli | Where-Object { $_.titolo -eq 'Allineamento delle partizioni' }).stato | Should -Be 'WARN'
         ($m.controlli | Where-Object { $_.titolo -eq 'TRIM' }).stato | Should -Be 'WARN'
+        @($m.correzioni.id) | Should -Be @('ssd-trim', 'ssd-estendi-c')
+        $m.correzioni[0].titolo | Should -Not -BeNullOrEmpty
+    }
+    It 'dopo: TRIM attivo e C: che usa tutto il disco non danno correzioni' {
+        $disco = New-TestDisco @{ dimensione_byte = [int64]500GB }
+        $parti = @([pscustomobject]@{ DriveLetter = 'C'; Offset = [int64]1MB; Size = [int64]500GB - [int64]1MB })
+        $m = New-CCMigrazione -Fase 'dopo' -Dati (New-TestDatiMigrazione -Dischi @($disco) -Valori @{ partizioni = $parti; trim = $true })
+        @($m.correzioni).Count | Should -Be 0
+    }
+    It 'dopo: TRIM spento su un disco non SSD non propone ssd-trim' {
+        $disco = New-TestDisco @{ tipo = 'HDD' }
+        $m = New-CCMigrazione -Fase 'dopo' -Dati (New-TestDatiMigrazione -Dischi @($disco) -Valori @{ trim = $false })
+        @($m.correzioni | Where-Object { $_.id -eq 'ssd-trim' }).Count | Should -Be 0
+    }
+    It 'prima: nessuna correzione' {
+        $m = New-CCMigrazione -Fase 'prima' -Dati (New-TestDatiMigrazione -Dischi @(New-TestDisco))
+        @($m.correzioni).Count | Should -Be 0
     }
     It 'dopo: spazio libero solo dopo il ripristino da INFO' {
         $disco = New-TestDisco @{ dimensione_byte = [int64]500GB }

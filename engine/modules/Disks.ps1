@@ -252,7 +252,7 @@ function Get-CCMigrazioneDati {
         try { $dati.produttore = [string](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).Manufacturer } catch { $dati.produttore = '' }
     }
     else {
-        try { $dati.trim = ConvertFrom-CCFsutilTrim (& fsutil.exe behavior query DisableDeleteNotify 2>&1 | Out-String) } catch { $dati.trim = $null }
+        $dati.trim = Get-CCTrimStato
         try {
             $t = Get-ScheduledTask -TaskPath '\Microsoft\Windows\Defrag\' -TaskName 'ScheduledDefrag' -ErrorAction Stop
             $dati.ottimizzazione = ([string]$t.State -ne 'Disabled')
@@ -295,6 +295,8 @@ function New-CCMigrazione {
     $controlli = @()
     $candidati = @()
     $passi = @()
+    # Correzioni che i controlli di questa fase (letti con i diritti di amministratore) consigliano.
+    $correzioni = @()
 
     $discoSistema = $null
     if ($null -ne $sistema) {
@@ -388,7 +390,12 @@ function New-CCMigrazione {
         # TRIM
         $trim = Get-CCCampoDisco $Dati 'trim'
         if ($trim -eq $true) { $controlli += New-CCResult -Categoria $cat -Titolo 'TRIM' -Stato 'OK' -Messaggio 'TRIM e'' attivo' }
-        elseif ($trim -eq $false) { $controlli += New-CCResult -Categoria $cat -Titolo 'TRIM' -Stato 'WARN' -Messaggio 'TRIM non e'' attivo: l''SSD rallenta con il tempo' -Azione 'Attiva TRIM con la correzione qui sotto' }
+        elseif ($trim -eq $false) {
+            $controlli += New-CCResult -Categoria $cat -Titolo 'TRIM' -Stato 'WARN' -Messaggio 'TRIM non e'' attivo: l''SSD rallenta con il tempo' -Azione 'Attiva TRIM con la correzione qui sotto'
+            if ($null -ne $sistema -and @('SSD', 'NVMe') -contains [string]$sistema.tipo) {
+                $correzioni += [pscustomobject][ordered]@{ id = 'ssd-trim'; titolo = 'Attiva TRIM sull''SSD' }
+            }
+        }
         else { $controlli += New-CCResult -Categoria $cat -Titolo 'TRIM' -Stato 'INFO' -Messaggio 'Non ho potuto leggere lo stato di TRIM' }
         # Ottimizzazione unita'
         $ott = Get-CCCampoDisco $Dati 'ottimizzazione'
@@ -411,6 +418,7 @@ function New-CCMigrazione {
             $altrove = ($dim - $somma) - $dopoC
             if ($dopoC -ge 1GB) {
                 $controlli += New-CCResult -Categoria $cat -Titolo 'Spazio non usato' -Stato 'WARN' -Messaggio 'C: non usa tutto l''SSD' -Dettagli ("Ci sono {0} GB liberi subito dopo C:." -f (ConvertTo-CCGb $dopoC)) -Azione 'Allarga C: con la correzione qui sotto'
+                $correzioni += [pscustomobject][ordered]@{ id = 'ssd-estendi-c'; titolo = 'Estendi C: allo spazio libero del disco' }
             }
             if ($altrove -ge 1GB) {
                 $controlli += New-CCResult -Categoria $cat -Titolo 'Spazio non usato' -Stato 'INFO' -Messaggio ("Ci sono {0} GB non usati dopo un'altra partizione" -f (ConvertTo-CCGb $altrove)) -Dettagli 'Lo spazio e'' dopo una partizione come quella di ripristino: C: non si puo'' allargare da qui. Non e'' un problema per Windows.'
@@ -439,6 +447,7 @@ function New-CCMigrazione {
         candidati     = @($candidati)
         controlli     = @($controlli)
         passi         = @($passi)
+        correzioni    = @($correzioni)
     }
 }
 

@@ -164,7 +164,20 @@ function schermataRipara(ctx) {
 
 const GIUDIZI = { ok: 'va bene', riduci: 'va bene solo riducendo prima C:', piccolo: 'troppo piccolo' };
 const FASI = { prima: 'Prima del passaggio', dopo: 'Dopo il passaggio' };
-const CORREZIONI_SSD = ['ssd-trim', 'ssd-estendi-c'];
+// Livello e annullabilita' per le correzioni che arrivano solo dai controlli (il piano, letto senza diritti di
+// amministratore, puo' non averle): applica ricostruisce il piano da amministratore e le convalida.
+const CORREZIONI_SSD = {
+  'ssd-trim': { livello: 'sicura', annullabile: true },
+  'ssd-estendi-c': { livello: 'avanzata', annullabile: false },
+};
+
+// Le correzioni del pannello: quelle del piano piu' quelle consigliate dai controlli della fase (dati.correzioni).
+export function vociCorrezioniSsd(piano, correzioni) {
+  const consigliate = new Map(elenco(correzioni).filter((c) => c?.id).map((c) => [c.id, c]));
+  return Object.keys(CORREZIONI_SSD)
+    .filter((id) => piano.has(id) || consigliate.has(id))
+    .map((id) => piano.get(id) ?? { id, titolo: consigliate.get(id).titolo, ...CORREZIONI_SSD[id] });
+}
 
 function elencoPassi(passi) {
   const errore = el('div', {});
@@ -186,7 +199,7 @@ function elencoPassi(passi) {
 }
 
 // Dopo una correzione riuscita ricarica() rilegge i controlli della fase, cosi' TRIM e C: si aggiornano.
-function pannelloCorrezioniSsd(ctx, passo, ricarica) {
+function pannelloCorrezioniSsd(ctx, passo, ricarica, correzioni) {
   const nodo = el('div', {});
   const ap = applicatore(ctx, passo, {
     conferma: (n, ids) => `Applico ${n === 1 ? '1 correzione' : `${n} correzioni`}.${ids.includes('ssd-estendi-c') ? " Allargare C: non si puo' annullare. Dura pochi secondi." : ''} TRIM si annulla dallo Storico.`,
@@ -196,7 +209,7 @@ function pannelloCorrezioniSsd(ctx, passo, ricarica) {
     sostituisci(nodo, attesa('Cerco le correzioni...'));
     const { piano, errori } = await pianoPerId(ctx);
     if (!ancoraSu(ctx, passo)) return;
-    const voci = CORREZIONI_SSD.filter((id) => piano.has(id)).map((id) => piano.get(id));
+    const voci = vociCorrezioniSsd(piano, correzioni);
     const c = caselle(voci, (v) => v.id, (v) => v.livello === 'sicura');
     sostituisci(nodo,
       el('h2', {}, 'Correzioni'),
@@ -224,7 +237,7 @@ function disegnaMigrazione(ctx, passo, dati, ricarica) {
     tabella(colonneRisultati.filter((c) => c.campo !== 'categoria'), elenco(dati?.controlli)),
   ];
   if (dati?.fase === 'dopo') {
-    const correzioni = pannelloCorrezioniSsd(ctx, passo, ricarica);
+    const correzioni = pannelloCorrezioniSsd(ctx, passo, ricarica, dati?.correzioni);
     parti.push(correzioni.nodo);
     correzioni.carica();
   } else {

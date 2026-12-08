@@ -6,7 +6,7 @@ import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
 import { tabella } from '../ui/js/tabella.js';
-import { prestazioniScelte, deveContinuareRiparazione, righeDischi } from '../ui/js/schermate-tecnico.js';
+import { prestazioniScelte, deveContinuareRiparazione, righeDischi, vociCorrezioniSsd } from '../ui/js/schermate-tecnico.js';
 import { avvia } from '../ui/js/main.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -916,8 +916,33 @@ describe('schermate nuove', () => {
     expect(conferma).not.toContain('Allargare C:');
   });
 
-  it('ssd_fase_dal_motore_apre_dopo', async () => {
+  it('ssd_correzioni_unione_di_piano_e_controlli', () => {
+    const piano = new Map([['ssd-trim', { id: 'ssd-trim', titolo: 'Dal piano', livello: 'sicura', annullabile: true }]]);
+    expect(vociCorrezioniSsd(piano, [{ id: 'ssd-trim', titolo: 'Dai controlli' }, { id: 'ssd-estendi-c', titolo: 'Estendi C:' }]))
+      .toEqual([
+        { id: 'ssd-trim', titolo: 'Dal piano', livello: 'sicura', annullabile: true },
+        { id: 'ssd-estendi-c', titolo: 'Estendi C:', livello: 'avanzata', annullabile: false },
+      ]);
+    expect(vociCorrezioniSsd(new Map(), undefined)).toEqual([]);
+    expect(vociCorrezioniSsd(new Map(), [{ id: 'altro', titolo: 'x' }])).toEqual([]);
+  });
+
+  it('ssd_dopo_correzioni_dai_controlli_senza_piano', async () => {
     risposte.migrazione = busta(fx('migrazione-dopo'));
+    risposte.piano = busta([]);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['ssd-trim', true], ['ssd-estendi-c', false]]);
+    expect(schermo().textContent).toContain("Attiva TRIM sull'SSD");
+    bottone('Applica le correzioni segnate', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['ssd-trim']);
+  });
+
+  it('ssd_fase_dal_motore_apre_dopo', async () => {
+    risposte.migrazione = busta({ ...fx('migrazione-dopo'), correzioni: [] });
     risposte.piano = busta([]);
     vaiA(nuovoCtx(), 'tecnico-ssd');
     await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna correzione da applicare'));

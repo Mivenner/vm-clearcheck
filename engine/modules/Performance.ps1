@@ -1,6 +1,8 @@
 # Modulo Prestazioni: esecutori 'piano-energia', 'ibernazione' e 'trim'.
 
 $script:CCGuidPrestazioni = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+# Il piano Prestazioni elevate, se manca, si duplica sempre con questo GUID: cosi' si riconosce e si riusa.
+$script:CCGuidPrestazioniCopia = '6c3f2b4a-7d1e-4c9b-9a0f-5e8d2c1b7a30'
 $script:CCGuidBilanciato = '381b4222-f694-41f0-9685-ff5bb260df2e'
 $script:CCReGuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
@@ -23,20 +25,23 @@ function ConvertFrom-CCPowercfgElenco {
     [string[]]$guid.ToArray()
 }
 
-# $true = TRIM attivo (DisableDeleteNotify = 0), $false = disattivato (1), $null = non si capisce.
-function ConvertFrom-CCFsutilTrim {
+# $true = TRIM attivo (DisableDeleteNotification = 0), $false = disattivato (1), $null = non si capisce.
+function ConvertFrom-CCTrimRegistro {
     [CmdletBinding()]
-    param([string]$Testo)
-    if ([string]::IsNullOrWhiteSpace($Testo)) { return $null }
-    $righe = @($Testo -split "\r?\n")
-    $riga = @($righe | Where-Object { $_ -match 'NTFS' -and $_ -match '=\s*\d' } | Select-Object -First 1)
-    if ($riga.Count -eq 0) { $riga = @($righe | Where-Object { $_ -match '=\s*\d' } | Select-Object -First 1) }
-    if ($riga.Count -eq 0) { return $null }
-    $m = [regex]::Match([string]$riga[0], '=\s*(\d)')
-    if (-not $m.Success) { return $null }
-    if ($m.Groups[1].Value -eq '0') { return $true }
-    if ($m.Groups[1].Value -eq '1') { return $false }
+    param($Valore)
+    if ($null -eq $Valore) { return $null }
+    $n = 0
+    if (-not [int]::TryParse([string]$Valore, [ref]$n)) { return $null }
+    if ($n -eq 0) { return $true }
+    if ($n -eq 1) { return $false }
     $null
+}
+
+function Test-CCPianoPrestazioni {
+    [CmdletBinding()]
+    param([string]$Guid)
+    if ([string]::IsNullOrWhiteSpace($Guid)) { return $false }
+    @($script:CCGuidPrestazioni, $script:CCGuidPrestazioniCopia) -contains $Guid.ToLowerInvariant()
 }
 
 function Test-CCPortatile {
@@ -85,9 +90,13 @@ Register-CCExecutor -Tipo 'piano-energia' -Reversibile $true `
         $elenco = @(ConvertFrom-CCPowercfgElenco (Get-CCPowercfgTesto -Argomenti @('/list')))
         $guid = $script:CCGuidPrestazioni
         if ($elenco -notcontains $guid) {
-            $nuovo = ConvertFrom-CCPowercfgAttivo (Get-CCPowercfgTesto -Argomenti @('/duplicatescheme', $guid))
-            if (-not $nuovo) { throw 'Non sono riuscito a creare il piano Prestazioni elevate' }
-            $guid = $nuovo
+            # Copia con GUID fisso: una seconda applicazione la riusa invece di crearne un'altra.
+            $guid = $script:CCGuidPrestazioniCopia
+            if ($elenco -notcontains $guid) {
+                $null = Get-CCPowercfgTesto -Argomenti @('/duplicatescheme', $script:CCGuidPrestazioni, $guid)
+                $elenco = @(ConvertFrom-CCPowercfgElenco (Get-CCPowercfgTesto -Argomenti @('/list')))
+                if ($elenco -notcontains $guid) { throw 'Non sono riuscito a creare il piano Prestazioni elevate' }
+            }
         }
         Set-CCPianoAttivo -Guid $guid
         'Piano energia impostato su Prestazioni elevate'
@@ -107,7 +116,7 @@ Register-CCExecutor -Tipo 'piano-energia' -Reversibile $true `
     } `
     -IsDone {
         param($Azione, $Stato)
-        ([string]$Stato) -eq $script:CCGuidPrestazioni
+        Test-CCPianoPrestazioni -Guid ([string]$Stato)
     }
 
 function Get-CCIbernazioneStato {
@@ -141,15 +150,20 @@ Register-CCExecutor -Tipo 'ibernazione' -Reversibile $true `
         -not $Stato.attiva
     }
 
-function Get-CCFsutilTrimStato {
-    $testo = (& fsutil.exe behavior query DisableDeleteNotify 2>&1 | Out-String)
-    ConvertFrom-CCFsutilTrim $testo
+# Si legge dal registro: non servono i diritti di amministratore (fsutil behavior query li chiede).
+function Get-CCTrimStato {
+    $v = $null
+    try {
+        $v = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'DisableDeleteNotification' -ErrorAction Stop).DisableDeleteNotification
+    }
+    catch { $v = $null }
+    ConvertFrom-CCTrimRegistro $v
 }
 
 Register-CCExecutor -Tipo 'trim' -Reversibile $true `
     -GetState {
         param($Azione)
-        Get-CCFsutilTrimStato
+        Get-CCTrimStato
     } `
     -Apply {
         param($Azione)
@@ -166,7 +180,7 @@ Register-CCExecutor -Tipo 'trim' -Reversibile $true `
     } `
     -Esiste {
         param($Azione)
-        Test-CCDiscoSistemaSsd
+        (Test-CCDiscoSistemaSsd) -and ($null -ne (Get-CCTrimStato))
     } `
     -IsDone {
         param($Azione, $Stato)
