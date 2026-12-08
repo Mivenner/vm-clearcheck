@@ -137,6 +137,7 @@ pub async fn motore(
 ) -> Result<Busta, String> {
     let stato = licenza.leggi();
     let contesto = stato.contesto();
+    let livello = stato.livello;
     let portatile = stato.portatile;
     let script = script_motore(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -149,6 +150,9 @@ pub async fn motore(
             Ok(p)
         });
         let esito = r.and_then(|r| {
+            // Il livello si ricontrolla qui, come per gli aggiornamenti: nascondere
+            // le tessere in interfaccia non basta a chiudere le funzioni a pagamento.
+            consenti_motore(&r, livello)?;
             let mut busta = esegui_bloccante(&script, &r, &contesto)?;
             // Misura "dopo" al prossimo accesso: l'app si riapre una volta sul confronto (non portatile).
             if matches!(r, Richiesta::Applica { .. }) {
@@ -344,6 +348,42 @@ fn scrivi_json_in(cartella: &Path, nome: &str, valore: &Value) -> Result<PathBuf
 fn togli_file(percorsi: &[PathBuf]) {
     for p in percorsi {
         let _ = std::fs::remove_file(p);
+    }
+}
+
+/// Il livello minimo per una richiesta del motore. Piano e applica restano a ogni
+/// livello: e' il motore a filtrare le azioni per modalita'. Rete e monitoraggio
+/// servono al percorso guidato, quindi restano Gratis.
+fn livello_minimo(r: &Richiesta) -> &'static str {
+    match r {
+        Richiesta::Registro | Richiesta::Consigli => "tecnico",
+        Richiesta::Avvio
+        | Richiesta::Programmi
+        | Richiesta::Pulizia
+        | Richiesta::Salute
+        | Richiesta::Migrazione { .. } => "casa",
+        _ => "gratis",
+    }
+}
+
+fn ordine_livello(livello: &str) -> u8 {
+    match livello {
+        "casa" => 1,
+        "tecnico" => 2,
+        _ => 0,
+    }
+}
+
+/// Le funzioni dei livelli a pagamento si chiudono qui in Rust, non solo in interfaccia.
+fn consenti_motore(r: &Richiesta, livello: &str) -> Result<(), String> {
+    let minimo = livello_minimo(r);
+    if ordine_livello(livello) >= ordine_livello(minimo) {
+        Ok(())
+    } else {
+        Err(format!(
+            "Questa funzione e' disponibile con {}.",
+            if minimo == "casa" { "Casa" } else { "Tecnico" }
+        ))
     }
 }
 
@@ -713,7 +753,10 @@ mod test {
             oggi,
         ));
         assert_eq!(stato.livello, "casa");
-        assert_eq!(stato.motivo_licenza, None);
+        assert_eq!(
+            stato.motivo_licenza.as_deref(),
+            Some("La licenza Tecnico e' scaduta il 04/12/2026: ora e' attiva la licenza Casa.")
+        );
         assert_eq!(stato.contesto().modalita, motore_client::Modalita::Casa);
     }
 
@@ -831,6 +874,38 @@ mod test {
             negozio_aperto(),
             !NEGOZIO_CASA.is_empty() && !NEGOZIO_TECNICO.is_empty()
         );
+    }
+
+    #[test]
+    fn motore_chiuso_per_livello() {
+        // Gratis: percorso guidato si', funzioni a pagamento no.
+        for r in [
+            Richiesta::Piano {
+                profilo: PathBuf::from("p.json"),
+            },
+            Richiesta::Rete { completa: true },
+            Richiesta::Sessioni,
+        ] {
+            assert!(consenti_motore(&r, "gratis").is_ok(), "{r:?}");
+        }
+        for r in [
+            Richiesta::Salute,
+            Richiesta::Avvio,
+            Richiesta::Registro,
+            Richiesta::Consigli,
+        ] {
+            assert!(consenti_motore(&r, "gratis").is_err(), "{r:?}");
+        }
+        // Casa: salute e moduli di casa si', registro e consigli no.
+        assert!(consenti_motore(&Richiesta::Salute, "casa").is_ok());
+        assert!(consenti_motore(&Richiesta::Migrazione { fase: None }, "casa").is_ok());
+        assert_eq!(
+            consenti_motore(&Richiesta::Registro, "casa").unwrap_err(),
+            "Questa funzione e' disponibile con Tecnico."
+        );
+        // Tecnico: tutto.
+        assert!(consenti_motore(&Richiesta::Registro, "tecnico").is_ok());
+        assert!(consenti_motore(&Richiesta::Consigli, "tecnico").is_ok());
     }
 
     #[test]
