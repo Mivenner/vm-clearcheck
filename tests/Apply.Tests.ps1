@@ -346,6 +346,15 @@ Describe 'Punto di ripristino con limite di tempo' {
         $r.ok | Should -BeFalse
         $r.motivo | Should -Be 'limite'
     }
+    It 'New-CCRestorePoint ignora le righe CLIXML dopo il risultato' {
+        Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('OK', '<Objs Version="1.1.0.1">') } }
+        (InModuleScope VMClearCheck { New-CCRestorePoint }).ok | Should -BeTrue
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('ERR:accesso negato', '#< CLIXML') } }
+        $r = InModuleScope VMClearCheck { New-CCRestorePoint }
+        $r.ok | Should -BeFalse
+        $r.motivo | Should -Be 'accesso negato'
+    }
     It 'applica prosegue dopo il limite del punto di ripristino' {
         if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
         Mock -ModuleName VMClearCheck New-CCRestorePoint { [pscustomobject]@{ ok = $false; motivo = 'Windows non ha creato il punto di ripristino entro 3 minuti' } }

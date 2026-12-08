@@ -90,6 +90,7 @@ function Invoke-CCProcessoConLimite {
     $tErr = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit($Millisecondi)) {
         try { $p.Kill() } catch { $null = $_ }
+        try { $null = $p.WaitForExit(2000) } catch { $null = $_ }
         try { $p.Dispose() } catch { $null = $_ }
         return [pscustomobject]@{ scaduto = $true; righe = @() }
     }
@@ -121,7 +122,8 @@ catch { 'ERR:' + $_.Exception.Message }
     if (-not (Test-Path -LiteralPath $exe)) { $exe = 'powershell.exe' }
     $r = Invoke-CCProcessoConLimite -File $exe -Argomenti "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $cod" -Millisecondi $Millisecondi
     if ($r.scaduto) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha creato il punto di ripristino entro 3 minuti' } }
-    $righe = @($r.righe)
+    # Solo le righe del copione (OK / ERR:): stderr di powershell.exe puo' aggiungere righe CLIXML in coda.
+    $righe = @(@($r.righe) | Where-Object { $_ -match '^(OK|ERR:)' })
     if ($righe.Count -eq 0) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha risposto' } }
     $ultima = $righe[$righe.Count - 1]
     if ($ultima -eq 'OK') { return [pscustomobject]@{ ok = $true; motivo = '' } }
