@@ -355,7 +355,7 @@ Register-CCExecutor -Tipo 'attivita' -Reversibile $true `
 function New-CCAvvioAzioni {
     [CmdletBinding()]
     param(
-        [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
+        [ValidateSet('cliente', 'casa', 'tecnico')][string]$Modalita = 'cliente',
         [object[]]$Voci,
         [object[]]$Noti
     )

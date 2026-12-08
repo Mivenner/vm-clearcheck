@@ -89,6 +89,30 @@ Describe 'Piano' {
         $ids = @(Get-CCPlan -Profilo $profilo -Modalita tecnico -Percorso $p | ForEach-Object { $_.id })
         $ids | Should -Be @('s1', 'v1')
     }
+    It 'Get-CCPlan in casa include avanzata di prestazioni e riparazione' {
+        $a1 = New-TestCatAzione -Id 'ca1' -Livello 'avanzata'; $a1.modulo = 'prestazioni'
+        $a2 = New-TestCatAzione -Id 'ca2' -Livello 'avanzata'; $a2.modulo = 'riparazione'
+        $p = Write-TestCatalogo @($a1, $a2)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita casa -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('ca1', 'ca2')
+    }
+    It 'Get-CCPlan in casa esclude avanzata di rete e impostazioni' {
+        $a1 = New-TestCatAzione -Id 'cb1' -Livello 'avanzata'; $a1.modulo = 'rete'
+        $a2 = New-TestCatAzione -Id 'cb2' -Livello 'avanzata'; $a2.modulo = 'impostazioni'
+        $p = Write-TestCatalogo @($a1, $a2)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        @(Get-CCPlan -Profilo $profilo -Modalita casa -Percorso $p).Count | Should -Be 0
+    }
+    It 'Get-CCPlan in casa include tutte le sicure' {
+        $a1 = New-TestCatAzione -Id 'cc1'; $a1.modulo = 'rete'
+        $a2 = New-TestCatAzione -Id 'cc2'; $a2.modulo = 'impostazioni'
+        $a3 = New-TestCatAzione -Id 'cc3'; $a3.modulo = 'prestazioni'
+        $p = Write-TestCatalogo @($a1, $a2, $a3)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $ids = @(Get-CCPlan -Profilo $profilo -Modalita casa -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('cc1', 'cc2', 'cc3')
+    }
     It "un'azione su un servizio inesistente non compare nel piano" {
         $p = Write-TestCatalogo @((New-TestCatAzione -Id 'e1' -Nome 'inesistente'), (New-TestCatAzione -Id 'e2' -Nome 'presente'))
         $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }

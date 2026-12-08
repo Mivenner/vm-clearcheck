@@ -1,10 +1,11 @@
-// Modalita' Tecnico: aggiornamenti dell'app installata da GitHub Releases. Nessun controllo da solo: la rete
-// si usa solo quando il tecnico preme "Cerca aggiornamenti". La tessera c'e' solo con
+// Livelli Casa e Tecnico: aggiornamenti dell'app installata da GitHub Releases. Nessun controllo da solo: la rete
+// si usa solo quando l'utente preme "Cerca aggiornamenti". La tessera c'e' solo con
 // stato.aggiornamenti_disponibili (deciso in Rust, che ricontrolla anche nei comandi).
 import { attesa } from './attesa.js';
 import { el } from './dom.js';
 import { cercaAggiornamento, installaAggiornamento } from './api.js';
 import { mentreOccupato } from './occupato.js';
+import { titoloHome } from './formato.js';
 import {
   registraSchermata, vaiA, riquadroErrore, sostituisci, bottone, ancoraSu,
 } from './schermate-cliente.js';
@@ -70,7 +71,7 @@ function schermataAggiornamenti(ctx) {
   return el('section', { class: `schermata tecnico ${PASSO}` },
     el('h1', {}, 'Aggiornamenti'),
     ...corpo,
-    el('div', { class: 'azioni' }, bottone('Home tecnico', () => vaiA(ctx, 'tecnico'), { class: 'secondario' })));
+    el('div', { class: 'azioni' }, bottone(titoloHome(ctx.stato), () => vaiA(ctx, 'tecnico'), { class: 'secondario' })));
 }
 
 registraSchermata(PASSO, schermataAggiornamenti);

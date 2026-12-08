@@ -10,6 +10,7 @@ const CLIENTE_MAX: usize = 80;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modalita {
     Cliente,
+    Casa,
     Tecnico,
 }
 
@@ -67,6 +68,8 @@ pub enum Richiesta {
     },
     ImportaLicenza {
         percorso: PathBuf,
+        /// Livello della licenza: "casa" o "tecnico".
+        livello: String,
     },
 }
 
@@ -84,6 +87,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
     a.push(
         match c.modalita {
             Modalita::Cliente => "cliente",
+            Modalita::Casa => "casa",
             Modalita::Tecnico => "tecnico",
         }
         .into(),
@@ -161,8 +165,14 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             aggiungi_cliente_e_tecnico(&mut a, cliente, c)?;
         }
         Richiesta::ReportDiagnosi { cliente } => aggiungi_cliente_e_tecnico(&mut a, cliente, c)?,
-        Richiesta::ImportaLicenza { percorso } => {
+        Richiesta::ImportaLicenza { percorso, livello } => {
+            if livello != "casa" && livello != "tecnico" {
+                return Err(ErroreMotore::ParametroNonValido(
+                    "livello della licenza non valido.".into(),
+                ));
+            }
             a.extend(["-Licenza".into(), testo_percorso(percorso)?]);
+            a.extend(["-Livello".into(), livello.clone()]);
         }
     }
     // Rete di sicurezza: un argomento vuoto sparirebbe e sposterebbe tutti quelli dopo.
@@ -212,7 +222,7 @@ fn nome_comando(r: &Richiesta) -> &'static str {
     }
 }
 
-/// `-Cliente` (se non vuoto) e, per i report, `-Semplice` in Cliente oppure `-Tecnico` (dalla licenza) in Tecnico.
+/// `-Cliente` (se non vuoto) e, per i report, `-Semplice` in Cliente e Casa oppure `-Tecnico` (dalla licenza) in Tecnico.
 fn aggiungi_cliente_e_tecnico(
     a: &mut Vec<String>,
     cliente: &str,
@@ -230,8 +240,8 @@ fn aggiungi_cliente_e_tecnico(
         a.extend(["-Cliente".into(), cliente.to_string()]);
     }
     match c.modalita {
-        // In Cliente il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
-        Modalita::Cliente => a.push("-Semplice".into()),
+        // In Cliente e in Casa il report e' sempre quello semplice e senza tecnico, qualunque cosa chieda l'interfaccia.
+        Modalita::Cliente | Modalita::Casa => a.push("-Semplice".into()),
         Modalita::Tecnico => {
             let nome = c
                 .tecnico
@@ -337,6 +347,13 @@ mod test {
     fn cliente() -> Contesto {
         Contesto {
             modalita: Modalita::Cliente,
+            tecnico: None,
+        }
+    }
+
+    fn casa() -> Contesto {
+        Contesto {
+            modalita: Modalita::Casa,
             tecnico: None,
         }
     }
@@ -546,6 +563,7 @@ mod test {
             report_diagnosi("x"),
             Richiesta::ImportaLicenza {
                 percorso: PathBuf::from(LICENZA),
+                livello: "tecnico".into(),
             },
         ];
         for r in &tutte {
@@ -600,6 +618,7 @@ mod test {
             (
                 Richiesta::ImportaLicenza {
                     percorso: PathBuf::from(LICENZA),
+                    livello: "tecnico".into(),
                 },
                 "importa-licenza",
             ),
@@ -721,7 +740,8 @@ mod test {
         assert_eq!(
             argomenti(
                 &Richiesta::ImportaLicenza {
-                    percorso: PathBuf::from(LICENZA)
+                    percorso: PathBuf::from(LICENZA),
+                    livello: "tecnico".into(),
                 },
                 &c
             )
@@ -732,7 +752,9 @@ mod test {
                 "-Modalita",
                 "tecnico",
                 "-Licenza",
-                LICENZA
+                LICENZA,
+                "-Livello",
+                "tecnico"
             ])
         );
     }
@@ -820,13 +842,51 @@ mod test {
             assert!(non_valido(argomenti(&applica, &c)), "{p:?}");
             let lic = Richiesta::ImportaLicenza {
                 percorso: PathBuf::from(p),
+                livello: "tecnico".into(),
             };
             assert!(non_valido(argomenti(&lic, &c)), "{p:?}");
         }
         let vuota = Richiesta::ImportaLicenza {
             percorso: PathBuf::new(),
+            livello: "tecnico".into(),
         };
         assert!(non_valido(argomenti(&vuota, &c)));
+    }
+
+    #[test]
+    fn casa_passa_modalita_casa() {
+        let a = argomenti(&Richiesta::Versione, &casa()).unwrap();
+        assert_eq!(valore_di(&a, "-Modalita").as_deref(), Some("casa"));
+    }
+
+    #[test]
+    fn report_in_casa_e_semplice() {
+        let a = argomenti(&report("Rossi"), &casa()).unwrap();
+        assert!(a.iter().any(|x| x == "-Semplice"));
+        assert!(!a.iter().any(|x| x == "-Tecnico"));
+    }
+
+    #[test]
+    fn importa_licenza_passa_livello() {
+        for livello in ["casa", "tecnico"] {
+            let r = Richiesta::ImportaLicenza {
+                percorso: PathBuf::from(LICENZA),
+                livello: livello.into(),
+            };
+            let a = argomenti(&r, &tecnico()).unwrap();
+            assert_eq!(valore_di(&a, "-Livello").as_deref(), Some(livello));
+        }
+    }
+
+    #[test]
+    fn importa_licenza_livello_non_valido() {
+        for livello in ["", "gratis", "Casa", "casa -x"] {
+            let r = Richiesta::ImportaLicenza {
+                percorso: PathBuf::from(LICENZA),
+                livello: livello.into(),
+            };
+            assert!(non_valido(argomenti(&r, &tecnico())), "{livello:?}");
+        }
     }
 
     #[test]
@@ -1084,6 +1144,7 @@ mod test {
             report_diagnosi(""),
             Richiesta::ImportaLicenza {
                 percorso: PathBuf::new(),
+                livello: "tecnico".into(),
             },
             Richiesta::Salute,
             Richiesta::Migrazione { fase: None },

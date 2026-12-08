@@ -4,7 +4,7 @@
 // schermata. Campi da Get-CCStorico (engine/report/Report.ps1): misura_dopo_riavvio, misura_prima_valori,
 // misura_dopo_valori.
 import { el } from './dom.js';
-import { data } from './formato.js';
+import { data, passoHome } from './formato.js';
 import { barreConfronto } from './grafici.js';
 import {
   registraSchermata, vaiA, chiedi, ancoraSu, barraAvanzamento, righeConfronto, sostituisci, bottone,
@@ -25,7 +25,7 @@ const pronta = (s) => s?.misura_dopo_riavvio === true;
 const dataDopo = (s) => s?.misura_dopo_valori?.data ?? null;
 
 // La home della modalita', come in main.js.
-const casa = (ctx) => (ctx.stato?.modalita === 'tecnico' && ctx.stato.tecnico ? 'tecnico' : 'benvenuto');
+const casa = (ctx) => passoHome(ctx.stato);
 
 // `orologio` ({ ogni, ferma }, come setInterval/clearInterval) si sostituisce nei test, anche con ctx.orologio.
 export function schermataConfronto(ctx, sessione, orologio = ctx.orologio ?? OROLOGIO) {

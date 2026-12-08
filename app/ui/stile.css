@@ -226,3 +226,9 @@ button.risposta[aria-pressed="true"] .nota { color: var(--notte); }
   }
 }
 .note-versione { white-space: pre-line; }
+
+/* Tessere sopra il livello dell'utente e schermata "Sblocca di piu'" */
+.tessera-bloccata { opacity: 0.7; border-style: dashed; }
+.livelli { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin: 16px 0; }
+.livello-scheda { padding: 16px; border: 1px solid var(--ciano); border-radius: 10px; }
+.livello-scheda h2 { margin-top: 0; }

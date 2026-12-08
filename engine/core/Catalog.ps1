@@ -2,6 +2,8 @@ $script:CCPlanSources = @{}
 $script:CCServiziProtetti = @('WinDefend', 'wscsvc', 'mpssvc', 'BFE', 'wuauserv', 'UsoSvc', 'Audiosrv', 'AudioEndpointBuilder',
     'Dhcp', 'Dnscache', 'NlaSvc', 'nsi', 'LanmanWorkstation', 'Wcmsvc', 'WlanSvc', 'CryptSvc', 'EventLog', 'RpcSs', 'Schedule', 'Winmgmt')
 $script:CCModuliValidi = @('servizi', 'avvio', 'programmi', 'pulizia', 'rete', 'impostazioni', 'registro', 'prestazioni', 'riparazione', 'ssd')
+# Moduli le cui azioni avanzate sono ammesse anche in Casa.
+$script:CCModuliCasa = @('prestazioni', 'riparazione', 'ssd', 'avvio', 'pulizia', 'programmi')
 $script:CCLivelliValidi = @('sicura', 'avanzata')
 # Azioni non reversibili ammesse come 'sicura': si mostrano e si confermano prima (app dello Store, pulizia file).
 $script:CCTipiSicuriConferma = @('appx', 'pulizia')
@@ -104,7 +106,7 @@ function Get-CCPlan {
     [CmdletBinding()]
     param(
         $Profilo,
-        [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
+        [ValidateSet('cliente', 'casa', 'tecnico')][string]$Modalita = 'cliente',
         [string]$Percorso,
         # Aggiunge a ogni voce l'azione completa (tipo, parametri): serve ad applica, non alla vista del cliente.
         [switch]$ConAzione,
@@ -152,6 +154,8 @@ function Get-CCPlan {
     foreach ($a in $tutte) {
         $indice++
         if ($Modalita -eq 'cliente' -and [string]$a.livello -ne 'sicura') { continue }
+        # Casa: le sicure e le avanzate dei soli moduli di Casa.
+        if ($Modalita -eq 'casa' -and [string]$a.livello -ne 'sicura' -and $script:CCModuliCasa -notcontains [string]$a.modulo) { continue }
         $bloccata = @(ConvertTo-CCList $a.bloccata_da | Where-Object { $etichette -contains $_ })
         if ($bloccata.Count -gt 0) { continue }
         $verifica = Get-CCVerificaAzione -Azione $a

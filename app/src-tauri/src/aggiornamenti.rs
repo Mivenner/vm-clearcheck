@@ -1,6 +1,6 @@
 //! Aggiornamenti dell'app installata da GitHub Releases (updater di Tauri, pacchetti firmati).
 //!
-//! Solo in modalita' Tecnico, solo nella versione installata (mai nella portatile) e solo se questa
+//! Solo con licenza Casa o Tecnico, solo nella versione installata (mai nella portatile) e solo se questa
 //! versione contiene la chiave pubblica dell'updater. Nessun controllo automatico: la rete si usa
 //! solo quando il tecnico preme "Cerca aggiornamenti" (o "Installa e riavvia"). La decisione si
 //! prende qui in Rust (`StatoApp.aggiornamenti_disponibili`) e i comandi la ricontrollano: il flag
@@ -21,9 +21,9 @@ const NESSUN_AGGIORNAMENTO: &str =
 /// Oltre questo tempo una richiesta a GitHub si considera non riuscita.
 const ATTESA_MASSIMA: Duration = Duration::from_secs(60);
 
-/// Gli aggiornamenti si possono cercare solo da Tecnico, sull'app installata, con la chiave pubblica.
-pub fn disponibili(modalita: &str, portatile: bool, pubkey: &str) -> bool {
-    modalita == "tecnico" && !portatile && !pubkey.trim().is_empty()
+/// Gli aggiornamenti si possono cercare solo con licenza Casa o Tecnico, sull'app installata, con la chiave pubblica.
+pub fn disponibili(livello: &str, portatile: bool, pubkey: &str) -> bool {
+    matches!(livello, "casa" | "tecnico") && !portatile && !pubkey.trim().is_empty()
 }
 
 /// La chiave pubblica dell'updater (`plugins.updater.pubkey` di tauri.conf.json), vuota se manca.
@@ -165,9 +165,16 @@ mod test {
     const CHIAVE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk=";
 
     #[test]
-    fn cliente_mai() {
-        assert!(!disponibili("cliente", false, CHIAVE));
-        assert!(!disponibili("cliente", true, CHIAVE));
+    fn gratis_mai() {
+        assert!(!disponibili("gratis", false, CHIAVE));
+        assert!(!disponibili("gratis", true, CHIAVE));
+    }
+
+    #[test]
+    fn aggiornamenti_anche_in_casa() {
+        assert!(disponibili("casa", false, CHIAVE));
+        assert!(!disponibili("casa", true, CHIAVE));
+        assert!(!disponibili("casa", false, ""));
     }
 
     #[test]

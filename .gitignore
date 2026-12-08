@@ -13,3 +13,5 @@ vmcc-privata.key
 *.p12
 *.cer
 *.crt
+dist/
+*.zip

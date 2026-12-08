@@ -71,6 +71,23 @@ Describe 'CLI errori dello strumento' {
         $j.ok | Should -BeFalse
         ($j.errori -join ' ') | Should -Match '-Fase non valido'
     }
+    It '-Modalita casa e'' accettata' {
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Modalita', 'casa')
+        $r.Codice | Should -Be 0
+        ($r.Testo | ConvertFrom-Json).ok | Should -BeTrue
+    }
+    It '-Modalita non valida esce con 3' {
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Modalita', 'boh')
+        $r.Codice | Should -Be 3
+        ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
+    }
+    It 'importa-licenza con -Livello non valido esce con 3 e il messaggio in italiano' {
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', (Join-Path $script:Root 'tests\fixtures\tecnico-prova.lic'), '-Livello', 'pippo')
+        $r.Codice | Should -Be 3
+        $j = $r.Testo | ConvertFrom-Json
+        $j.ok | Should -BeFalse
+        ($j.errori -join ' ') | Should -Match "Livello non valido: 'pippo' \(usare casa o tecnico\)\."
+    }
     It 'un id di sessione non valido esce con 3 (ripristina, report, misura-dopo)' {
         foreach ($c in 'ripristina', 'report', 'misura-dopo') {
             $r = Invoke-CCCli -Argomenti @('-Comando', $c, '-Sessione', '..\..\boh')
@@ -225,6 +242,16 @@ Describe 'CLI uscita su file e importa-licenza' {
             (Get-FileHash -LiteralPath $dest).Hash | Should -Be (Get-FileHash -LiteralPath $f).Hash
         }
     }
+    It 'importa-licenza -Livello casa copia in licenze\casa.lic e lascia tecnico.lic' {
+        if (-not (Test-SupportoAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $dir = Join-Path $script:Dati 'licenze'
+        $f = Join-Path $script:Lavoro 'casa-cli.lic'
+        [System.IO.File]::WriteAllText($f, '{"formato":1,"licenza":"EEEE","firma":"FFFF"}', (New-Object System.Text.UTF8Encoding($false)))
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $f, '-Livello', 'casa')
+        $r.Codice | Should -Be 0 -Because $r.Testo
+        ($r.Testo | ConvertFrom-Json).dati.percorso | Should -Be (Join-Path $dir 'casa.lic')
+        Test-Path -LiteralPath (Join-Path $dir 'casa.lic') | Should -BeTrue
+    }
     It 'report-diagnosi senza admin esce con 3' {
         if (Test-SupportoAdmin) { Set-ItResult -Skipped -Because 'il test gira da amministratore'; return }
         $r = Invoke-CCCli -Argomenti @('-Comando', 'report-diagnosi', '-Secondi', '1')
@@ -354,5 +381,47 @@ Describe 'CLI -AzioniFile' {
         $r = Invoke-CCCli -Argomenti @('-Comando', 'applica', '-Azioni', 'a', '-AzioniFile', 'C:\x.json')
         $r.Codice | Should -Be 3
         (($r.Testo | ConvertFrom-Json).errori -join ' ') | Should -BeLike '*non tutti e due*'
+    }
+}
+
+Describe 'Import-CCLicenza per livello' {
+    BeforeAll {
+        $script:LavoroLic = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-lic-' + [guid]::NewGuid().ToString('N'))
+        $script:DirLic = Join-Path $script:LavoroLic 'licenze'
+        $null = New-Item -ItemType Directory -Path $script:DirLic -Force
+        $script:FileLic = Join-Path $script:LavoroLic 'in.lic'
+        [System.IO.File]::WriteAllText($script:FileLic, '{"formato":1,"licenza":"AAAA","firma":"BBBB"}', (New-Object System.Text.UTF8Encoding($false)))
+    }
+    AfterAll { Remove-Item -LiteralPath $script:LavoroLic -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'Import-CCLicenza -Nome casa.lic scrive casa.lic e lascia tecnico.lic' {
+        InModuleScope VMClearCheck -Parameters @{ Dir = $script:DirLic; F = $script:FileLic } {
+            param($Dir, $F)
+            Mock Assert-CCDataDirProtetta { }
+            Mock Get-CCCartellaLicenze { $Dir }
+            $tec = Join-Path $Dir 'tecnico.lic'
+            [System.IO.File]::WriteAllText($tec, 'originale')
+            $dest = Import-CCLicenza -Percorso $F -Nome 'casa.lic'
+            $dest | Should -Be (Join-Path $Dir 'casa.lic')
+            Test-Path -LiteralPath (Join-Path $Dir 'casa.lic') | Should -BeTrue
+            [System.IO.File]::ReadAllText($tec) | Should -Be 'originale'
+        }
+    }
+    It 'Import-CCLicenza senza -Nome scrive tecnico.lic' {
+        InModuleScope VMClearCheck -Parameters @{ Dir = $script:DirLic; F = $script:FileLic } {
+            param($Dir, $F)
+            Mock Assert-CCDataDirProtetta { }
+            Mock Get-CCCartellaLicenze { $Dir }
+            Import-CCLicenza -Percorso $F | Should -Be (Join-Path $Dir 'tecnico.lic')
+        }
+    }
+    It 'Import-CCLicenza -Nome altro.lic lancia' {
+        InModuleScope VMClearCheck -Parameters @{ Dir = $script:DirLic; F = $script:FileLic } {
+            param($Dir, $F)
+            Mock Assert-CCDataDirProtetta { }
+            Mock Get-CCCartellaLicenze { $Dir }
+            { Import-CCLicenza -Percorso $F -Nome 'altro.lic' } | Should -Throw
+            Test-Path -LiteralPath (Join-Path $Dir 'altro.lic') | Should -BeFalse
+        }
     }
 }

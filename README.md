@@ -182,6 +182,29 @@ Restano da fare, e dipendono da Mike:
 - la firma digitale dell'eseguibile (fino ad allora Windows SmartScreen puo' mostrare un avviso all'avvio);
 - le prove a mano su Windows (installazione, versione portatile, riapertura dopo il riavvio, aggiornamento).
 
+## Livelli
+
+L'app ha tre livelli di licenza: **Gratis**, **Casa** e **Tecnico**. Lo Storico e' disponibile a tutti, anche in Gratis.
+
+| | Gratis | Casa | Tecnico |
+|---|---|---|---|
+| Per chi | Chiunque | Persona di casa, 1-3 PC della famiglia | Tecnici, negozi, piccole aziende |
+| Durata licenza | - | Senza scadenza (aggiornamenti compresi) | 12 mesi, poi torna Casa/Gratis |
+| Colloquio, piano e azioni sicure (Cliente di oggi) | si' | si' | si' |
+| Punteggio prima/dopo e report semplice | si' | si' | si' |
+| Prestazioni (profilo, app inutili, pulizia profonda) | - | si' | si' |
+| Salute dischi | - | si' | si' |
+| Ripara Windows (DISM, SFC) | - | si' | si' |
+| Passaggio a SSD | - | si' | si' |
+| Avvio, Programmi, Pulizia dettagliata | - | si' | si' |
+| Storico | si' | si' | si' |
+| Piano completo con azioni avanzate, Registro, Rete avanzata | - | - | si' |
+| Misura con i numeri, Consigli tecnici | - | - | si' |
+| Report col nome del tecnico e del cliente, storico di piu' PC | - | - | si' |
+| Uso su PC di clienti | - | no (licenza personale) | si', senza limite |
+
+Prezzi e acquisto: in arrivo.
+
 ## La riga di comando
 
     powershell -NoProfile -ExecutionPolicy Bypass -File engine\clearcheck.ps1 -Comando <comando> [opzioni]
@@ -348,11 +371,12 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
 2. **Incorpora la chiave pubblica**: copia `chiave-pubblica.txt` in `crates/licenza/chiave-pubblica.txt` e committalo. Non serve cambiare nessun test: i test di `crates/licenza` provano la lettura della chiave su testi di prova e non guardano il contenuto del file.
 3. **Emetti una licenza**:
    `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --mesi 12 --permessi tecnico --uscita tecnico.lic`
+   Per il livello Casa o Tecnico si puo' usare `--livello casa|tecnico` al posto di `--permessi` (i due non si usano insieme): `nuova-licenza emetti --chiave <DIR>/vmcc-privata.key --nome "Mario Rossi" --livello casa --uscita casa.lic` crea una licenza Casa (il file ha il nome dato con `--uscita`, qui `casa.lic`), senza scadenza (non si usa con `--mesi`); `--livello tecnico` crea una licenza Tecnico (anche qui il nome del file e' quello dato con `--uscita`, per esempio `--uscita tecnico.lic`) con la durata di `--mesi`. Lo script Node `scripts/nuova-licenza.mjs` accetta le stesse opzioni, `--livello` compreso.
    Il nome ha da 1 a 80 caratteri; `--mesi` va da 1 a 36 (predefinito 12); `--id` e' casuale se manca; non sovrascrive `--uscita`. Il tecnico mette `tecnico.lic` accanto all'eseguibile o la importa con `importa-licenza`.
 4. **Controlla una licenza**: `nuova-licenza mostra --file tecnico.lic [--pubblica chiave-pubblica.txt]` stampa nome, ID, date e se e' valida (codice di uscita 0), oppure il motivo per cui non lo e' (codice 2). Senza `--pubblica` usa la chiave incorporata.
 
 **Senza Rust** (per esempio su un PC Windows con "Controllo intelligente delle app", che blocca i programmi compilati in locale): lo script `scripts/nuova-licenza.mjs` fa le stesse cose con il solo Node.js 18+, stesso formato di chiavi e licenze:
-`node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>`, `node scripts/nuova-licenza.mjs emetti ...` (stesse opzioni) e `node scripts/nuova-licenza.mjs chiave-pubblica --chiave <DIR>/vmcc-privata.key` (ristampa la chiave pubblica). La CI controlla che le licenze dello script siano accettate da `nuova-licenza mostra`.
+`node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>`, `node scripts/nuova-licenza.mjs emetti ...` (stesse opzioni, `--livello` compreso) e `node scripts/nuova-licenza.mjs chiave-pubblica --chiave <DIR>/vmcc-privata.key` (ristampa la chiave pubblica). La CI controlla che le licenze dello script siano accettate da `nuova-licenza mostra`.
 
 ## Licenza
 
@@ -381,7 +405,8 @@ the person installing or operating it.
 In pratica:
 
 - i report e lo storico restano sul PC;
-- in modalita' Tecnico l'app controlla se c'e' una nuova versione leggendo `latest.json` dalle release di GitHub di
+- i dati dell'acquisto (nome ed email) li gestiscono il negozio e Mike, solo per inviare la licenza; l'app continua a non inviare nulla;
+- nei livelli Casa e Tecnico l'app controlla se c'e' una nuova versione leggendo `latest.json` dalle release di GitHub di
   questo progetto;
 - l'installazione puo' scaricare WebView2 da Microsoft se manca;
 - solo quando l'utente avvia i controlli di rete, l'app contatta il router, il DNS, 1.1.1.1, 8.8.8.8 e alcuni siti noti

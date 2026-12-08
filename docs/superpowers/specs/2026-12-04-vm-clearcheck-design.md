@@ -201,6 +201,7 @@ dato mostrato: accanto ci sono sempre i numeri.
 
 ## 10. Decisioni di Mike
 
+- I livelli Gratis/Casa/Tecnico (0.5.0) sono descritti in `2026-12-08-livelli-licenza-design.md`.
 - **Sblocco Tecnico: licenza firmata per tecnico.**
   - File `tecnico.lic` (JSON: nome tecnico, id, data di emissione, scadenza, eventuali permessi) firmato con
     chiave privata Ed25519 di vm technology. L'app contiene solo la chiave pubblica e verifica la firma offline.

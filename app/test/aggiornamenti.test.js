@@ -4,6 +4,7 @@ import '../ui/js/aggiornamenti.js';
 import { avvia } from '../ui/js/main.js';
 
 const TECNICO = {
+  livello: 'tecnico',
   modalita: 'tecnico',
   tecnico: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' },
   motivo_licenza: null,

@@ -1,10 +1,10 @@
-// Passi del percorso Cliente e navigazione. 'storico', 'confronto' (dopo il riavvio) e le schermate Tecnico
+// Passi del percorso Cliente e navigazione. 'storico', 'confronto' (dopo il riavvio), 'sblocca' e le schermate Tecnico
 // ('tecnico', 'tecnico-<modulo>') sono fuori sequenza.
 
 export const PASSI = ['benvenuto', 'misura', 'colloquio', 'piano', 'applico', 'prima-dopo', 'report'];
 const PRIMO_BLOCCATO = PASSI.indexOf('applico');
 const TECNICO = /^tecnico(-[a-z]+)?$/;
-const FUORI_SEQUENZA = ['storico', 'confronto'];
+const FUORI_SEQUENZA = ['storico', 'confronto', 'sblocca'];
 // Dallo storico non si torna mai su un passo che applica (ridisegnarlo rifarebbe partire l'applicazione):
 // si torna al risultato.
 const RITORNO = { applico: 'prima-dopo', 'tecnico-applico': 'tecnico' };

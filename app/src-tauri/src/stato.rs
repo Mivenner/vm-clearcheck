@@ -1,6 +1,6 @@
-//! Lo stato dell'app che vede l'interfaccia: modalita' (Cliente o Tecnico) e licenza.
+//! Lo stato dell'app che vede l'interfaccia: livello (Gratis, Casa o Tecnico), modalita' e licenza.
 
-use licenza::EsitoRicerca;
+use licenza::{livello_di, EsitoRicerca, Livello};
 use motore_client::{Contesto, Modalita};
 use serde::Serialize;
 
@@ -21,14 +21,21 @@ pub struct Tecnico {
 /// La risposta di `stato_app` (e di `ricarica_licenza` e `importa_licenza`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StatoApp {
-    /// `"cliente"` oppure `"tecnico"`.
+    /// `"gratis"`, `"casa"` oppure `"tecnico"`.
+    pub livello: &'static str,
+    /// `"tecnico"` solo con il livello Tecnico, `"cliente"` negli altri casi.
     pub modalita: &'static str,
+    /// Presente solo con il livello Tecnico.
     pub tecnico: Option<Tecnico>,
+    /// L'intestatario della licenza Casa o Tecnico.
+    pub intestatario: Option<Tecnico>,
+    /// I due indirizzi del negozio sono compilati: l'interfaccia puo' mostrare i pulsanti di acquisto.
+    pub negozio: bool,
     pub motivo_licenza: Option<String>,
     pub versione: &'static str,
     /// Versione portatile (c'e' il file `portatile` accanto all'exe).
     pub portatile: bool,
-    /// Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
+    /// Casa o Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
     /// degli aggiornamenti lo ricontrollano.
     pub aggiornamenti_disponibili: bool,
     /// La sessione da confrontare se l'app si e' riaperta dopo il riavvio (`--confronto <id>`).
@@ -36,14 +43,18 @@ pub struct StatoApp {
 }
 
 impl StatoApp {
-    /// Il contesto con cui si lancia il motore: Tecnico solo con una licenza valida.
+    /// Il contesto con cui si lancia il motore: Tecnico o Casa solo con una licenza valida del livello.
     pub fn contesto(&self) -> Contesto {
-        match &self.tecnico {
-            Some(t) => Contesto {
+        match (self.livello, &self.tecnico) {
+            ("tecnico", Some(t)) => Contesto {
                 modalita: Modalita::Tecnico,
                 tecnico: Some(t.nome.clone()),
             },
-            None => Contesto {
+            ("casa", _) => Contesto {
+                modalita: Modalita::Casa,
+                tecnico: None,
+            },
+            _ => Contesto {
                 modalita: Modalita::Cliente,
                 tecnico: None,
             },
@@ -51,25 +62,36 @@ impl StatoApp {
     }
 }
 
-/// Lo stato dell'app dal risultato della ricerca della licenza. Senza licenza valida: Cliente.
+/// Lo stato dell'app dal risultato della ricerca della licenza. Senza licenza valida: Gratis.
 pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
     match esito.licenza {
-        Some((dati, _percorso)) => StatoApp {
-            modalita: "tecnico",
-            tecnico: Some(Tecnico {
+        Some((dati, _percorso)) => {
+            let livello = livello_di(&dati);
+            let persona = Tecnico {
                 nome: dati.nome,
                 id: dati.id,
                 scadenza: dati.scadenza,
-            }),
-            motivo_licenza: None,
-            versione: VERSIONE,
-            portatile: false,
-            aggiornamenti_disponibili: false,
-            confronto: None,
-        },
+            };
+            let tecnico = livello == Livello::Tecnico;
+            StatoApp {
+                livello: livello.testo(),
+                modalita: if tecnico { "tecnico" } else { "cliente" },
+                tecnico: tecnico.then(|| persona.clone()),
+                intestatario: Some(persona),
+                negozio: false,
+                motivo_licenza: None,
+                versione: VERSIONE,
+                portatile: false,
+                aggiornamenti_disponibili: false,
+                confronto: None,
+            }
+        }
         None => StatoApp {
+            livello: "gratis",
             modalita: "cliente",
             tecnico: None,
+            intestatario: None,
+            negozio: false,
             motivo_licenza: Some(esito.motivo.unwrap_or_else(|| NESSUNA_LICENZA.to_string())),
             versione: VERSIONE,
             portatile: false,
@@ -99,6 +121,16 @@ mod test {
         assert_eq!(
             blocco["packages"][""]["version"], VERSIONE,
             "package-lock.json"
+        );
+        let psd1 = include_str!("../../../engine/VMClearCheck.psd1");
+        assert!(
+            psd1.contains(&format!("ModuleVersion     = '{VERSIONE}'")),
+            "VMClearCheck.psd1"
+        );
+        let output = include_str!("../../../engine/core/Output.ps1");
+        assert!(
+            output.contains(&format!("$script:CCVersione = '{VERSIONE}'")),
+            "engine/core/Output.ps1"
         );
     }
 
@@ -149,8 +181,11 @@ mod test {
         assert_eq!(
             json,
             serde_json::json!({
+                "livello": "tecnico",
                 "modalita": "tecnico",
                 "tecnico": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
+                "intestatario": {"nome": "Mario Rossi", "id": "VM-0001", "scadenza": "2027-12-31"},
+                "negozio": false,
                 "motivo_licenza": null,
                 "versione": VERSIONE,
                 "portatile": false,
@@ -209,5 +244,62 @@ mod test {
             s.motivo_licenza.as_deref(),
             Some("Nessuna licenza tecnico trovata.")
         );
+    }
+
+    fn licenza_con(permessi: &[&str]) -> EsitoRicerca {
+        let dati = DatiLicenza {
+            nome: "Anna Bianchi".into(),
+            id: "VM-0002".into(),
+            emessa: "2026-01-01".into(),
+            scadenza: "2027-12-31".into(),
+            permessi: permessi.iter().map(|p| p.to_string()).collect(),
+        };
+        EsitoRicerca {
+            licenza: Some((dati, PathBuf::from("E:/casa.lic"))),
+            motivo: None,
+        }
+    }
+
+    #[test]
+    fn stato_casa() {
+        let s = stato_da(licenza_con(&["casa"]));
+        assert_eq!(s.livello, "casa");
+        assert_eq!(s.modalita, "cliente");
+        assert_eq!(s.tecnico, None);
+        assert_eq!(
+            s.intestatario.as_ref().map(|t| t.nome.as_str()),
+            Some("Anna Bianchi")
+        );
+        assert_eq!(s.motivo_licenza, None);
+        assert_eq!(s.contesto().modalita, Modalita::Casa);
+        assert_eq!(s.contesto().tecnico, None);
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["livello"], "casa");
+        assert_eq!(json["intestatario"]["id"], "VM-0002");
+    }
+
+    #[test]
+    fn stato_tecnico_invariato() {
+        // Una licenza gia' emessa, senza permessi, resta Tecnico.
+        let s = stato_da(licenza_con(&[]));
+        assert_eq!(s.livello, "tecnico");
+        assert_eq!(s.modalita, "tecnico");
+        assert!(s.tecnico.is_some());
+        assert_eq!(s.intestatario, s.tecnico);
+        assert_eq!(s.contesto().modalita, Modalita::Tecnico);
+    }
+
+    #[test]
+    fn stato_gratis() {
+        let s = stato_da(EsitoRicerca {
+            licenza: None,
+            motivo: None,
+        });
+        assert_eq!(s.livello, "gratis");
+        assert_eq!(s.modalita, "cliente");
+        assert_eq!(s.tecnico, None);
+        assert_eq!(s.intestatario, None);
+        assert!(!s.negozio);
+        assert_eq!(s.contesto().modalita, Modalita::Cliente);
     }
 }

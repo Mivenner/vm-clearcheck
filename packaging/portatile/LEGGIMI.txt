@@ -7,6 +7,11 @@ Cosa c'e' in questa cartella
   portatile           file vuoto: dice al programma di lavorare in modalita' portatile
   LEGGIMI.txt         questo file
 
+Prima di estrarre
+  Se hai scaricato lo zip da internet, Windows puo' bloccare i file che contiene.
+  Prima di estrarre: clic destro sullo zip, scegli Proprieta', spunta "Sblocca" e premi OK.
+  Oppure, in PowerShell: Unblock-File .\vm-clearcheck-<versione>-portatile.zip
+
 Come si usa
   Copia l'intera cartella sulla chiavetta (o dove vuoi) e avvia vm-clearcheck.exe.
   La cartella motore\ deve restare accanto a vm-clearcheck.exe: senza, il programma non funziona.

@@ -1167,7 +1167,7 @@ function New-CCNetAzione {
 
 function New-CCNetAzioni {
     [CmdletBinding()]
-    param([ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente')
+    param([ValidateSet('cliente', 'casa', 'tecnico')][string]$Modalita = 'cliente')
     if ($Modalita -ne 'tecnico') { return }
     foreach ($fix in @(Get-CCNetFixes)) {
         $azione = New-CCNetAzione -Operazione ([string]$fix.operazione) -Parametri $fix.parametri -Motivo ([string]$fix.motivo)

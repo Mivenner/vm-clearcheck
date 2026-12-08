@@ -36,3 +36,11 @@ export function giorno(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
   return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
 }
+
+// Livello della licenza: 'gratis', 'casa' o 'tecnico' (deciso in Rust). Senza stato si e' Gratis.
+export const livello = (stato) => stato?.livello ?? 'gratis';
+const ORDINE = ['gratis', 'casa', 'tecnico'];
+export const almeno = (stato, minimo) => ORDINE.indexOf(livello(stato)) >= ORDINE.indexOf(minimo);
+// La home: Gratis ha il percorso guidato, Casa e Tecnico le tessere (il passo si chiama sempre 'tecnico').
+export const passoHome = (stato) => (almeno(stato, 'casa') ? 'tecnico' : 'benvenuto');
+export const titoloHome = (stato) => (livello(stato) === 'casa' ? 'Strumenti' : 'Home tecnico');
