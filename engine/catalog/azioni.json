@@ -313,7 +313,7 @@
   },
   {
     "id": "lentezza-app-in-background",
-    "modulo": "programmi",
+    "modulo": "prestazioni",
     "titolo": "Blocca le app del Microsoft Store in background",
     "spiegazione": "Le app del Microsoft Store (per esempio Posta, Calendario) non lavorano più in background: smettono di ricevere notifiche e di sincronizzarsi finché non le apri. Su Windows 11 l'effetto può essere limitato.",
     "livello": "avanzata",
@@ -325,7 +325,9 @@
       "tipo": "DWord"
     },
     "bloccata_da": [],
-    "sintomi": [],
+    "sintomi": [
+      "lentezza"
+    ],
     "riavvio": false
   },
   {
@@ -883,5 +885,140 @@
       "internet"
     ],
     "riavvio": true
+  },
+  {
+    "id": "prestazioni-effetti-visivi-animazione-finestre",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'animazione delle finestre",
+    "spiegazione": "Le finestre si aprono e si chiudono senza effetto di zoom, e il computer risponde più in fretta. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+      "nome": "MinAnimate",
+      "valore": "0",
+      "tipo": "String"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-barra-applicazioni",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva le animazioni della barra delle applicazioni",
+    "spiegazione": "La barra delle applicazioni non anima più i pulsanti. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "TaskbarAnimations",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-anteprima-desktop",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'anteprima del desktop",
+    "spiegazione": "Passando il mouse sul bordo della barra non si vede più il desktop in trasparenza. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\DWM",
+      "nome": "EnableAeroPeek",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-selezione-trasparente",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva la selezione trasparente",
+    "spiegazione": "Il rettangolo di selezione delle icone diventa semplice, senza trasparenza. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "ListviewAlphaSelect",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-widget",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva i widget della barra",
+    "spiegazione": "Toglie il pulsante dei widget (meteo e notizie) e il processo che lo accompagna. Su alcune versioni di Windows 11 Windows blocca questa modifica e il pulsante resta.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "TaskbarDa",
+      "valore": 0,
+      "tipo": "DWord",
+      "build_minima": 22000
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-copilot",
+    "modulo": "prestazioni",
+    "titolo": "Nascondi il pulsante Copilot",
+    "spiegazione": "Toglie il pulsante Copilot dalla barra delle applicazioni.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "ShowCopilotButton",
+      "valore": 0,
+      "tipo": "DWord",
+      "build_minima": 22000
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-bing-start",
+    "modulo": "prestazioni",
+    "titolo": "Ricerca di Start solo sul computer",
+    "spiegazione": "La ricerca dal menu Start non interroga più Bing su Internet, quindi è più rapida.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+      "nome": "BingSearchEnabled",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
   }
 ]
