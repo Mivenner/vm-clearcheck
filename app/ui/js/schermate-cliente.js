@@ -3,6 +3,7 @@
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
 import { attesa, FRASI_RETE } from './attesa.js';
+import { conAssistente } from './assistente.js';
 import { el, svg, mostra } from './dom.js';
 import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
@@ -133,16 +134,13 @@ export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'but
 
 function schermataBenvenuto(ctx) {
   return el('section', { class: 'schermata benvenuto' },
-    el('div', { class: 'mike' },
-      el('img', { class: 'avatar', src: 'img/avatar.png', alt: 'Mike', width: 220 }),
-      el('div', { class: 'fumetto' },
-        el('p', {}, 'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.'))),
-    el('div', { class: 'azioni' },
-      bottone('Iniziamo', () => {
-        ctx.dati = {};
-        vaiA(ctx, 'misura');
-      }),
-      bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario piccolo' })));
+    conAssistente(ctx, 'benvenuto',
+      el('div', { class: 'azioni' },
+        bottone('Iniziamo', () => {
+          ctx.dati = {};
+          vaiA(ctx, 'misura');
+        }),
+        bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario piccolo' }))));
 }
 
 // ---------------------------------------------------------------- misura ----------------------------------------
@@ -151,9 +149,10 @@ function schermataMisura(ctx) {
   const barra = barraAvanzamento({ etichetta: 'Misura del PC' });
   const esito = el('div', { class: 'esito' });
   const sezione = el('section', { class: 'schermata misura' },
-    el('h1', {}, 'Misuro il PC'),
-    attesa('Sto misurando il PC (circa un minuto)...'),
-    barra.nodo, esito);
+    conAssistente(ctx, 'misura',
+      el('h1', {}, 'Misuro il PC'),
+      attesa('Sto misurando il PC (circa un minuto)...'),
+      barra.nodo, esito));
 
   const inizio = Date.now();
   // Fino al 95% in 70 secondi; il 100% arriva solo con la risposta del motore.
@@ -202,6 +201,7 @@ const siNo = (d) => d.tipo === 'si-no' || !(d.opzioni?.length);
 
 function schermataColloquio(ctx) {
   const sezione = el('section', { class: 'schermata colloquio' });
+  const mostraQui = (...figli) => sostituisci(sezione, conAssistente(ctx, 'colloquio', ...figli));
   const d = ctx.dati;
   d.risposte ??= {};
   d.indice ??= 0;
@@ -256,7 +256,7 @@ function schermataColloquio(ctx) {
 
   function disegna() {
     const domanda = d.domande[d.indice];
-    sostituisci(sezione,
+    mostraQui(
       el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
       el('h1', {}, domanda.testo),
       domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
@@ -267,11 +267,11 @@ function schermataColloquio(ctx) {
   }
 
   async function carica() {
-    sostituisci(sezione, attesa('Preparo le domande...'));
+    mostraQui(attesa('Preparo le domande...'));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'colloquio')) return;
     if (!r.ok) {
-      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
       return;
     }
     d.domande = Array.isArray(r.dati) ? r.dati : [];
@@ -366,6 +366,8 @@ function schedaRete(ctx) {
 export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ctx, 'applico') } = {}) {
   const d = ctx.dati;
   const sezione = el('section', { class: `schermata piano piano-${modalita}` });
+  // Solo il passo guidato ha l'assistente: il Tecnico resta con la sua scheda unica.
+  const mostraQui = (...figli) => sostituisci(sezione, modalita === 'cliente' ? conAssistente(ctx, 'piano', ...figli) : figli);
 
   function disegna() {
     const piano = d.piano;
@@ -410,7 +412,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
     });
     aggiorna();
     const internet = (d.profilo?.sintomi ?? []).includes(SINTOMO_INTERNET);
-    sostituisci(sezione,
+    mostraQui(
       el('h1', {}, 'Ecco cosa posso sistemare'),
       errore ? riquadroErrore(errore) : null,
       piano.length
@@ -424,12 +426,12 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
   }
 
   async function carica() {
-    sostituisci(sezione, attesa('Preparo il piano...'));
+    mostraQui(attesa('Preparo il piano...'));
     const passo = ctx.flusso.stato.passo;
     const r = await chiedi({ tipo: 'piano', profilo: d.profilo ?? PROFILO_VUOTO });
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
-      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
       return;
     }
     const voci = Array.isArray(r.dati) ? r.dati : [];
