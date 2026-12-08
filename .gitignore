@@ -8,3 +8,8 @@ vmcc-privata.key
 *.lic
 # Unica eccezione: la licenza di prova dei test del motore, firmata con una chiave usa e getta (non quella vera).
 !/tests/fixtures/tecnico-prova.lic
+# Certificati di firma del codice: mai nel repository.
+*.pfx
+*.p12
+*.cer
+*.crt

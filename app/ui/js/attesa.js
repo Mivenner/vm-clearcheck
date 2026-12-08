@@ -20,6 +20,17 @@ export const FRASI_RETE = [
   'Sto provando il router, i server dei nomi (DNS) e Internet uno alla volta.',
 ];
 
+// Per le riparazioni lunghe (DISM, SFC): durano molto e non vanno interrotte.
+export const FRASI_RIPARA = [
+  "La riparazione di Windows e' lenta: di solito servono tra 10 e 30 minuti, a volte di piu'.",
+  'Non spegnere il PC e non chiudere il coperchio: la riparazione va lasciata finire.',
+  "Se la percentuale sembra ferma non e' bloccato: certe fasi sono lunghe.",
+  "Lo sapevi? DISM scarica da Windows Update i file buoni: serve Internet.",
+  'Se e\' un portatile, tienilo collegato alla corrente fino alla fine.',
+  'Lo sapevi? SFC controlla uno per uno i file di sistema e rimette a posto quelli danneggiati.',
+  'Alla fine conviene riavviare il PC: alcune riparazioni valgono dal prossimo avvio.',
+];
+
 const OGNI_MS = 1000;
 const FRASE_OGNI_S = 5;
 

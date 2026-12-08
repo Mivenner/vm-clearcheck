@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VM ClearCheck",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "identifier": "it.vmtechnology.clearcheck",
   "build": {
     "frontendDist": "../ui"
@@ -39,6 +39,7 @@
       "nsis"
     ],
     "publisher": "vm technology",
+    "copyright": "Copyright (c) 2026 vm technology - Mike Venneri",
     "shortDescription": "Controllo e ottimizzazione del PC",
     "windows": {
       "webviewInstallMode": {

@@ -42,7 +42,13 @@ function ConvertTo-CCDword {
     [int]$n
 }
 
-# Esecutore 'registro': parametri { chiave, nome, valore, tipo: 'DWord'|'String' }.
+# Numero di build di Windows; nei test si forza con $script:CCBuildFinta.
+function Get-CCBuildWindows {
+    if ($null -ne $script:CCBuildFinta) { return [int]$script:CCBuildFinta }
+    [int][Environment]::OSVersion.Version.Build
+}
+
+# Esecutore 'registro': parametri { chiave, nome, valore, tipo: 'DWord'|'String', build_minima? }.
 # Stato = valore attuale oppure $null se il valore non esiste; ripristino di $null = rimozione.
 Register-CCExecutor -Tipo 'registro' -Reversibile $true `
     -GetState {
@@ -60,7 +66,13 @@ Register-CCExecutor -Tipo 'registro' -Reversibile $true `
         $p = $Azione.parametri
         if (-not (Test-Path -LiteralPath $p.chiave)) { $null = New-Item -Path $p.chiave -Force -ErrorAction Stop }
         if ($p.tipo -eq 'String') { $val = [string]$p.valore } else { $val = ConvertTo-CCDword $p.valore }
-        $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
+        try {
+            $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
+        }
+        catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
+            # Alcune versioni di Windows proteggono il valore (per esempio TaskbarDa dei widget).
+            throw "Windows non permette di cambiare questa impostazione su questa versione"
+        }
     } `
     -Restore {
         param($Azione, $Stato)
@@ -75,7 +87,14 @@ Register-CCExecutor -Tipo 'registro' -Reversibile $true `
         if ($p.tipo -eq 'String') { $val = [string]$Stato } else { $val = ConvertTo-CCDword $Stato }
         $null = Set-ItemProperty -LiteralPath $p.chiave -Name $p.nome -Value $val -Type $p.tipo -ErrorAction Stop
     } `
-    -Esiste { param($Azione) $true } `
+    -Esiste {
+        param($Azione)
+        $par = $Azione.parametri
+        if ($null -ne $par -and $par.PSObject.Properties['build_minima']) {
+            if ((Get-CCBuildWindows) -lt [int]$par.build_minima) { return $false }
+        }
+        $true
+    } `
     -IsDone {
         param($Azione, $Stato)
         if ($null -eq $Stato) { return $false }

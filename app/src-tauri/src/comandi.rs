@@ -218,6 +218,28 @@ pub async fn apri_percorso(app: AppHandle, percorso: String) -> Result<(), Strin
     .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))?
 }
 
+/// Collegamenti ammessi per `apri_link`: la UI passa solo l'id, mai un indirizzo.
+const LINK: [(&str, &str); 3] = [
+    ("rescuezilla", "https://rescuezilla.com/download"),
+    ("rufus", "https://rufus.ie/"),
+    ("etcher", "https://etcher.balena.io/"),
+];
+
+fn url_link(id: &str) -> Option<&'static str> {
+    LINK.iter().find(|(i, _)| *i == id).map(|(_, u)| *u)
+}
+
+#[tauri::command]
+pub async fn apri_link(app: AppHandle, id: String) -> Result<(), String> {
+    let url = url_link(&id).ok_or_else(|| "Collegamento non ammesso.".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        con_com(|| app.opener().open_url(url, None::<&str>))
+            .map_err(|e| format!("Non si riesce ad aprire il collegamento: {e}"))
+    })
+    .await
+    .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))?
+}
+
 #[cfg(windows)]
 use motore_client::con_com;
 
@@ -331,6 +353,13 @@ pub fn richiesta_da_json(
         "consigli" => Richiesta::Consigli,
         "avvio" => Richiesta::Avvio,
         "registro" => Richiesta::Registro,
+        "salute" => Richiesta::Salute,
+        "migrazione" => Richiesta::Migrazione {
+            fase: match campi.get("fase") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(campo(&campi, "fase", "un testo", testo)?),
+            },
+        },
         "programmi" => Richiesta::Programmi,
         "pulizia" => Richiesta::Pulizia,
         "sessioni" => Richiesta::Sessioni,
@@ -703,6 +732,18 @@ mod test {
     }
 
     #[test]
+    fn url_link_solo_dalla_lista_fissa() {
+        assert_eq!(
+            url_link("rescuezilla"),
+            Some("https://rescuezilla.com/download")
+        );
+        assert_eq!(url_link("rufus"), Some("https://rufus.ie/"));
+        assert_eq!(url_link("etcher"), Some("https://etcher.balena.io/"));
+        assert_eq!(url_link("https://evil"), None);
+        assert_eq!(url_link(""), None);
+    }
+
+    #[test]
     fn ogni_tipo_diventa_la_sua_richiesta() {
         let semplici = [
             ("versione", Richiesta::Versione),
@@ -713,6 +754,8 @@ mod test {
             ("consigli", Richiesta::Consigli),
             ("avvio", Richiesta::Avvio),
             ("registro", Richiesta::Registro),
+            ("salute", Richiesta::Salute),
+            ("migrazione", Richiesta::Migrazione { fase: None }),
             ("programmi", Richiesta::Programmi),
             ("pulizia", Richiesta::Pulizia),
             ("sessioni", Richiesta::Sessioni),
@@ -724,6 +767,16 @@ mod test {
             );
         }
         let casi = [
+            (
+                json!({"tipo": "migrazione", "fase": "dopo"}),
+                Richiesta::Migrazione {
+                    fase: Some("dopo".into()),
+                },
+            ),
+            (
+                json!({"tipo": "migrazione", "fase": null}),
+                Richiesta::Migrazione { fase: None },
+            ),
             (
                 json!({"tipo": "rete", "completa": true}),
                 Richiesta::Rete { completa: true },

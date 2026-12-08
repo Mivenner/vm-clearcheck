@@ -105,7 +105,8 @@ build normale dell'app non li crea (`bundle.createUpdaterArtifacts` e' `false` i
   misura il PC, fa qualche domanda, propone solo azioni sicure e le applica dopo una conferma (una seconda conferma per
   quelle che non si possono annullare). Alla fine mostra prima/dopo con i numeri e prepara il report.
 - **Tecnico** (solo con una licenza valida): una home con un riquadro per ogni modulo (misura e punteggio, piano completo
-  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico). I dati sono in
+  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico), piu' quattro riquadri
+  della 0.4.0: **Prestazioni**, **Salute dischi**, **Ripara Windows** e **Passaggio a SSD** (vedi [Passaggio a SSD](#passaggio-a-ssd)). I dati sono in
   tabelle: un clic sull'intestazione ordina, un secondo clic inverte. Nel report il nome del tecnico viene dalla
   licenza e non si puo' scrivere a mano; si scrive solo il nome del cliente (massimo 80 caratteri). Resta disponibile
   anche il percorso guidato.
@@ -200,6 +201,8 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `misura` | misura del PC (`-Secondi 30`); salvata in `misure\` solo da amministratore (`salvata: true`) | no |
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
 | `punteggio` | misura e punteggio da 0 a 100 con le penalita' | no |
+| `salute` | stato dei dischi (usura, temperatura, errori) e integrita' di Windows | si' |
+| `migrazione` | assistente per il passaggio a SSD: `-Fase prima` (controlli e passi prima della copia) o `-Fase dopo` (controlli e correzioni dopo); `-Fase` e' facoltativo: senza, il motore sceglie `dopo` se il disco di sistema e' gia' un SSD, altrimenti `prima` | si' |
 | `consigli` | consigli per PC vecchi (disco lento, poca memoria, batteria) | no |
 | `avvio` | programmi e attivita' che partono con il PC | no |
 | `programmi` | programmi installati e app di Windows rimovibili | no |
@@ -247,6 +250,23 @@ leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora.
 
 Gli avvisi del motore (per esempio una misura non salvata, una fonte del piano non disponibile) non finiscono mai su
 stdout fuori dal JSON: sono nel campo `avvisi` della busta.
+
+## Passaggio a SSD
+
+Nella modalita' Tecnico il riquadro **Passaggio a SSD** (comando `migrazione`) accompagna la sostituzione del disco.
+
+- `-Fase` e' facoltativo: senza, il motore sceglie da solo (`dopo` se il disco di sistema e' gia' un SSD, altrimenti `prima`).
+- **Prima** mostra il disco di sistema (tipo, dimensione e spazio usato), i dischi nuovi collegati con il giudizio sulla
+  dimensione (va bene, va bene solo riducendo prima C:, troppo piccolo), la salute del disco vecchio, BitLocker (la chiave
+  di ripristino non si mostra mai), ibernazione e avvio rapido, lo stile di partizione e il tipo di avvio (GPT/UEFI o
+  MBR/BIOS); poi i passi per la copia.
+- **Dopo** controlla che Windows veda il disco di sistema come SSD, il TRIM, l'attivita' di ottimizzazione delle unita',
+  lo spazio non allocato subito dopo C: (con la correzione che allarga C:) e l'allineamento delle partizioni. Le
+  correzioni consigliate (attiva TRIM, allarga C:) sono nel campo `correzioni` e si applicano con `applica`.
+- La copia del disco si fa con **Rescuezilla** da una chiavetta USB di avvio, fuori da Windows: l'app guida i passi ma non copia nulla.
+- L'app non mostra mai la chiave di ripristino di BitLocker e non scarica nulla: Rescuezilla si prepara a parte.
+
+L'elenco delle app dello Store viene da Win11Debloat (licenza MIT): vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Le garanzie
 
@@ -333,3 +353,37 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
 
 **Senza Rust** (per esempio su un PC Windows con "Controllo intelligente delle app", che blocca i programmi compilati in locale): lo script `scripts/nuova-licenza.mjs` fa le stesse cose con il solo Node.js 18+, stesso formato di chiavi e licenze:
 `node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>`, `node scripts/nuova-licenza.mjs emetti ...` (stesse opzioni) e `node scripts/nuova-licenza.mjs chiave-pubblica --chiave <DIR>/vmcc-privata.key` (ristampa la chiave pubblica). La CI controlla che le licenze dello script siano accettate da `nuova-licenza mostra`.
+
+## Licenza
+
+VM ClearCheck e' software libero con licenza [MIT](LICENSE): codice, icone e avatar compresi. La lista delle app dello
+Store viene da Win11Debloat (MIT), vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Le "licenze tecnico" descritte sopra non sono licenze del software: sono solo un file firmato che sblocca la modalita'
+Tecnico nell'app. Il programma resta MIT per tutti.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Ruoli del progetto:
+
+- Autori e revisori (committers and reviewers): [Mike Venneri](https://github.com/Mivenner)
+- Approvazione delle firme (approvers): [Mike Venneri](https://github.com/Mivenner)
+
+Ogni versione firmata viene compilata da GitHub Actions a partire da questo repository e approvata a mano prima della firma.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or
+the person installing or operating it.
+
+In pratica:
+
+- i report e lo storico restano sul PC;
+- in modalita' Tecnico l'app controlla se c'e' una nuova versione leggendo `latest.json` dalle release di GitHub di
+  questo progetto;
+- l'installazione puo' scaricare WebView2 da Microsoft se manca;
+- solo quando l'utente avvia i controlli di rete, l'app contatta il router, il DNS, 1.1.1.1, 8.8.8.8 e alcuni siti noti
+  (Google, Microsoft, Wikipedia, Amazon) per misurare la connessione, senza inviare dati del PC;
+- i collegamenti a Rescuezilla, Rufus e balenaEtcher si aprono nel browser solo se l'utente li sceglie.

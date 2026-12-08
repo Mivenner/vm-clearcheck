@@ -6,7 +6,7 @@ import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
 import { tabella } from '../ui/js/tabella.js';
-import '../ui/js/schermate-tecnico.js';
+import { prestazioniScelte, deveContinuareRiparazione, righeDischi, vociCorrezioniSsd } from '../ui/js/schermate-tecnico.js';
 import { avvia } from '../ui/js/main.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -64,6 +64,9 @@ beforeEach(() => {
     monitora: busta(fx('rete')),
     sessioni: busta(fx('sessioni')),
     report: busta(fx('report')),
+    salute: busta(fx('salute')),
+    migrazione: (r) => Promise.resolve(busta(fx(r.fase === 'dopo' ? 'migrazione-dopo' : 'migrazione-prima'))),
+    apri_link: null,
   };
   invoke = vi.fn(rispondi);
   dialog = { open: vi.fn(), save: vi.fn() };
@@ -202,7 +205,11 @@ describe('schermate tecnico', () => {
     const testi = bottoni(schermo()).map((b) => b.textContent);
     expect(testi).toEqual(expect.arrayContaining([
       'Misura e punteggio', 'Servizi e piano completo', 'Avvio', 'Programmi', 'Pulizia', 'Registro', 'Rete', 'Consigli', 'Report', 'Storico',
+      'Prestazioni', 'Salute dischi', 'Ripara Windows', 'Passaggio a SSD',
     ]));
+    // Le quattro nuove vengono subito dopo Pulizia.
+    const iPulizia = testi.indexOf('Pulizia');
+    expect(testi.slice(iPulizia + 1, iPulizia + 5)).toEqual(['Prestazioni', 'Salute dischi', 'Ripara Windows', 'Passaggio a SSD']);
     bottone('Programmi', schermo()).click();
     expect(ctx.flusso.stato.passo).toBe('tecnico-programmi');
   });
@@ -645,5 +652,300 @@ describe('schermate tecnico', () => {
     vaiA(nuovoCtx(), 'tecnico-report');
     await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna sessione: applica prima qualche modifica.'));
     expect(bottone('Crea il report', schermo())).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------- prestazioni, dischi, riparazione, SSD ---------
+
+const voce = (id, modulo, livello, extra = {}) => ({
+  id, modulo, livello, titolo: `Titolo ${id}`, spiegazione: `Spiegazione ${id}`, annullabile: livello === 'sicura', riavvio: false, ...extra,
+});
+
+const PIANO_PRESTAZIONI = [
+  voce('prestazioni-effetti-visivi-animazione-finestre', 'prestazioni', 'sicura'),
+  voce('prestazioni-widget', 'prestazioni', 'sicura'),
+  voce('prestazioni-piano-energia', 'prestazioni', 'avanzata', { annullabile: true }),
+  voce('lentezza-app-in-background', 'prestazioni', 'avanzata', { annullabile: true }),
+  voce('prestazioni-ibernazione', 'prestazioni', 'avanzata', { annullabile: true }),
+  voce('pulizia-componenti', 'prestazioni', 'avanzata', { annullabile: false }),
+  voce('servizio-diagtrack', 'servizi', 'sicura'),
+];
+
+// La sessione di applica come la scrive il motore: una voce per azione, con id_azione ed esito.
+const sessioneDi = (ids, esito = 'fatto', errore = null) => ({
+  ...fx('applica'),
+  voci: ids.map((id) => ({ id_azione: id, titolo: `Titolo ${id}`, esito, errore, dettaglio: null })),
+});
+
+describe('funzioni delle schermate nuove', () => {
+  it('prestazioni_scelte_sicure_e_piano_energia', () => {
+    const piano = new Map(PIANO_PRESTAZIONI.map((v) => [v.id, v]));
+    const scelte = prestazioniScelte(piano);
+    expect(scelte.sort()).toEqual([
+      'prestazioni-effetti-visivi-animazione-finestre', 'prestazioni-piano-energia', 'prestazioni-widget']);
+    expect(scelte).not.toContain('pulizia-componenti');
+    expect(scelte).not.toContain('prestazioni-ibernazione');
+    expect(scelte).not.toContain('servizio-diagtrack');
+  });
+
+  it('prestazioni_scelte_senza_piano_energia', () => {
+    const piano = new Map([voce('prestazioni-copilot', 'prestazioni', 'sicura')].map((v) => [v.id, v]));
+    expect(prestazioniScelte(piano)).toEqual(['prestazioni-copilot']);
+    expect(prestazioniScelte(new Map())).toEqual([]);
+  });
+
+  it('deve_continuare_riparazione_solo_se_dism_fatto', () => {
+    expect(deveContinuareRiparazione({ ok: true, dati: sessioneDi(['riparazione-dism']) })).toBe(true);
+    expect(deveContinuareRiparazione({ ok: true, dati: sessioneDi(['riparazione-dism'], 'errore', 'Windows Update non raggiungibile') })).toBe(false);
+    expect(deveContinuareRiparazione({ ok: true, dati: sessioneDi(['riparazione-sfc']) })).toBe(false);
+    expect(deveContinuareRiparazione({ ok: false, errori: ['x'] })).toBe(false);
+    expect(deveContinuareRiparazione(undefined)).toBe(false);
+  });
+
+  it('righe_dischi_una_per_disco_con_lo_stato_peggiore', () => {
+    const righe = righeDischi(fx('salute'));
+    expect(righe).toHaveLength(3);
+    expect(righe.map((r) => r.disco)).toEqual(['Samsung SSD 870 EVO 500GB', '<b>x</b>', 'WD Elements 25A2']);
+    expect(righe.map((r) => r.stato)).toEqual(['OK', 'CRIT', 'INFO']);
+    expect(righe[0]).toMatchObject({ tipo: 'SSD', dimensione: 465.8, usura: 4, temperatura: 38 });
+    expect(righe[2]).toMatchObject({ usura: null, temperatura: null });
+    expect(righeDischi(null)).toEqual([]);
+  });
+});
+
+describe('schermate nuove', () => {
+  it('prestazioni_due_gruppi_preselezione_e_applica', async () => {
+    risposte.piano = busta(PIANO_PRESTAZIONI);
+    vaiA(nuovoCtx(), 'tecnico-prestazioni');
+    await vi.waitFor(() => expect(bottone('Applica il profilo prestazioni', schermo())).toBeTruthy());
+    // Niente lettura di un modulo: solo il piano.
+    expect(invoke.mock.calls.filter(([c]) => c === 'motore').map(([, a]) => a.richiesta.tipo)).toEqual(['piano']);
+    const titoli = [...schermo().querySelectorAll('h2')].map((h) => h.textContent);
+    expect(titoli).toEqual(['Profilo prestazioni', 'Pulizia profonda']);
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([
+      ['prestazioni-effetti-visivi-animazione-finestre', true],
+      ['prestazioni-widget', true],
+      ['prestazioni-piano-energia', true],
+      ['lentezza-app-in-background', false],
+      ['prestazioni-ibernazione', false],
+      ['pulizia-componenti', false],
+    ]);
+    expect(schermo().textContent).not.toContain('servizio-diagtrack');
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    caselle.find((c) => c.value === 'pulizia-componenti').checked = true;
+    bottone('Applica il profilo prestazioni', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+    expect(schermo().textContent).toContain("pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti)");
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(schermo().querySelector('.attesa-titolo').textContent).toContain('la pulizia dei componenti richiede 5-15 minuti');
+    concludi(busta(fx('applica')));
+    expect(chiamate('applica')[0].azioni).toEqual([
+      'prestazioni-effetti-visivi-animazione-finestre', 'prestazioni-widget', 'prestazioni-piano-energia', 'pulizia-componenti']);
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+  });
+
+  it('prestazioni_senza_pulizia_componenti_non_ne_parla', async () => {
+    risposte.piano = busta(PIANO_PRESTAZIONI);
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    vaiA(nuovoCtx(), 'tecnico-prestazioni');
+    await vi.waitFor(() => expect(bottone('Applica il profilo prestazioni', schermo())).toBeTruthy());
+    bottone('Applica il profilo prestazioni', schermo()).click();
+    const conferma = schermo().querySelector('.titolo-conferma').textContent;
+    expect(conferma).toContain('Si annullano dallo Storico.');
+    expect(conferma).not.toContain('componenti');
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).not.toContain('pulizia-componenti');
+    const titolo = schermo().querySelector('.attesa-titolo').textContent;
+    expect(titolo).toContain('Creo un punto di ripristino e applico il profilo...');
+    expect(titolo).not.toContain('componenti');
+    concludi(busta(fx('applica')));
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+  });
+
+  it('prestazioni_senza_voci_lo_dice', async () => {
+    risposte.piano = busta([voce('servizio-diagtrack', 'servizi', 'sicura')]);
+    vaiA(nuovoCtx(), 'tecnico-prestazioni');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna azione di prestazioni'));
+  });
+
+  it('salute_dischi_tabella_e_risultati', async () => {
+    vaiA(nuovoCtx(), 'tecnico-dischi');
+    await vi.waitFor(() => expect(schermo().querySelectorAll('table')).toHaveLength(2));
+    expect(chiamate('salute')).toEqual([{ tipo: 'salute' }]);
+    const t = schermo().querySelector('table');
+    expect(colonna(t, 0)).toEqual(['Samsung SSD 870 EVO 500GB', '<b>x</b>', 'WD Elements 25A2']);
+    expect(t.textContent).toContain('CRIT');
+    expect(schermo().textContent).toContain('Il disco si sta guastando: copia subito i dati');
+    expect(schermo().textContent).toContain('Windows ha file di sistema danneggiati');
+    expect(schermo().querySelector('b')).toBeNull();
+  });
+
+  it('salute_dischi_errore_mostra_allarme', async () => {
+    risposte.salute = busta(null, { ok: false, errori: ['Serve il permesso di amministratore.'] });
+    vaiA(nuovoCtx(), 'tecnico-dischi');
+    await vi.waitFor(() => expect(allarme()).toBeTruthy());
+    expect(bottone('Riprova', schermo())).toBeTruthy();
+  });
+
+  it('ripara_windows_dism_poi_sfc', async () => {
+    risposte.applica = (r) => Promise.resolve(busta(sessioneDi(r.azioni)));
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Windows ha file di sistema danneggiati: usa Ripara Windows'));
+    expect(chiamate('salute')).toEqual([{ tipo: 'salute' }]);
+    bottone('Ripara Windows (di solito 20-50 minuti)', schermo()).click();
+    expect(schermo().textContent).toContain("Non si puo' annullare. Non spegnere il PC.");
+    expect(chiamate('applica')).toHaveLength(0);
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(2));
+    expect(chiamate('applica').map((r) => r.azioni)).toEqual([['riparazione-dism'], ['riparazione-sfc']]);
+    await vi.waitFor(() => expect(schermo().querySelectorAll('table')).toHaveLength(2));
+    const tabelle = [...schermo().querySelectorAll('table')];
+    expect(tabelle[0].textContent).toContain('Titolo riparazione-dism');
+    expect(tabelle[1].textContent).toContain('Titolo riparazione-sfc');
+  });
+
+  it('ripara_windows_dism_in_errore_si_ferma', async () => {
+    risposte.applica = (r) => Promise.resolve(busta(sessioneDi(r.azioni, 'errore', 'Windows Update non raggiungibile: collega Internet e riprova')));
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows', schermo())).toBeTruthy());
+    bottone('Ripara Windows', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Mi fermo qui: SFC parte solo dopo un DISM riuscito.'));
+    expect(schermo().textContent).toContain('Windows Update non raggiungibile');
+    expect(chiamate('applica')).toHaveLength(1);
+    expect(schermo().querySelectorAll('table')).toHaveLength(1);
+  });
+
+  it('ripara_windows_annulla_non_chiama', async () => {
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows', schermo())).toBeTruthy());
+    bottone('Ripara Windows', schermo()).click();
+    bottone('Annulla', schermo()).click();
+    expect(chiamate('applica')).toHaveLength(0);
+  });
+
+  it('ssd_prima_controlli_candidati_e_passi', async () => {
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(schermo().querySelector('ol')).toBeTruthy());
+    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione' }]);
+    const passi = schermo().querySelectorAll('ol > li');
+    expect(passi).toHaveLength(5);
+    const apri = bottoni(schermo()).filter((b) => b.textContent === 'Apri la pagina');
+    // I passi con un link sono Rescuezilla e Rufus, come li scrive il motore.
+    expect(apri).toHaveLength(2);
+    expect(passi[0].contains(apri[0])).toBe(true);
+    apri[0].click();
+    expect(invoke).toHaveBeenCalledWith('apri_link', { id: 'rescuezilla' });
+    apri[1].click();
+    expect(invoke).toHaveBeenLastCalledWith('apri_link', { id: 'rufus' });
+    const testo = schermo().textContent;
+    expect(testo).toContain('va bene solo riducendo prima C:');
+    expect(testo).toContain('troppo piccolo');
+    expect(testo).toContain('va bene');
+    expect(testo).toContain('Tieni a portata di mano la chiave di ripristino');
+    expect(schermo().querySelector('b')).toBeNull();
+    expect(bottone('Prima del passaggio', schermo()).getAttribute('aria-pressed')).toBe('true');
+    expect(bottone('Dopo il passaggio', schermo()).getAttribute('aria-pressed')).toBe('false');
+    expect(schermo().querySelectorAll('input[name="scelta"]')).toHaveLength(0);
+  });
+
+  it('ssd_candidato_senza_giudizio_ha_un_trattino', async () => {
+    const dati = fx('migrazione-prima');
+    dati.disco_sistema = null;
+    dati.candidati = [{ numero: 1, modello: 'Disco nuovo', dimensione_gb: 500, giudizio: null }];
+    risposte.migrazione = busta(dati);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(schermo().querySelector('ol')).toBeTruthy());
+    const t = [...schermo().querySelectorAll('table')].find((x) => [...x.querySelectorAll('th')].some((h) => h.textContent === 'Giudizio'));
+    const i = [...t.querySelectorAll('th')].map((h) => h.textContent).indexOf('Giudizio');
+    expect(colonna(t, i)).toEqual(['-']);
+  });
+
+  it('ssd_link_rifiutato_mostra_errore', async () => {
+    risposte.apri_link = new Error('Link non consentito.');
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(bottone('Apri la pagina', schermo())).toBeTruthy());
+    bottone('Apri la pagina', schermo()).click();
+    await vi.waitFor(() => expect(allarme()).toBeTruthy());
+    expect(allarme().textContent).toContain('Link non consentito.');
+  });
+
+  it('ssd_dopo_correzioni_trim_ed_estendi', async () => {
+    risposte.piano = busta([
+      voce('ssd-trim', 'ssd', 'sicura', { annullabile: true }),
+      voce('ssd-estendi-c', 'ssd', 'avanzata', { annullabile: false }),
+      voce('prestazioni-widget', 'prestazioni', 'sicura'),
+    ]);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(schermo().querySelector('ol')).toBeTruthy());
+    bottone('Dopo il passaggio', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
+    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione' }, { tipo: 'migrazione', fase: 'dopo' }]);
+    expect(schermo().querySelector('ol')).toBeNull();
+    expect(schermo().textContent).toContain("C: non usa tutto l'SSD");
+    expect(bottone('Dopo il passaggio', schermo()).getAttribute('aria-pressed')).toBe('true');
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['ssd-trim', true], ['ssd-estendi-c', false]]);
+    caselle[1].checked = true;
+    bottone('Applica le correzioni segnate', schermo()).click();
+    expect(schermo().textContent).toContain("Allargare C: non si puo' annullare. Dura pochi secondi.");
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['ssd-trim', 'ssd-estendi-c']);
+    // Dopo la correzione i controlli della stessa fase si rileggono; l'esito resta visibile.
+    await vi.waitFor(() => expect(chiamate('migrazione')).toHaveLength(3));
+    expect(chiamate('migrazione')[2]).toEqual({ tipo: 'migrazione', fase: 'dopo' });
+    await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
+    expect(schermo().textContent).toContain('Fatto');
+    expect(schermo().textContent).toContain("C: non usa tutto l'SSD");
+  });
+
+  it('ssd_solo_trim_non_parla_di_c', async () => {
+    risposte.migrazione = busta(fx('migrazione-dopo'));
+    risposte.piano = busta([voce('ssd-trim', 'ssd', 'sicura', { annullabile: true })]);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
+    bottone('Applica le correzioni segnate', schermo()).click();
+    const conferma = schermo().querySelector('.titolo-conferma').textContent;
+    expect(conferma).toContain('TRIM si annulla dallo Storico.');
+    expect(conferma).not.toContain('Allargare C:');
+  });
+
+  it('ssd_correzioni_unione_di_piano_e_controlli', () => {
+    const piano = new Map([['ssd-trim', { id: 'ssd-trim', titolo: 'Dal piano', livello: 'sicura', annullabile: true }]]);
+    expect(vociCorrezioniSsd(piano, [{ id: 'ssd-trim', titolo: 'Dai controlli' }, { id: 'ssd-estendi-c', titolo: 'Estendi C:' }]))
+      .toEqual([
+        { id: 'ssd-trim', titolo: 'Dal piano', livello: 'sicura', annullabile: true },
+        { id: 'ssd-estendi-c', titolo: 'Estendi C:', livello: 'avanzata', annullabile: false },
+      ]);
+    expect(vociCorrezioniSsd(new Map(), undefined)).toEqual([]);
+    expect(vociCorrezioniSsd(new Map(), [{ id: 'altro', titolo: 'x' }])).toEqual([]);
+  });
+
+  it('ssd_dopo_correzioni_dai_controlli_senza_piano', async () => {
+    risposte.migrazione = busta(fx('migrazione-dopo'));
+    risposte.piano = busta([]);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
+    const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['ssd-trim', true], ['ssd-estendi-c', false]]);
+    expect(schermo().textContent).toContain("Attiva TRIM sull'SSD");
+    bottone('Applica le correzioni segnate', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
+    expect(chiamate('applica')[0].azioni).toEqual(['ssd-trim']);
+  });
+
+  it('ssd_fase_dal_motore_apre_dopo', async () => {
+    risposte.migrazione = busta({ ...fx('migrazione-dopo'), correzioni: [] });
+    risposte.piano = busta([]);
+    vaiA(nuovoCtx(), 'tecnico-ssd');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna correzione da applicare'));
+    expect(bottone('Dopo il passaggio', schermo()).getAttribute('aria-pressed')).toBe('true');
   });
 });

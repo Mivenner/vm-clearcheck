@@ -51,6 +51,26 @@ Describe 'CLI errori dello strumento' {
         $r.Codice | Should -Be 3
         ($r.Testo | ConvertFrom-Json).ok | Should -BeFalse
     }
+    It 'salute e migrazione sono comandi riconosciuti' {
+        . (Join-Path $PSScriptRoot 'Supporto.ps1')
+        foreach ($c in 'salute', 'migrazione') {
+            $r = Invoke-CCCli -Argomenti @('-Comando', $c)
+            $j = $r.Testo | ConvertFrom-Json
+            ($j.errori -join ' ') | Should -Not -Match 'Comando sconosciuto'
+            if (Test-SupportoAdmin) { $r.Codice | Should -BeIn 0, 1, 2 -Because $r.Testo }
+            else {
+                $r.Codice | Should -Be 3
+                ($j.errori -join ' ') | Should -Match 'diritti di amministratore'
+            }
+        }
+    }
+    It '-Fase non valida esce con 3 e una busta' {
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'migrazione', '-Fase', 'boh')
+        $r.Codice | Should -Be 3
+        $j = $r.Testo | ConvertFrom-Json
+        $j.ok | Should -BeFalse
+        ($j.errori -join ' ') | Should -Match '-Fase non valido'
+    }
     It 'un id di sessione non valido esce con 3 (ripristina, report, misura-dopo)' {
         foreach ($c in 'ripristina', 'report', 'misura-dopo') {
             $r = Invoke-CCCli -Argomenti @('-Comando', $c, '-Sessione', '..\..\boh')

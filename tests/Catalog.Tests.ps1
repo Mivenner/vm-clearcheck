@@ -186,3 +186,40 @@ Describe 'Azioni sicure non reversibili' {
         { Assert-CCAzione -Azione (New-TestCatAzione -Id 'nr-1' -Tipo 'test-cat-nr') } | Should -Throw
     }
 }
+
+Describe 'Moduli prestazioni e build minima' {
+    It 'i moduli prestazioni, riparazione e ssd sono validi' {
+        foreach ($m in 'prestazioni', 'riparazione', 'ssd') {
+            $a = New-TestCatAzione -Id ('mod-' + $m)
+            $a.modulo = $m
+            { Assert-CCAzione -Azione $a } | Should -Not -Throw
+        }
+    }
+    It 'build_minima nasconde l azione sotto quella build' {
+        $a = [pscustomobject]@{
+            id = 'bm-1'; modulo = 'prestazioni'; titolo = 'x'; spiegazione = 'x'; livello = 'sicura'; tipo = 'registro'
+            parametri = [pscustomobject]@{ chiave = 'HKCU:\Software\VMClearCheckTest\Inesistente'; nome = 'Val'; valore = 0; tipo = 'DWord'; build_minima = 22000 }
+            bloccata_da = @(); sintomi = @('lentezza'); riavvio = $false
+        }
+        try {
+            InModuleScope VMClearCheck { $script:CCBuildFinta = 19045 }
+            (Get-CCVerificaAzione -Azione $a).Applicabile | Should -BeFalse
+            InModuleScope VMClearCheck { $script:CCBuildFinta = 22631 }
+            (Get-CCVerificaAzione -Azione $a).Applicabile | Should -BeTrue
+        }
+        finally {
+            InModuleScope VMClearCheck { $script:CCBuildFinta = $null }
+        }
+    }
+    It 'le azioni prestazioni del catalogo sono valide' {
+        $c = @(Get-CCCatalog)
+        foreach ($id in 'prestazioni-effetti-visivi-animazione-finestre', 'prestazioni-effetti-visivi-barra-applicazioni',
+            'prestazioni-effetti-visivi-anteprima-desktop', 'prestazioni-effetti-visivi-selezione-trasparente',
+            'prestazioni-widget', 'prestazioni-copilot', 'prestazioni-bing-start') {
+            $x = @($c | Where-Object { $_.id -eq $id })
+            $x.Count | Should -Be 1
+            $x[0].modulo | Should -Be 'prestazioni'
+        }
+        { Test-CCCatalogoAzioni -Azioni $c } | Should -Not -Throw
+    }
+}

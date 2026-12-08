@@ -324,6 +324,31 @@ function New-CCReport {
         [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo 'Prova rapida della rete' -Messaggio "Problemi gravi: $cr. Avvisi: $av."))
     }
 
+    # Dischi (solo nel report tecnico): una lettura fallita non ferma il report.
+    if (-not $Semplice) {
+        $dischi = @()
+        try { $dischi = @((Get-CCSaluteDischi -SoloDischi).dischi | Where-Object { $null -ne $_ }) } catch { $dischi = @() }
+        if ($dischi.Count -gt 0) {
+            [void]$sb.Append('<h2>Dischi</h2>' + "`n")
+            [void]$sb.Append("<div class='tblwrap'><table><tr><th>Disco</th><th>Tipo</th><th>Stato</th><th>Usura</th><th>Temperatura</th></tr>")
+            foreach ($d in $dischi) {
+                $stati = @(@($d.risultati) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.stato })
+                $stato = 'N/D'
+                if ($stati -contains 'CRIT') { $stato = 'Critico' }
+                elseif ($stati -contains 'WARN') { $stato = 'Attenzione' }
+                elseif ($stati -contains 'OK') { $stato = 'OK' }
+                elseif ($stati -contains 'INFO') { $stato = 'Non comunicato' }
+                $usura = '-'; if ($null -ne $d.usura_pct) { $usura = [string]$d.usura_pct + '%' }
+                $temp = '-'; if ($null -ne $d.temperatura_c) { $temp = [string]$d.temperatura_c + ' &#176;C' }
+                $nome = [string]$d.modello
+                if ($null -ne $d.dimensione_gb) { $nome += ' (' + [string]$d.dimensione_gb + ' GB)' }
+                if ($d.sistema) { $nome += ' - sistema' }
+                [void]$sb.Append("<tr><td>$(ConvertTo-CCHtml $nome)</td><td>$(ConvertTo-CCHtml ([string]$d.tipo))</td><td>$(ConvertTo-CCHtml $stato)</td><td>$(ConvertTo-CCHtml $usura)</td><td>$temp</td></tr>")
+            }
+            [void]$sb.Append('</table></div>' + "`n")
+        }
+    }
+
     # Come annullare
     [void]$sb.Append('<h2>Come annullare</h2>' + "`n")
     if ($Semplice) {

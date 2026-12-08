@@ -243,6 +243,23 @@ Describe 'Programmi installati' {
         @($b.abbandonati).Count | Should -BeGreaterThan 2
     }
 
+    It 'la lista dello Store non contiene app che servono' {
+        $b = Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\bloatware.json')
+        $pacchetti = @($b.store | ForEach-Object { [string]$_.pacchetto })
+        $servono = @('Microsoft.WindowsStore', 'Microsoft.WindowsCalculator', 'Microsoft.Windows.Photos', 'Microsoft.WindowsNotepad',
+            'Microsoft.WindowsTerminal', 'Microsoft.Paint', 'Microsoft.ScreenSketch', 'MSTeams',
+            'MicrosoftCorporationII.QuickAssist', 'Microsoft.MicrosoftStickyNotes')
+        foreach ($v in $servono) { $pacchetti | Should -Not -Contain $v }
+    }
+
+    It 'la lista dello Store contiene le voci aggiunte da Win11Debloat e nessun doppione' {
+        $b = Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\bloatware.json')
+        $pacchetti = @($b.store | ForEach-Object { [string]$_.pacchetto })
+        $pacchetti | Should -Contain 'Clipchamp.Clipchamp'
+        $pacchetti | Should -Contain 'Microsoft.BingSearch'
+        @($pacchetti | Group-Object | Where-Object { $_.Count -gt 1 }).Count | Should -Be 0
+    }
+
     It 'comando programmi della CLI restituisce l inventario' {
         $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando programmi 2>$null
         $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json

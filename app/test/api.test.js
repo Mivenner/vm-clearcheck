@@ -40,6 +40,8 @@ describe('api', () => {
     expect(invoke).toHaveBeenLastCalledWith('apri_percorso', { percorso: 'C:\\x' });
     await api.salvaCopia('o', 'd');
     expect(invoke).toHaveBeenLastCalledWith('salva_copia', { origine: 'o', destinazione: 'd' });
+    await api.apriLink('rescuezilla');
+    expect(invoke).toHaveBeenLastCalledWith('apri_link', { id: 'rescuezilla' });
   });
 
   it('dialoghi', async () => {

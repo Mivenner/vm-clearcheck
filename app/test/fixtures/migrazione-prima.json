@@ -1,0 +1,124 @@
+{
+  "fase": "prima",
+  "disco_sistema": {
+    "numero": 0,
+    "modello": "ST1000LM035-1RK172",
+    "tipo": "HDD",
+    "dimensione_gb": 931.5,
+    "usato_gb": 212.4,
+    "stile": "GPT"
+  },
+  "candidati": [
+    {
+      "numero": 1,
+      "modello": "Crucial MX500 1TB",
+      "dimensione_gb": 931.5,
+      "giudizio": "ok"
+    },
+    {
+      "numero": 2,
+      "modello": "Kingston A400 480GB",
+      "dimensione_gb": 447.1,
+      "giudizio": "riduci"
+    },
+    {
+      "numero": 3,
+      "modello": "<b>x</b>",
+      "dimensione_gb": 111.8,
+      "giudizio": "piccolo"
+    }
+  ],
+  "controlli": [
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Disco di sistema",
+      "stato": "INFO",
+      "messaggio": "ST1000LM035-1RK172 (HDD), 931.5 GB, di cui 212.4 GB usati",
+      "dettagli": "Lo spazio usato comprende tutte le partizioni del disco.",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Disco nuovo: Crucial MX500 1TB (931.5 GB)",
+      "stato": "OK",
+      "messaggio": "Va bene: e' grande almeno quanto il disco vecchio",
+      "dettagli": "",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Disco nuovo: Kingston A400 480GB (447.1 GB)",
+      "stato": "WARN",
+      "messaggio": "Va bene solo riducendo prima la partizione C:",
+      "dettagli": "Il disco nuovo e' piu' piccolo del vecchio ma contiene i dati usati: prima della copia va ridotta C:.",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Disco nuovo: <b>x</b> (111.8 GB)",
+      "stato": "WARN",
+      "messaggio": "Troppo piccolo: non ci stanno i dati del disco vecchio",
+      "dettagli": "",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Salute del disco: ST1000LM035-1RK172",
+      "stato": "OK",
+      "messaggio": "Il disco e' in buona salute",
+      "dettagli": "temperatura 36 gradi, 18200 ore di accensione",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "BitLocker",
+      "stato": "WARN",
+      "messaggio": "Tieni a portata di mano la chiave di ripristino: dopo la copia Windows potrebbe chiederla",
+      "dettagli": "La chiave si trova nell'account Microsoft del cliente (aka.ms/myrecoverykey), su un foglio stampato o in un file salvato quando BitLocker e' stato attivato.",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Ibernazione o avvio rapido",
+      "stato": "WARN",
+      "messaggio": "Prima della copia spegni il PC completamente (Maiusc + Arresta)",
+      "dettagli": "Con l'avvio rapido Windows non si spegne del tutto e Rescuezilla trova il disco \"in uso\".",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Partizioni e avvio",
+      "stato": "INFO",
+      "messaggio": "GPT con avvio UEFI",
+      "dettagli": "Rescuezilla copia il disco cosi' com'e': non serve cambiare niente.",
+      "azione": ""
+    }
+  ],
+  "passi": [
+    {
+      "n": 1,
+      "testo": "Scarica Rescuezilla (gratuito). In alternativa va bene lo strumento gratuito del produttore dell'SSD.",
+      "link": "rescuezilla"
+    },
+    {
+      "n": 2,
+      "testo": "Scrivi il file ISO di Rescuezilla su una chiavetta USB con Rufus o balenaEtcher. Tutto quello che c'e' sulla chiavetta viene cancellato.",
+      "link": "rufus"
+    },
+    {
+      "n": 3,
+      "testo": "Collega il nuovo SSD, spegni il PC completamente (Maiusc + Arresta) e riaccendilo dalla chiavetta: appena si accende premi piu' volte F9 per scegliere da dove avviare.",
+      "link": null
+    },
+    {
+      "n": 4,
+      "testo": "In Rescuezilla scegli 'Clone'. Origine: il disco vecchio (ST1000LM035-1RK172, 931.5 GB). Destinazione: il nuovo SSD. Controlla bene prima di confermare: la destinazione viene cancellata.",
+      "link": null
+    },
+    {
+      "n": 5,
+      "testo": "Spegni, metti l'SSD al posto del disco vecchio (o sceglilo come disco di avvio), avvia Windows e riapri VM ClearCheck: Passaggio a SSD, Dopo il passaggio.",
+      "link": null
+    }
+  ]
+}

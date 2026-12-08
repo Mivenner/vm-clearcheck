@@ -19,7 +19,8 @@ param(
     [string]$Intervallo = '30',
     [string]$Cliente = '',
     [string]$Tecnico = '',
-    [switch]$Semplice
+    [switch]$Semplice,
+    [string]$Fase = ''
 )
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
@@ -79,6 +80,9 @@ try {
     if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
     $Modalita = $Modalita.ToLowerInvariant()
     if (@('cliente', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente o tecnico)." }
+    # -Fase ammette solo prima o dopo (vuoto = riconoscimento automatico); controllata qui per uscire con 3 e la busta.
+    $Fase = ([string]$Fase).ToLowerInvariant()
+    if (@('', 'prima', 'dopo') -notcontains $Fase) { throw "Parametro -Fase non valido: '$Fase' (usare prima o dopo)." }
     $nSecondi = ConvertTo-CCInteroCli -Nome 'Secondi' -Valore $Secondi
     $nMinuti = ConvertTo-CCInteroCli -Nome 'Minuti' -Valore $Minuti
     $nIntervallo = ConvertTo-CCInteroCli -Nome 'Intervallo' -Valore $Intervallo
@@ -138,6 +142,18 @@ try {
             $el = @(Get-CCOldPcAdvice)
             Write-CCEnvelope -Comando $Comando -Dati $el
             $codice = Get-CCCodiceDiagnosi -Elementi $el
+        }
+        'salute' {
+            if (-not (Test-CCAdmin)) { throw 'Leggere lo stato dei dischi richiede i diritti di amministratore.' }
+            $sal = Get-CCSaluteDischi
+            Write-CCEnvelope -Comando $Comando -Dati $sal
+            $codice = Get-CCCodiceDiagnosi -Elementi @($sal.dischi | ForEach-Object { @($_.risultati) })
+        }
+        'migrazione' {
+            if (-not (Test-CCAdmin)) { throw 'Leggere lo stato dei dischi richiede i diritti di amministratore.' }
+            $mig = Get-CCMigrazione -Fase $Fase
+            Write-CCEnvelope -Comando $Comando -Dati $mig
+            $codice = Get-CCCodiceDiagnosi -Elementi @($mig.controlli)
         }
         'misura-dopo' {
             # Senza -Sessione misura tutte le sessioni in attesa (e' come la lancia l'attivita' programmata).

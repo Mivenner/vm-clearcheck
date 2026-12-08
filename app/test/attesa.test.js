@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { attesa } from '../ui/js/attesa.js';
+import { attesa, FRASI_RIPARA } from '../ui/js/attesa.js';
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
 
@@ -33,5 +33,10 @@ describe('attesa', () => {
     const n = attesa('<b>x</b>', { frasi: ['<i>y</i>'] });
     expect(n.querySelector('b')).toBeNull();
     expect(n.querySelector('i')).toBeNull();
+  });
+
+  it('frasi_ripara_per_le_attese_lunghe', () => {
+    expect(FRASI_RIPARA.length).toBeGreaterThanOrEqual(6);
+    expect(FRASI_RIPARA.some((f) => /spegnere|spegni/i.test(f))).toBe(true);
   });
 });

@@ -22,6 +22,8 @@ export const ricaricaLicenza = () => chiama('ricarica_licenza');
 export const motore = (richiesta) => chiama('motore', { richiesta });
 export const importaLicenza = (percorso) => chiama('importa_licenza', { percorso });
 export const apriPercorso = (percorso) => chiama('apri_percorso', { percorso });
+// Solo un id da una lista fissa (rescuezilla, rufus, etcher): l'indirizzo lo sceglie Rust.
+export const apriLink = (id) => chiama('apri_link', { id });
 export const salvaCopia = (origine, destinazione) => chiama('salva_copia', { origine, destinazione });
 
 export const scegliFile = (opzioni = {}) => esegui((t) => t.dialog.open(opzioni));

@@ -313,7 +313,7 @@
   },
   {
     "id": "lentezza-app-in-background",
-    "modulo": "programmi",
+    "modulo": "prestazioni",
     "titolo": "Blocca le app del Microsoft Store in background",
     "spiegazione": "Le app del Microsoft Store (per esempio Posta, Calendario) non lavorano più in background: smettono di ricevere notifiche e di sincronizzarsi finché non le apri. Su Windows 11 l'effetto può essere limitato.",
     "livello": "avanzata",
@@ -325,7 +325,9 @@
       "tipo": "DWord"
     },
     "bloccata_da": [],
-    "sintomi": [],
+    "sintomi": [
+      "lentezza"
+    ],
     "riavvio": false
   },
   {
@@ -883,5 +885,236 @@
       "internet"
     ],
     "riavvio": true
+  },
+  {
+    "id": "prestazioni-effetti-visivi-animazione-finestre",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'animazione delle finestre",
+    "spiegazione": "Le finestre si aprono e si chiudono senza effetto di zoom, e il computer risponde più in fretta. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Control Panel\\Desktop\\WindowMetrics",
+      "nome": "MinAnimate",
+      "valore": "0",
+      "tipo": "String"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-barra-applicazioni",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva le animazioni della barra delle applicazioni",
+    "spiegazione": "La barra delle applicazioni non anima più i pulsanti. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "TaskbarAnimations",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-anteprima-desktop",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'anteprima del desktop",
+    "spiegazione": "Passando il mouse sul bordo della barra non si vede più il desktop in trasparenza. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\DWM",
+      "nome": "EnableAeroPeek",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-effetti-visivi-selezione-trasparente",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva la selezione trasparente",
+    "spiegazione": "Il rettangolo di selezione delle icone diventa semplice, senza trasparenza. Vale dal prossimo accesso.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "ListviewAlphaSelect",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-widget",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva i widget della barra",
+    "spiegazione": "Toglie il pulsante dei widget (meteo e notizie) e il processo che lo accompagna. Su alcune versioni di Windows 11 Windows blocca questa modifica e il pulsante resta.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "TaskbarDa",
+      "valore": 0,
+      "tipo": "DWord",
+      "build_minima": 22000
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-copilot",
+    "modulo": "prestazioni",
+    "titolo": "Nascondi il pulsante Copilot",
+    "spiegazione": "Toglie il pulsante Copilot dalla barra delle applicazioni.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "nome": "ShowCopilotButton",
+      "valore": 0,
+      "tipo": "DWord",
+      "build_minima": 22000
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-bing-start",
+    "modulo": "prestazioni",
+    "titolo": "Ricerca di Start solo sul computer",
+    "spiegazione": "La ricerca dal menu Start non interroga più Bing su Internet, quindi è più rapida.",
+    "livello": "sicura",
+    "tipo": "registro",
+    "parametri": {
+      "chiave": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+      "nome": "BingSearchEnabled",
+      "valore": 0,
+      "tipo": "DWord"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-piano-energia",
+    "modulo": "prestazioni",
+    "titolo": "Usa il piano energia Prestazioni elevate",
+    "spiegazione": "Imposta il piano energia di Windows su Prestazioni elevate: il processore non rallenta per risparmiare corrente e il computer risponde piu' in fretta. Consuma un po' di piu', per questo e' pensato per i computer fissi. Si puo' annullare e torna il piano di prima.",
+    "livello": "avanzata",
+    "tipo": "piano-energia",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-ibernazione",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'ibernazione e libera spazio",
+    "spiegazione": "Elimina il file di ibernazione di Windows, che occupa vari gigabyte sul disco. Attenzione: spegne anche l'avvio rapido e non potrai piu' ibernare il computer. Si puo' annullare e l'ibernazione torna attiva.",
+    "livello": "avanzata",
+    "tipo": "ibernazione",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "ssd-trim",
+    "modulo": "ssd",
+    "titolo": "Attiva TRIM sull'SSD",
+    "spiegazione": "TRIM mantiene veloce l'SSD: dice al disco quali blocchi non servono piu', cosi' non rallenta con il tempo. Di solito e' gia' attivo; se non lo e', lo attiva.",
+    "livello": "sicura",
+    "tipo": "trim",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "pulizia-componenti",
+    "modulo": "prestazioni",
+    "titolo": "Pulisci i componenti di Windows",
+    "spiegazione": "Elimina le vecchie versioni dei file di sistema che Windows tiene dopo gli aggiornamenti. Di solito libera da qualche centinaio di MB a qualche GB. Richiede 5-15 minuti. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "componenti"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "riparazione-dism",
+    "modulo": "riparazione",
+    "titolo": "Ripara l'immagine di Windows (DISM)",
+    "spiegazione": "Controlla e ripara i file di base di Windows scaricando i pezzi mancanti da Windows Update. Richiede 10-30 minuti e serve Internet. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "ripara-dism"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": true
+  },
+  {
+    "id": "riparazione-sfc",
+    "modulo": "riparazione",
+    "titolo": "Controlla e ripara i file di Windows (SFC)",
+    "spiegazione": "Verifica i file di sistema e sostituisce quelli danneggiati. Richiede 10-20 minuti. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "ripara-sfc"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": true
+  },
+  {
+    "id": "ssd-estendi-c",
+    "modulo": "ssd",
+    "titolo": "Estendi C: allo spazio libero del disco",
+    "spiegazione": "Dopo C: c'e' spazio non usato sul disco: C: viene allargato per usarlo tutto. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "estendi-partizione",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
   }
 ]
