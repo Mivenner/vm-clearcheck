@@ -282,3 +282,24 @@
 - [ ] **Step 2:** Edit the README.
 - [ ] **Step 3:** Run `cargo test --workspace` and, in `app`, `npm test`. Both should PASS.
 - [ ] **Step 4:** Commit with `docs: livelli e versione 0.5.0`.
+
+### Task 8: Release hygiene, from the Smart App Control review
+
+These are the parts of the external checklist that apply today. Signing the scripts and dropping `-ExecutionPolicy Bypass` wait for a real certificate (SignPath): they belong to the signing work, not to this plan.
+
+**Files:**
+- Modify:
+  - `packaging/portatile/LEGGIMI.txt`;
+  - `engine/VMClearCheck.psd1` (`ModuleVersion`);
+  - `app/src-tauri/src/stato.rs` (the test `versione_uguale_in_tutti_i_file`);
+  - `.gitignore`.
+
+**Changes:**
+- **LEGGIMI.txt:** new section "Prima di estrarre", placed before "Come si usa". In plain Italian it says that on a zip downloaded from the internet Windows can block the files, so before extracting: right-click the zip, choose Proprieta', tick "Sblocca", then OK. Or, in PowerShell: `Unblock-File .\vm-clearcheck-<versione>-portatile.zip`.
+- **`ModuleVersion`:** set it to `'0.5.0'`. Extend `versione_uguale_in_tutti_i_file` to read `engine/VMClearCheck.psd1` with `include_str!` and assert that it contains `ModuleVersion     = '<VERSIONE>'`. Match the existing spacing, or use a whitespace-tolerant check.
+- **`.gitignore`:** add `dist/` and `*.zip`.
+
+- [ ] **Step 1:** Extend the test. Run `cargo test -p vm-clearcheck versione`. Expected: FAIL, because the psd1 says 0.1.0.
+- [ ] **Step 2:** Make the edits.
+- [ ] **Step 3:** Run `cargo test -p vm-clearcheck versione`. Expected: PASS.
+- [ ] **Step 4:** Commit with `chore: LEGGIMI con lo sblocco dello zip, versione del modulo allineata`.
