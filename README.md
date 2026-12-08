@@ -353,3 +353,37 @@ Le licenze si emettono con lo strumento `nuova-licenza` (`cargo run -p nuova-lic
 
 **Senza Rust** (per esempio su un PC Windows con "Controllo intelligente delle app", che blocca i programmi compilati in locale): lo script `scripts/nuova-licenza.mjs` fa le stesse cose con il solo Node.js 18+, stesso formato di chiavi e licenze:
 `node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>`, `node scripts/nuova-licenza.mjs emetti ...` (stesse opzioni) e `node scripts/nuova-licenza.mjs chiave-pubblica --chiave <DIR>/vmcc-privata.key` (ristampa la chiave pubblica). La CI controlla che le licenze dello script siano accettate da `nuova-licenza mostra`.
+
+## Licenza
+
+VM ClearCheck e' software libero con licenza [MIT](LICENSE): codice, icone e avatar compresi. La lista delle app dello
+Store viene da Win11Debloat (MIT), vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Le "licenze tecnico" descritte sopra non sono licenze del software: sono solo un file firmato che sblocca la modalita'
+Tecnico nell'app. Il programma resta MIT per tutti.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+Ruoli del progetto:
+
+- Autori e revisori (committers and reviewers): [Mike Venneri](https://github.com/Mivenner)
+- Approvazione delle firme (approvers): [Mike Venneri](https://github.com/Mivenner)
+
+Ogni versione firmata viene compilata da GitHub Actions a partire da questo repository e approvata a mano prima della firma.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or
+the person installing or operating it.
+
+In pratica:
+
+- i report e lo storico restano sul PC;
+- in modalita' Tecnico l'app controlla se c'e' una nuova versione leggendo `latest.json` dalle release di GitHub di
+  questo progetto;
+- l'installazione puo' scaricare WebView2 da Microsoft se manca;
+- solo quando l'utente avvia i controlli di rete, l'app contatta il router, il DNS, 1.1.1.1, 8.8.8.8 e alcuni siti noti
+  (Google, Microsoft, Wikipedia, Amazon) per misurare la connessione, senza inviare dati del PC;
+- i collegamenti a Rescuezilla, Rufus e balenaEtcher si aprono nel browser solo se l'utente li sceglie.
