@@ -285,8 +285,18 @@ Describe 'Get-CCOldPcAdvice' {
         $r = @(Get-CCOldPcAdvice)
         foreach ($x in $r) {
             $x.categoria | Should -Be 'PC vecchio'
-            $x.stato | Should -BeIn @('INFO', 'WARN')
+            $x.stato | Should -BeIn @('INFO', 'WARN', 'CRIT')
         }
+    }
+    It 'disco di sistema HDD guasto: CRIT Disco in pericolo e rimando all assistente' {
+        Mock -ModuleName VMClearCheck Get-Partition { [pscustomobject]@{ DiskNumber = 0 } }
+        Mock -ModuleName VMClearCheck Get-PhysicalDisk { [pscustomobject]@{ DeviceId = '0'; MediaType = 'HDD'; HealthStatus = 'Unhealthy' } }
+        $r = @(Get-CCOldPcAdvice)
+        $crit = @($r | Where-Object { $_.titolo -eq 'Disco in pericolo' })
+        $crit.Count | Should -Be 1
+        $crit[0].stato | Should -Be 'CRIT'
+        $crit[0].messaggio | Should -Be 'Copia subito foto e documenti e chiama il tecnico'
+        ($r | Where-Object { $_.titolo -eq 'Disco lento' }).dettagli | Should -Match 'assistente di VM ClearCheck'
     }
 }
 

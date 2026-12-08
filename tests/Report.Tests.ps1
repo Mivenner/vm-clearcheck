@@ -116,6 +116,21 @@ Describe 'New-CCReport' {
         $j = Get-Content -LiteralPath $r.json -Raw -Encoding UTF8 | ConvertFrom-Json
         $j.semplice | Should -BeTrue
     }
+    It 'la sezione Dischi c e solo nel report tecnico' {
+        Mock -ModuleName VMClearCheck Get-CCSaluteDischi {
+            [ordered]@{
+                dischi  = @([pscustomobject]@{ numero = 0; modello = 'Disco <prova>'; tipo = 'SSD'; dimensione_gb = 465.8; sistema = $true; usura_pct = 7; temperatura_c = 38
+                        risultati = @(New-CCResult -Categoria 'Dischi' -Titolo 'Salute' -Stato 'OK' -Messaggio 'ok') })
+                windows = [ordered]@{ danneggiato = $null; messaggio = '' }
+            }
+        }
+        $h = Get-Content -LiteralPath (New-CCReport -Sessione $script:IdRep).html -Raw -Encoding UTF8
+        $h | Should -Match '<h2>Dischi</h2>'
+        $h | Should -Match 'Disco &lt;prova&gt;'
+        $h | Should -Match '7%'
+        $h = Get-Content -LiteralPath (New-CCReport -Sessione $script:IdRep -Semplice).html -Raw -Encoding UTF8
+        $h | Should -Not -Match '<h2>Dischi</h2>'
+    }
     It 'senza la misura dopo il report si fa lo stesso' {
         $id = '20261204-121000-cd34'
         $s = Save-TestSessioneRep -Id $id
