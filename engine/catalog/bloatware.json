@@ -218,6 +218,114 @@
     {
       "pacchetto": "LinkedInforWindows",
       "nome": "LinkedIn"
+    },
+    {
+      "pacchetto": "Clipchamp.Clipchamp",
+      "nome": "Clipchamp (video)"
+    },
+    {
+      "pacchetto": "Microsoft.BingWeather",
+      "nome": "Meteo"
+    },
+    {
+      "pacchetto": "Microsoft.Windows.AIHub",
+      "nome": "AI Hub"
+    },
+    {
+      "pacchetto": "Microsoft.PCManager",
+      "nome": "PC Manager"
+    },
+    {
+      "pacchetto": "Microsoft.MicrosoftPCManager",
+      "nome": "PC Manager"
+    },
+    {
+      "pacchetto": "Microsoft.MicrosoftJournal",
+      "nome": "Journal"
+    },
+    {
+      "pacchetto": "Microsoft.MicrosoftOfficeHub",
+      "nome": "Office (pubblicita' di Microsoft 365)"
+    },
+    {
+      "pacchetto": "Microsoft.MicrosoftSolitaireCollection",
+      "nome": "Solitario"
+    },
+    {
+      "pacchetto": "Microsoft.NetworkSpeedTest",
+      "nome": "Test velocita' rete"
+    },
+    {
+      "pacchetto": "Microsoft.Office.Sway",
+      "nome": "Sway"
+    },
+    {
+      "pacchetto": "Microsoft.PowerAutomateDesktop",
+      "nome": "Power Automate"
+    },
+    {
+      "pacchetto": "Microsoft.WindowsFeedbackHub",
+      "nome": "Hub di Feedback"
+    },
+    {
+      "pacchetto": "MicrosoftCorporationII.MicrosoftFamily",
+      "nome": "Family"
+    },
+    {
+      "pacchetto": "MicrosoftTeams",
+      "nome": "Teams (versione personale)"
+    },
+    {
+      "pacchetto": "Microsoft.BingSearch",
+      "nome": "Ricerca Bing"
+    },
+    {
+      "pacchetto": "MicrosoftCorporationII.Windows365",
+      "nome": "Windows 365"
+    },
+    {
+      "pacchetto": "Microsoft.StartExperiencesApp",
+      "nome": "Suggerimenti nel menu Start"
+    },
+    {
+      "pacchetto": "ACGMediaPlayer",
+      "nome": "ACG Media Player"
+    },
+    {
+      "pacchetto": "ActiproSoftwareLLC",
+      "nome": "Actipro"
+    },
+    {
+      "pacchetto": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
+      "nome": "Photoshop Express"
+    },
+    {
+      "pacchetto": "AutodeskSketchBook",
+      "nome": "SketchBook"
+    },
+    {
+      "pacchetto": "CyberLinkMediaSuiteEssentials",
+      "nome": "CyberLink Media Suite"
+    },
+    {
+      "pacchetto": "DrawboardPDF",
+      "nome": "Drawboard PDF"
+    },
+    {
+      "pacchetto": "OneCalendar",
+      "nome": "One Calendar"
+    },
+    {
+      "pacchetto": "PolarrPhotoEditorAcademicEdition",
+      "nome": "Polarr"
+    },
+    {
+      "pacchetto": "Sidia.LiveWallpaper",
+      "nome": "Live Wallpaper"
+    },
+    {
+      "pacchetto": "WinZipUniversal",
+      "nome": "WinZip"
     }
   ],
   "da_evitare": [
