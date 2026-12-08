@@ -400,6 +400,62 @@ describe('schermate tecnico', () => {
     expect(allarme().textContent).toContain('permesso di amministratore');
   });
 
+  it('applicaIn mostra la fase e Ferma', async () => {
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    risposte.avanzamento_applica = null;
+    risposte.ferma_applica = true;
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    vi.useFakeTimers();
+    try {
+      bottone('Libera spazio', schermo()).click();
+      bottone('Procedi', schermo()).click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(chiamate('applica')).toHaveLength(1);
+      // Il titolo dell'attesa resta quello del modulo, la fase sotto.
+      expect(schermo().querySelector('.attesa-titolo').textContent).toContain('Applico le modifiche scelte');
+      expect(schermo().querySelector('.fase-applica').textContent).toBe('Preparo le modifiche...');
+      expect(bottone('Ferma', schermo())).toBeUndefined();
+      risposte.avanzamento_applica = { fase: 'ripristino', indice: 0, totale: 1, titolo: '', tipo: '' };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(schermo().querySelector('.fase-applica').textContent).toBe('Creo il punto di ripristino...');
+      expect(bottone('Ferma', schermo()).disabled).toBe(false);
+      expect(bottone('Home tecnico', schermo()).disabled).toBe(true);
+      bottone('Ferma', schermo()).click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(invoke.mock.calls.filter(([c]) => c === 'ferma_applica')).toHaveLength(1);
+      expect(schermo().querySelector('.stato-ferma').textContent).toBe('Mi fermo appena finisce la modifica in corso...');
+      concludi(busta(fx('applica')));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(schermo().textContent).toContain('Fatto');
+      expect(schermo().querySelector('.fase-applica')).toBeNull();
+      const letture = invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica').length;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica')).toHaveLength(letture);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tabella esiti: saltato diventa saltata', async () => {
+    const s = fx('applica');
+    s.voci = [
+      { id_azione: 'pulizia-temp-utente', titolo: 'Svuota i file temporanei', esito: 'fatto', errore: null },
+      { id_azione: 'pulizia-cestino', titolo: 'Svuota il Cestino', esito: 'saltato', errore: 'Fermato da te' },
+    ];
+    risposte.applica = busta(s);
+    await apri('tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    bottone('Libera spazio', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+    const tab = [...schermo().querySelectorAll('table')].find((t) => t.textContent.includes('Esito'));
+    const righe = [...tab.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
+    expect(righe.find((r) => r[0] === 'Svuota il Cestino').slice(1, 3)).toEqual(['saltata', 'Fermato da te']);
+    expect(righe.find((r) => r[0] === 'Svuota i file temporanei')[1]).toBe('fatta');
+  });
+
   it('avvio_mostra_parere_e_disattiva_i_segnati', async () => {
     risposte.piano = busta([
       { id: 'avvio-run-macchina-b-x-b', modulo: 'avvio', titolo: 'Non avviare <b>x</b> all\'accensione', livello: 'avanzata', tipo: 'avvio-run', annullabile: true },
@@ -566,6 +622,23 @@ describe('schermate tecnico', () => {
     expect(chiamate('piano')[0]).toEqual({ tipo: 'piano', profilo: { etichette: ['stampa'], sintomi: ['internet'] } });
     expect(schermo().querySelector('.livello')).toBeTruthy();
     expect(schermo().textContent).toContain('sicura');
+  });
+
+  it("piano tecnico mostra le lunghe con l'etichetta", async () => {
+    risposte.piano = busta([
+      voce('prestazioni-widget', 'prestazioni', 'sicura'),
+      voce('riparazione-dism', 'riparazione', 'avanzata', { annullabile: false, lunga: true }),
+    ]);
+    vaiA(nuovoCtx(), 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    bottone('Prepara il piano', schermo()).click();
+    await vi.waitFor(() => expect(schermo().querySelector('.elenco-piano')).toBeTruthy());
+    const righe = [...schermo().querySelectorAll('.elenco-piano li')];
+    expect(righe).toHaveLength(2);
+    expect(righe[0].querySelector('.etichetta-lunga')).toBeNull();
+    const et = righe[1].querySelector('.etichetta-lunga');
+    expect(et).toBeTruthy();
+    expect(et.textContent).toBe("Lunga: fino a un'ora");
   });
 
   it('piano_tecnico_applica_e_mostra_esiti', async () => {
@@ -873,7 +946,8 @@ describe('schermate nuove', () => {
     await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
     expect(chiamate('applica')[0].azioni).not.toContain('pulizia-componenti');
     const titolo = schermo().querySelector('.attesa-titolo').textContent;
-    expect(titolo).toContain('Creo un punto di ripristino e applico il profilo...');
+    expect(titolo).toContain('Applico il profilo prestazioni');
+    expect(titolo).not.toContain('Creo un punto');
     expect(titolo).not.toContain('componenti');
     concludi(busta(fx('applica')));
     await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
@@ -883,6 +957,22 @@ describe('schermate nuove', () => {
     risposte.piano = busta([voce('servizio-diagtrack', 'servizi', 'sicura')]);
     vaiA(nuovoCtx(), 'tecnico-prestazioni');
     await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna azione di prestazioni'));
+  });
+
+  it("prestazioni: la pulizia dei componenti ha l'etichetta Lunga", async () => {
+    risposte.piano = busta(PIANO_PRESTAZIONI.map((v) => (v.id === 'pulizia-componenti' ? { ...v, lunga: true } : v)));
+    vaiA(nuovoCtx(), 'tecnico-prestazioni');
+    await vi.waitFor(() => expect(bottone('Applica il profilo prestazioni', schermo())).toBeTruthy());
+    const tab = [...schermo().querySelectorAll('table')].find((t) => t.textContent.includes('Titolo pulizia-componenti'));
+    const intest = [...tab.querySelectorAll('thead th')].map((th) => th.textContent);
+    const i = intest.indexOf('Durata');
+    expect(i).toBeGreaterThan(-1);
+    const riga = [...tab.querySelectorAll('tbody tr')].find((r) => r.textContent.includes('Titolo pulizia-componenti'));
+    expect(riga.children[i].querySelector('.etichetta-lunga').textContent).toBe("Lunga: fino a un'ora");
+    // Le altre voci non sono lunghe: trattino.
+    const altra = [...schermo().querySelectorAll('tbody tr')].find((r) => r.textContent.includes('Titolo prestazioni-widget'));
+    expect(altra.children[i].querySelector('.etichetta-lunga')).toBeNull();
+    expect(altra.children[i].textContent).toBe('-');
   });
 
   it('salute_dischi_tabella_e_risultati', async () => {
@@ -904,6 +994,15 @@ describe('schermate nuove', () => {
     expect(bottone('Riprova', schermo())).toBeTruthy();
   });
 
+  it("ripara: il bottone ha accanto l'etichetta Lunga", async () => {
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows (di solito 20-50 minuti)', schermo())).toBeTruthy());
+    const b = bottone('Ripara Windows (di solito 20-50 minuti)', schermo());
+    const et = b.parentElement.querySelector('.etichetta-lunga');
+    expect(et).toBeTruthy();
+    expect(et.textContent).toBe("Lunga: fino a un'ora");
+  });
+
   it('ripara_windows_dism_poi_sfc', async () => {
     risposte.applica = (r) => Promise.resolve(busta(sessioneDi(r.azioni)));
     vaiA(nuovoCtx(), 'tecnico-ripara');
@@ -919,6 +1018,25 @@ describe('schermate nuove', () => {
     const tabelle = [...schermo().querySelectorAll('table')];
     expect(tabelle[0].textContent).toContain('Titolo riparazione-dism');
     expect(tabelle[1].textContent).toContain('Titolo riparazione-sfc');
+  });
+
+  it('ripara_windows_ferma_durante_dism_non_avvia_sfc', async () => {
+    let concludi;
+    risposte.applica = (r) => new Promise((ok) => { concludi = () => ok(busta(sessioneDi(r.azioni))); });
+    risposte.avanzamento_applica = { fase: 'modifica', indice: 1, totale: 1, titolo: 'Ripara Windows con DISM', tipo: 'riparazione' };
+    risposte.ferma_applica = true;
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows (di solito 20-50 minuti)', schermo())).toBeTruthy());
+    bottone('Ripara Windows (di solito 20-50 minuti)', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(bottone('Ferma', schermo())).toBeTruthy(), { timeout: 3000 });
+    bottone('Ferma', schermo()).click();
+    await vi.waitFor(() => expect(invoke.mock.calls.filter(([c]) => c === 'ferma_applica')).toHaveLength(1));
+    concludi();
+    await vi.waitFor(() => expect(schermo().textContent).toContain("Fermato da te: SFC non e' partito."));
+    expect(chiamate('applica').map((r) => r.azioni)).toEqual([['riparazione-dism']]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(chiamate('applica')).toHaveLength(1);
   });
 
   it('ripara_windows_dism_in_errore_si_ferma', async () => {

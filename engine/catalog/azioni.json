@@ -1075,7 +1075,8 @@
     "sintomi": [
       "spazio"
     ],
-    "riavvio": false
+    "riavvio": false,
+    "lunga": true
   },
   {
     "id": "riparazione-dism",
@@ -1089,7 +1090,8 @@
     },
     "bloccata_da": [],
     "sintomi": [],
-    "riavvio": true
+    "riavvio": true,
+    "lunga": true
   },
   {
     "id": "riparazione-sfc",
@@ -1103,7 +1105,8 @@
     },
     "bloccata_da": [],
     "sintomi": [],
-    "riavvio": true
+    "riavvio": true,
+    "lunga": true
   },
   {
     "id": "ssd-estendi-c",

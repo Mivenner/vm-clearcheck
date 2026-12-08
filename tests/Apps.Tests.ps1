@@ -206,7 +206,17 @@ Describe 'Programmi installati' {
         $az.Count | Should -Be 1
         $s = Invoke-CCApply -Azioni @($az[0])
         $s.voci[0].esito | Should -Be 'fatto'
-        Should -Invoke Start-Process -ModuleName VMClearCheck -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'C:\VMCC Finto\unins.exe' -and $ArgumentList -eq '/SILENT' -and $Wait }
+        Should -Invoke Start-Process -ModuleName VMClearCheck -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'C:\VMCC Finto\unins.exe' -and $ArgumentList -eq '/SILENT' -and $Wait -and $WindowStyle -eq 'Normal' }
+    }
+
+    It 'disinstalla senza argomenti apre la finestra in primo piano' {
+        Mock -ModuleName VMClearCheck Start-Process { [pscustomobject]@{ ExitCode = 0 } }
+        $az = @(New-CCAppsAzioni -Modalita tecnico -Apps @(Get-TestApp -Nome 'Super Registry Booster'))
+        $solo = [pscustomobject]@{ id = [string]$az[0].parametri.id; nome = 'Senza Argomenti'; disinstalla = '"C:\Programmi\Solo\rimuovi.exe"'; disinstalla_silenziosa = $null }
+        Mock -ModuleName VMClearCheck Find-CCAppPerId -MockWith { $solo }.GetNewClosure()
+        $s = Invoke-CCApply -Azioni @($az[0])
+        $s.voci[0].esito | Should -Be 'fatto'
+        Should -Invoke Start-Process -ModuleName VMClearCheck -Times 1 -Exactly -ParameterFilter { $FilePath -eq 'C:\Programmi\Solo\rimuovi.exe' -and $WindowStyle -eq 'Normal' -and $Wait }
     }
 
     It 'disinstalla: la stringa viene letta con attenzione' {

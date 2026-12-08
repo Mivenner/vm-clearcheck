@@ -9,6 +9,7 @@ import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
 import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
+import { pannelloApplica } from './avanzamento.js';
 
 // Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
 export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
@@ -345,6 +346,11 @@ export function pannelloNonAnnullabili(voci, { procedi, annulla }) {
       bottone('Torna alle scelte', annulla, { class: 'secondario' })));
 }
 
+// Il segno delle azioni che possono durare fino a un'ora: solo nel Tecnico, mai nel percorso guidato.
+export function etichettaLunga(voce) {
+  return voce?.lunga === true ? el('span', { class: 'etichetta-lunga' }, 'Lunga: fino a un\'ora') : null;
+}
+
 function rigaPiano(voce, scelte, modalita, cambia) {
   const id = `voce-${voce.id}`;
   const dettagli = [];
@@ -360,6 +366,7 @@ function rigaPiano(voce, scelte, modalita, cambia) {
     }),
     el('label', { for: id },
       el('span', { class: 'voce-titolo' }, voce.titolo),
+      etichettaLunga(voce),
       el('span', { class: 'voce-spiegazione' }, voce.spiegazione),
       dettagli.length ? el('span', { class: 'voce-dettagli' }, dettagli.join(' - ')) : null),
     modalita === 'tecnico' ? el('span', { class: 'livello' }, voce.livello) : null);
@@ -400,8 +407,9 @@ function schedaRete(ctx) {
 }
 
 // La schermata del piano, anche per la modalita' Tecnico (colonna livello): Task 8 passa { modalita }.
+// guidato: e' il passo `piano` del percorso, a ogni livello: lascia fuori le azioni lunghe (si fanno dal Tecnico).
 // Riusa ctx.dati.piano e ctx.dati.scelte se ci sono (es. dopo un UAC rifiutato).
-export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ctx, 'applico') } = {}) {
+export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo = () => vaiA(ctx, 'applico') } = {}) {
   const d = ctx.dati;
   const sezione = el('section', { class: `schermata piano piano-${modalita}` });
   // Solo il passo guidato ha l'assistente: il Tecnico resta con la sua scheda unica.
@@ -474,7 +482,8 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
     }
     const voci = Array.isArray(r.dati) ? r.dati : [];
     // Sotto Tecnico il percorso guidato mostra solo le azioni sicure: le avanzate si raggiungono dalle tessere.
-    d.piano = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
+    const perLivello = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
+    d.piano = guidato ? perLivello.filter((v) => v.lunga !== true) : perLivello;
     d.avvisiPiano = r.avvisi;
     d.scelte = new Set(d.piano.map((v) => v.id));
     disegna();
@@ -496,11 +505,23 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
 // Una sola applicazione per conferma: d.applicazione tiene la promessa (in corso o gia' riuscita) e una
 // seconda chiamata la restituisce senza richiamare il motore. Se fallisce si toglie, cosi' dal piano si riprova;
 // la conferma nel piano la toglie prima di un'applicazione nuova.
-export function applicaScelte(ctx, opzioni = {}) {
+// onApplicata() parte appena il motore ha risposto all'applica riuscita, prima della misura "dopo": anche per chi
+// si riaggancia a un'applicazione gia' in corso (se il motore ha gia' finito, subito).
+export function applicaScelte(ctx, { onApplicata, ...opzioni } = {}) {
   const d = ctx.dati;
-  if (d.applicazione) return d.applicazione.promessa;
-  const stato = { inCorso: true };
-  stato.promessa = mentreOccupato(eseguiApplica(ctx, opzioni)).then((esito) => {
+  if (d.applicazione) {
+    if (onApplicata) {
+      if (d.applicazione.applicata) onApplicata();
+      else d.applicazione.ascolta.push(onApplicata);
+    }
+    return d.applicazione.promessa;
+  }
+  const stato = { inCorso: true, applicata: false, ascolta: onApplicata ? [onApplicata] : [] };
+  const applicata = () => {
+    stato.applicata = true;
+    for (const f of stato.ascolta.splice(0)) f();
+  };
+  stato.promessa = mentreOccupato(eseguiApplica(ctx, { ...opzioni, applicata })).then((esito) => {
     stato.inCorso = false;
     if (!esito.ok && d.applicazione === stato) delete d.applicazione;
     return esito;
@@ -509,7 +530,7 @@ export function applicaScelte(ctx, opzioni = {}) {
   return stato.promessa;
 }
 
-async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
+async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true, applicata = () => {} }) {
   const d = ctx.dati;
   const richiesta = {
     tipo: 'applica',
@@ -524,6 +545,7 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
   if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
   d.sessione = r.dati;
   d.avvisiApplica = r.avvisi;
+  applicata();
   if (punteggioDopo) {
     const p = await chiedi({ tipo: 'punteggio' });
     if (p.ok) d.punteggioDopo = p.dati;
@@ -534,11 +556,13 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
 
 function schermataApplico(ctx) {
   const barra = barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' });
+  const pannello = pannelloApplica();
   const sezione = el('section', { class: 'schermata applico' },
     el('h1', {}, 'Ci siamo quasi'),
-    attesa('Creo un punto di ripristino e applico le modifiche...'),
+    pannello.nodo,
     barra.nodo);
-  applicaScelte(ctx).then((esito) => {
+  // Il motore ha finito: durante la misura "dopo" niente piu' Ferma ne' fase vecchia. chiudi() resta come rete.
+  applicaScelte(ctx, { onApplicata: () => pannello.finito() }).finally(pannello.chiudi).then((esito) => {
     if (!ancoraSu(ctx, 'applico')) return;
     if (esito.ok) {
       vaiA(ctx, 'prima-dopo');
@@ -598,7 +622,10 @@ function schermataPrimaDopo(ctx) {
   const prima = d.misuraPrima ?? d.punteggioPrima?.misura ?? sessione.misura_prima;
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
-  const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto');
+  // Le modifiche non partite per Ferma non sono fallite: hanno il loro elenco.
+  const fermata = (v) => v.esito === 'saltato' && v.errore === 'Fermato da te';
+  const fermate = (sessione.voci ?? []).filter(fermata);
+  const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto' && !fermata(v));
   const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:'))
     || (dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
     || el('p', {}, 'I numeri del confronto non sono disponibili.');
@@ -617,6 +644,11 @@ function schermataPrimaDopo(ctx) {
       ? el('div', { class: 'fallite' },
         el('p', {}, 'Queste modifiche non sono riuscite:'),
         el('ul', {}, fallite.map((v) => el('li', {}, v.titolo ?? v.id_azione, v.errore ? `: ${v.errore}` : ''))))
+      : null,
+    fermate.length
+      ? el('div', { class: 'fermate' },
+        el('p', {}, "Non sono partite perche' hai premuto Ferma:"),
+        el('ul', {}, fermate.map((v) => el('li', {}, v.titolo ?? v.id_azione))))
       : null,
     sessione.punto_ripristino === false && sessione.punto_ripristino_motivo
       ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${sessione.punto_ripristino_motivo}`)

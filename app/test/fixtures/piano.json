@@ -11,7 +11,8 @@
     "hkcu": true,
     "annullabile": false,
     "file": 1834,
-    "byte": 734003200
+    "byte": 734003200,
+    "lunga": false
   },
   {
     "id": "pulizia-cestino",
@@ -25,7 +26,8 @@
     "hkcu": true,
     "annullabile": false,
     "file": 57,
-    "byte": 212860928
+    "byte": 212860928,
+    "lunga": false
   },
   {
     "id": "popup-suggerimenti-start",
@@ -37,7 +39,8 @@
     "in_evidenza": false,
     "tipo": "registro",
     "hkcu": true,
-    "annullabile": true
+    "annullabile": true,
+    "lunga": false
   },
   {
     "id": "avvio-ritardo-programmi",
@@ -49,7 +52,8 @@
     "in_evidenza": false,
     "tipo": "registro",
     "hkcu": true,
-    "annullabile": true
+    "annullabile": true,
+    "lunga": false
   },
   {
     "id": "servizio-diagtrack",
@@ -61,7 +65,8 @@
     "in_evidenza": false,
     "tipo": "servizio",
     "hkcu": false,
-    "annullabile": true
+    "annullabile": true,
+    "lunga": false
   },
   {
     "id": "rete-flush-dns",
@@ -73,6 +78,20 @@
     "in_evidenza": false,
     "tipo": "rete",
     "hkcu": false,
-    "annullabile": true
+    "annullabile": true,
+    "lunga": false
+  },
+  {
+    "id": "riparazione-sfc",
+    "modulo": "riparazione",
+    "titolo": "Controlla e ripara i file di Windows (SFC)",
+    "spiegazione": "Verifica i file di sistema e sostituisce quelli danneggiati. Richiede 10-20 minuti. Non si puo' annullare.",
+    "livello": "avanzata",
+    "riavvio": true,
+    "in_evidenza": false,
+    "tipo": "manutenzione",
+    "hkcu": false,
+    "annullabile": false,
+    "lunga": true
   }
 ]

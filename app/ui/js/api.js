@@ -24,6 +24,10 @@ export const importaLicenza = (percorso) => chiama('importa_licenza', { percorso
 export const apriPercorso = (percorso) => chiama('apri_percorso', { percorso });
 // Solo un id da una lista fissa (rescuezilla, rufus, etcher): l'indirizzo lo sceglie Rust.
 export const apriLink = (id) => chiama('apri_link', { id });
+// Mentre il motore applica: a che punto e' (null se non c'e' ancora niente da dire) e Ferma tra una modifica e
+// l'altra (false se non c'e' niente da fermare).
+export const avanzamentoApplica = () => chiama('avanzamento_applica');
+export const fermaApplica = () => chiama('ferma_applica');
 export const salvaCopia = (origine, destinazione) => chiama('salva_copia', { origine, destinazione });
 
 export const scegliFile = (opzioni = {}) => esegui((t) => t.dialog.open(opzioni));

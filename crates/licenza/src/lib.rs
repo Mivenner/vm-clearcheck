@@ -164,7 +164,13 @@ pub fn verifica(
     }
     // I permessi decidono il livello: un valore sconosciuto (per esempio un refuso
     // in emissione) non deve dare il livello massimo, la licenza non e' valida.
-    // L'elenco vuoto resta accettato: e' la licenza Tecnico di prima dei livelli.
+    // Anche l'elenco vuoto non e' valido: nessuna licenza reale e' mai stata
+    // emessa senza livello, e un elenco vuoto non dichiara nessun livello.
+    if dati.permessi.is_empty() {
+        return Err(ErroreLicenza::Formato(
+            "permessi mancanti: la licenza non dichiara il livello".into(),
+        ));
+    }
     for p in &dati.permessi {
         if p != "casa" && p != "tecnico" {
             return Err(ErroreLicenza::Formato(format!(
@@ -221,13 +227,12 @@ impl Livello {
     }
 }
 
-/// Livello dai soli `permessi`: "tecnico" (o l'elenco vuoto delle licenze di prima
-/// dei livelli) e' Tecnico, "casa" senza "tecnico" e' Casa. Un permesso sconosciuto
-/// rende la licenza non valida in `verifica`; qui, per dati non verificati, non
-/// concede mai piu' di Casa.
+/// Livello dai soli `permessi`: "tecnico" e' Tecnico, "casa" senza "tecnico" e'
+/// Casa. Permessi vuoti o sconosciuti rendono la licenza non valida in
+/// `verifica`; qui, per dati non verificati, non concedono mai piu' di Casa.
 pub fn livello_di(d: &DatiLicenza) -> Livello {
     let ha = |p: &str| d.permessi.iter().any(|x| x == p);
-    if ha("tecnico") || d.permessi.is_empty() {
+    if ha("tecnico") {
         Livello::Tecnico
     } else {
         Livello::Casa
@@ -591,7 +596,7 @@ mod tests {
 
     #[test]
     fn livello_da_permessi() {
-        assert_eq!(livello_di(&con_permessi(&[])), Livello::Tecnico);
+        assert_eq!(livello_di(&con_permessi(&[])), Livello::Casa);
         assert_eq!(livello_di(&con_permessi(&["tecnico"])), Livello::Tecnico);
         assert_eq!(livello_di(&con_permessi(&["casa"])), Livello::Casa);
         assert_eq!(
@@ -657,10 +662,11 @@ mod tests {
                 "{permessi:?}: {e}"
             );
         }
-        // L'elenco vuoto (licenze di prima dei livelli) resta valido e vale Tecnico.
+        // Anche l'elenco vuoto e' rifiutato: nessuna licenza reale e' mai stata
+        // emessa senza livello.
         let testo = emetti(&SEME, &con_permessi(&[]));
-        let d = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap();
-        assert_eq!(livello_di(&d), Livello::Tecnico);
+        let e = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap_err();
+        assert!(e.to_string().contains("permessi mancanti"), "{e}");
     }
 
     #[test]

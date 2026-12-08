@@ -213,6 +213,9 @@ L'app ha tre livelli di licenza: **Gratis**, **Casa** e **Tecnico**. Lo Storico 
 | Report col nome del tecnico e del cliente, storico di piu' PC | - | - | si' |
 | Uso su PC di clienti | - | no (licenza personale) | si', senza limite |
 
+Le azioni lunghe (DISM, SFC, pulizia dei componenti) non compaiono mai nel percorso guidato. Nelle schermate del Tecnico
+hanno l'etichetta "Lunga: fino a un'ora".
+
 Prezzi e acquisto: in arrivo.
 
 ## La riga di comando
@@ -270,7 +273,11 @@ Con `-Out <guid>` la busta JSON viene scritta, oltre che su stdout, anche in `<c
 (UTF-8 senza BOM). Serve all'app, che lancia il motore con i diritti di amministratore e legge il risultato dal file.
 Il valore deve essere un GUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`): altrimenti il comando esce con 3 e
 `Parametro -Out non valido.` senza fare altro. La cartella `uscite` eredita i permessi della cartella dati (gli utenti
-leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora.
+leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora (un file `.continua`, dopo 24 ore).
+
+Con `applica` e `-Out` il motore scrive anche `uscite\<guid>.avanzamento.json` (fase, N di M, titolo, tipo) e
+`uscite\<guid>.continua`. Chi usa l'app puo' soltanto cancellare `.continua`: cancellarlo ferma la sessione prima della
+modifica successiva. Entrambi i file spariscono a fine sessione.
 
 ### Codici d'uscita
 
@@ -310,6 +317,8 @@ fida del file di sessione: le azioni del catalogo si rileggono dal catalogo e le
 protetti, solo il file hosts di Windows, solo chiavi di registro del catalogo). Prima della prima azione `applica` crea anche un punto di ripristino di Windows; se la protezione del
 sistema e' disattivata o Windows rifiuta (uno ogni 24 ore), la sessione registra `punto_ripristino: false` con il
 motivo e si prosegue: il ripristino di VM ClearCheck resta valido.
+Il punto di ripristino aspetta al massimo 3 minuti; poi la sessione prosegue e le modifiche si annullano comunque dallo Storico.
+"Ferma" non interrompe mai una modifica a meta': la sessione si ferma prima della modifica successiva.
 
 **Cosa non si annulla.** Le app dello Store rimosse (`appx`), i programmi disinstallati (`disinstalla`), la pulizia dei
 file (`pulizia`) e gli azzeramenti di rete (`rete-reset`). Sono segnati "non annullabile" nel report e nello storico.

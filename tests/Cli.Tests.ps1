@@ -185,6 +185,21 @@ Describe 'CLI uscita su file e importa-licenza' {
         Test-Path -LiteralPath $vecchio | Should -BeFalse
         Test-Path -LiteralPath $recente | Should -BeTrue
     }
+    It '-Out tiene i file continua recenti e toglie quelli di oltre 24 ore' {
+        $null = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', [guid]::NewGuid().ToString())
+        $cartella = Join-Path $script:Dati 'uscite'
+        $recente = Join-Path $cartella ([guid]::NewGuid().ToString() + '.continua')
+        $vecchio = Join-Path $cartella ([guid]::NewGuid().ToString() + '.continua')
+        [System.IO.File]::WriteAllText($recente, '')
+        [System.IO.File]::WriteAllText($vecchio, '')
+        (Get-Item -LiteralPath $recente).LastWriteTime = (Get-Date).AddHours(-2)
+        (Get-Item -LiteralPath $vecchio).LastWriteTime = (Get-Date).AddHours(-25)
+        $r = Invoke-CCCli -Argomenti @('-Comando', 'versione', '-Out', [guid]::NewGuid().ToString())
+        $r.Codice | Should -Be 0
+        Test-Path -LiteralPath $recente | Should -BeTrue
+        Test-Path -LiteralPath $vecchio | Should -BeFalse
+        Remove-Item -LiteralPath $recente -Force
+    }
     It 'importa-licenza senza admin esce con 3' {
         if (Test-SupportoAdmin) { Set-ItResult -Skipped -Because 'il test gira da amministratore'; return }
         $r = Invoke-CCCli -Argomenti @('-Comando', 'importa-licenza', '-Licenza', $script:LicenzaProva)

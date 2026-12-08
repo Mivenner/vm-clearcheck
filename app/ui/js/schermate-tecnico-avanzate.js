@@ -7,7 +7,7 @@ import { tabella } from './tabella.js';
 import { apriLink } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import {
-  registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
+  registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu, etichettaLunga,
 } from './schermate-cliente.js';
 import {
   sezioneTecnico, schermataModulo, schermataModuloApplicabile, applicatore, applicaIn, pannelloConferma, caselle,
@@ -46,6 +46,7 @@ function disegnaPrestazioni(_, piano) {
         { titolo: 'Livello', campo: 'livello' },
         { titolo: 'Annullabile', campo: (v) => siNo(v.annullabile) },
         { titolo: 'Riavvio', campo: (v) => siNo(v.riavvio === true) },
+        { titolo: 'Durata', campo: (v) => (v.lunga === true ? 'lunga' : null), testo: (_, v) => etichettaLunga(v) ?? '-' },
         { titolo: 'Spiegazione', campo: 'spiegazione' },
       ], righe)] : [],
     };
@@ -124,6 +125,10 @@ function schermataRipara(ctx) {
       attesaTitolo: 'Riparo Windows con DISM (di solito 10-30 minuti)...', frasi: FRASI_RIPARA, intestazione: 'DISM',
     });
     if (!ancoraSu(ctx, passo)) return;
+    if (r?.fermatoDaTe) {
+      sostituisci(sfc, el('p', { class: 'nota' }, "Fermato da te: SFC non e' partito."));
+      return;
+    }
     if (!deveContinuareRiparazione(r)) {
       if (r.ok) sostituisci(sfc, el('p', { class: 'nota' }, "Mi fermo qui: SFC parte solo dopo un DISM riuscito. Il motivo e' nella colonna Errore."));
       return;
@@ -156,7 +161,7 @@ function schermataRipara(ctx) {
   return sezioneTecnico(ctx, passo, 'Ripara Windows',
     el('p', {}, 'DISM ripara l\'immagine di Windows (scarica i file buoni da Windows Update), poi SFC controlla i file di sistema.'),
     controllo,
-    el('div', { class: 'azioni' }, avvia),
+    el('div', { class: 'azioni' }, avvia, etichettaLunga({ lunga: true })),
     esito);
 }
 
@@ -301,8 +306,8 @@ registraSchermata('tecnico-prestazioni', schermataModuloApplicabile('tecnico-pre
   conferma: (n, ids) => `Applico ${n === 1 ? '1 modifica' : `${n} modifiche`}. Si annullano dallo Storico.${ids.includes(COMPONENTI) ? " La pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti)." : ''}`,
   nota: 'Segnate ci sono le voci consigliate. Gli effetti visivi valgono dal prossimo accesso.',
   attesaTitolo: (ids) => (ids.includes(COMPONENTI)
-    ? 'Creo un punto di ripristino e applico il profilo (la pulizia dei componenti richiede 5-15 minuti)...'
-    : 'Creo un punto di ripristino e applico il profilo...'),
+    ? 'Applico il profilo prestazioni (la pulizia dei componenti richiede 5-15 minuti)'
+    : 'Applico il profilo prestazioni'),
 }));
 registraSchermata('tecnico-dischi', schermataModulo('tecnico-dischi', 'Salute dischi', { tipo: 'salute' }, disegnaDischi, 'Leggo lo stato dei dischi...'));
 registraSchermata('tecnico-ripara', schermataRipara);
