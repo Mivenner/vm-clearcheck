@@ -12,7 +12,8 @@ function aggiorna() {
   if (!body) return;
   if (occupato()) {
     body.setAttribute('data-occupato', '');
-    for (const b of document.querySelectorAll('button:not(:disabled)')) {
+    // Ferma (data-sempre-attivo) resta acceso: serve proprio mentre il motore lavora.
+    for (const b of document.querySelectorAll('button:not(:disabled):not([data-sempre-attivo])')) {
       b.disabled = true;
       b.setAttribute(SEGNO, '');
     }

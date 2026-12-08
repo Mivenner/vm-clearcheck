@@ -469,14 +469,43 @@ function Find-CCReparsePoint {
 }
 
 # Vero se l'elemento ha un proprietario non ammesso, regole proprie o non eredita dalla cartella dati.
+# Con -Consenso (il file uscite\<guid>.continua di un applica in corso) e' ammessa una sola regola propria:
+# Utenti (S-1-5-32-545), Allow, solo Delete (con Synchronize, che .NET aggiunge da se'). Senza quella regola
+# l'app non potrebbe piu' premere "Ferma"; qualsiasi altra regola si toglie come sempre.
 function Test-CCVoceDaSistemare {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string]$Path, [switch]$Consenso)
     try { $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop } catch { return $true }
     $proprietario = [string]$acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
     if ($script:CCProprietariAmmessi -notcontains $proprietario) { return $true }
     if ($acl.AreAccessRulesProtected) { return $true }
-    @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])).Count -gt 0
+    $proprie = @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))
+    if ($proprie.Count -eq 0) { return $false }
+    if (-not $Consenso -or $proprie.Count -ne 1) { return $true }
+    $r = $proprie[0]
+    $diritti = [System.Security.AccessControl.FileSystemRights]
+    $soloDelete = [long]$diritti::Delete
+    $conSync = [long]($diritti::Delete -bor $diritti::Synchronize)
+    $ok = ([string]$r.IdentityReference.Value -eq 'S-1-5-32-545') -and
+        ($r.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow) -and
+        (@($soloDelete, $conSync) -contains [long]$r.FileSystemRights) -and
+        ($r.InheritanceFlags -eq [System.Security.AccessControl.InheritanceFlags]::None) -and
+        ($r.PropagationFlags -eq [System.Security.AccessControl.PropagationFlags]::None)
+    -not $ok
+}
+
+# Vero se l'elemento e' il file del permesso di proseguire di un applica: un file (non una cartella)
+# direttamente in <radice>\uscite, con nome <GUID>.continua.
+function Test-CCFileConsenso {
+    param([Parameter(Mandatory)]$Elemento, [Parameter(Mandatory)][string]$Radice)
+    if ($Elemento.PSIsContainer) { return $false }
+    $nome = [string]$Elemento.Name
+    $suffisso = '.continua'
+    if (-not $nome.EndsWith($suffisso, [System.StringComparison]::Ordinal)) { return $false }
+    if (-not (Test-CCUscitaId -Id $nome.Substring(0, $nome.Length - $suffisso.Length))) { return $false }
+    $cartella = [string][System.IO.Path]::GetDirectoryName([string]$Elemento.FullName)
+    $uscite = (Join-Path $Radice 'uscite').TrimEnd('\')
+    [bool]($cartella.TrimEnd('\') -ieq $uscite)
 }
 
 function Invoke-CCIcacls {
@@ -522,13 +551,15 @@ function Protect-CCDataRoot {
             $elemento = $figlio.FullName
             if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
             if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
-            if (Test-CCVoceDaSistemare -Path $elemento) {
+            # Il file .continua di un applica in corso tiene la sua regola Delete per gli Utenti (il pulsante Ferma).
+            $consenso = Test-CCFileConsenso -Elemento $figlio -Radice $Path
+            if (Test-CCVoceDaSistemare -Path $elemento -Consenso:$consenso) {
                 # /L agisce sull'elemento stesso e mai sulla destinazione di un collegamento; niente /T.
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/setowner', '*S-1-5-32-544', '/L', '/C', '/Q')
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/reset', '/L', '/C', '/Q')
                 if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
                 if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
-                if (Test-CCVoceDaSistemare -Path $elemento) { throw "permessi non sistemati nella cartella dati: $elemento" }
+                if (Test-CCVoceDaSistemare -Path $elemento -Consenso:$consenso) { throw "permessi non sistemati nella cartella dati: $elemento" }
             }
             if ($figlio.PSIsContainer) { $pila.Push($elemento) }
         }
@@ -713,24 +744,35 @@ function Test-CCUscitaId {
     [bool]($Id -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\z')
 }
 
-# Scrive la busta (UTF-8 senza BOM) in uscite\<guid>.json e toglie le uscite vecchie di oltre un'ora.
-function Write-CCUscitaFile {
+# Da amministratore non si scrive ne' si cancella in una radice dati non protetta: uscite potrebbe essere
+# un collegamento o una cartella messa li' da un utente.
+function Assert-CCUsciteScrivibili {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
-    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
-    # Da amministratore non si scrive ne' si cancella in una radice dati non protetta: uscite potrebbe essere
-    # un collegamento o una cartella messa li' da un utente.
+    param()
     if (Test-CCAdmin) {
         $base = Get-CCDataDir -WarningAction SilentlyContinue
         if (-not ($script:CCRadiciProtette.ContainsKey($base) -and $script:CCRadiciProtette[$base])) {
             throw "cartella dati non protetta: nessuna uscita scritta ($base)"
         }
     }
+}
+
+# Scrive la busta (UTF-8 senza BOM) in uscite\<guid>.json e toglie le uscite vecchie di oltre un'ora.
+# I file .continua (il permesso di proseguire di un applica) restano 24 ore: una modifica lunga (DISM) puo'
+# durare piu' di un'ora e un'altra esecuzione con -Out non deve cancellarlo, fingendo un "Ferma".
+function Write-CCUscitaFile {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
+    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    Assert-CCUsciteScrivibili
     $dir = Get-CCCartellaUscite
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
     $limite = (Get-Date).AddHours(-1)
+    $limiteContinua = (Get-Date).AddHours(-24)
     foreach ($vecchio in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue)) {
-        if ($vecchio.LastWriteTime -lt $limite) { Remove-Item -LiteralPath $vecchio.FullName -Force -ErrorAction SilentlyContinue }
+        $soglia = $limite
+        if ($vecchio.Name -like '*.continua') { $soglia = $limiteContinua }
+        if ($vecchio.LastWriteTime -lt $soglia) { Remove-Item -LiteralPath $vecchio.FullName -Force -ErrorAction SilentlyContinue }
     }
     $file = Join-Path $dir ($Id + '.json')
     $tmp = $file + '.tmp'

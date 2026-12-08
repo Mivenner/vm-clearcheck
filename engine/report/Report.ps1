@@ -58,6 +58,7 @@ function Get-CCIconaBase64 {
 function Get-CCVoceEtichetta {
     param($Voce)
     $esito = [string](Get-CCProprieta $Voce 'esito')
+    if ($esito -eq 'saltato') { return 'saltata' }
     if ($esito -ne 'fatto' -and $esito -ne 'in-corso') { return 'non applicata' }
     if (-not [bool](Get-CCProprieta $Voce 'reversibile')) { return 'non annullabile' }
     if ([bool](Get-CCProprieta $Voce 'ripristinata')) { return 'annullata' }

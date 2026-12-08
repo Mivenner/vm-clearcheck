@@ -35,6 +35,28 @@ pub fn esegui_richiesta(
     esecutore.esegui(&args, elevato, out_id.as_deref())
 }
 
+/// Come [`esegui_richiesta`], ma con l'id del lavoro scelto dall'app (per l'avanzamento e il
+/// "Ferma" di un `applica`). Vale solo per i comandi da amministratore.
+pub fn esegui_richiesta_con_id(
+    esecutore: &dyn Esecutore,
+    r: &Richiesta,
+    c: &Contesto,
+    id: &str,
+) -> Result<Esito, ErroreMotore> {
+    if !id_uscita_valido(id) {
+        return Err(ErroreMotore::ParametroNonValido(
+            "id del lavoro non valido.".into(),
+        ));
+    }
+    if !richiede_admin(r) {
+        return Err(ErroreMotore::ParametroNonValido(
+            "l'id del lavoro vale solo per i comandi da amministratore.".into(),
+        ));
+    }
+    let args = argomenti(r, c)?;
+    esecutore.esegui(&args, true, Some(id))
+}
+
 /// `%ProgramData%\VM ClearCheck`. Fuori da Windows (solo per i test): `$PROGRAMDATA/VM ClearCheck`
 /// oppure `/tmp/vmcc/VM ClearCheck`.
 pub fn cartella_dati_predefinita() -> PathBuf {
@@ -97,7 +119,6 @@ pub(crate) fn riga_elevata(
 }
 
 /// Un GUID con i trattini (8-4-4-4-12 cifre esadecimali), come lo vuole `-Out`.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn id_uscita_valido(id: &str) -> bool {
     let gruppi: Vec<&str> = id.split('-').collect();
     gruppi.len() == 5
@@ -384,6 +405,54 @@ mod test {
         assert!(id_uscita_valido(&a) && id_uscita_valido(&b));
         assert_ne!(a, b);
         assert!(!ch[0].0.iter().any(|x| x == "-Out"));
+    }
+
+    fn applica() -> Richiesta {
+        Richiesta::Applica {
+            azioni: vec!["svc.sysmain".into()],
+            profilo: PathBuf::new(),
+            misura_prima: None,
+            elenco: None,
+        }
+    }
+
+    #[test]
+    fn esegui_richiesta_con_id_passa_l_id() {
+        let f = finto();
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        esegui_richiesta_con_id(&f, &applica(), &cliente(), id).unwrap();
+        let ch = f.chiamate.borrow();
+        assert_eq!(ch.len(), 1);
+        assert_eq!(ch[0].0, argomenti(&applica(), &cliente()).unwrap());
+        assert!(ch[0].1);
+        assert_eq!(ch[0].2.as_deref(), Some(id));
+    }
+
+    #[test]
+    fn esegui_richiesta_con_id_non_valido_non_lancia_niente() {
+        let f = finto();
+        for id in ["", "../x", "0f8fad5b-d9cb-469f-a165-70867728950"] {
+            assert_eq!(
+                esegui_richiesta_con_id(&f, &applica(), &cliente(), id),
+                Err(ErroreMotore::ParametroNonValido(
+                    "id del lavoro non valido.".into()
+                ))
+            );
+        }
+        assert!(f.chiamate.borrow().is_empty());
+    }
+
+    #[test]
+    fn esegui_richiesta_con_id_solo_per_admin() {
+        let f = finto();
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        assert_eq!(
+            esegui_richiesta_con_id(&f, &Richiesta::Misura, &cliente(), id),
+            Err(ErroreMotore::ParametroNonValido(
+                "l'id del lavoro vale solo per i comandi da amministratore.".into()
+            ))
+        );
+        assert!(f.chiamate.borrow().is_empty());
     }
 
     #[test]

@@ -35,11 +35,14 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(comandi::Licenza::nuova(stato, chiave_aggiornamenti))
+        .manage(comandi::LavoroApplica::default())
         .invoke_handler(tauri::generate_handler![
             comandi::stato_app,
             comandi::ricarica_licenza,
             comandi::motore,
             comandi::importa_licenza,
+            comandi::avanzamento_applica,
+            comandi::ferma_applica,
             comandi::apri_percorso,
             comandi::apri_link,
             comandi::salva_copia,

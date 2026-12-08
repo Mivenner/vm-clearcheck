@@ -12,13 +12,18 @@ use std::path::PathBuf;
 mod busta;
 mod comandi;
 mod esegui;
+mod lavoro;
 mod quota;
 
 pub use busta::{interpreta, Busta, Esito};
 pub use comandi::{argomenti, richiede_admin, Contesto, Modalita, Richiesta};
-pub use esegui::{cartella_dati_predefinita, esegui_richiesta, Esecutore};
+pub use esegui::{cartella_dati_predefinita, esegui_richiesta, esegui_richiesta_con_id, Esecutore};
 #[cfg(windows)]
 pub use esegui::{con_com, EsecutoreWindows};
+pub use lavoro::{
+    ferma_lavoro, leggi_avanzamento, nuovo_id_lavoro, percorso_avanzamento, percorso_consenso,
+    Avanzamento,
+};
 pub use quota::{quota_argomento, riga_di_comando};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

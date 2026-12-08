@@ -74,7 +74,9 @@ function schermataStorico(ctx) {
     return el('li', { class: 'voce-storico' },
       el('span', { class: 'voce-titolo' }, v.titolo ?? v.id_azione ?? ''),
       stato ? el('span', { class: 'livello' }, stato) : null,
-      !applicata(v) ? el('span', { class: 'nota' }, ` non applicata${v.errore ? `: ${v.errore}` : ''}`) : null,
+      !applicata(v)
+        ? el('span', { class: 'nota' }, `${v.esito === 'saltato' ? ' saltata' : ' non applicata'}${v.errore ? `: ${v.errore}` : ''}`)
+        : null,
       annullabile(v) && applicata(v)
         ? bottone('Annulla', () => conferma(domanda, `Vuoi annullare "${v.titolo ?? v.id_azione}"?`,
           () => ripristina({ tipo: 'ripristina', sessione: s.id, voce: v.id_azione })), { class: 'secondario piccolo' })
