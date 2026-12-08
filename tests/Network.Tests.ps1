@@ -57,7 +57,17 @@ AfterAll {
 
 Describe 'Invoke-CCNetDiagnosi rapida' {
     BeforeAll {
-        $script:Diag = Invoke-CCNetDiagnosi -Siti 'www.github.com', 'www.microsoft.com'
+        # La diagnosi interroga la rete vera (DNS e siti): su un runner CI un
+        # intoppo transitorio di rete puo' far fallire una sezione una volta
+        # sola. Riprova fino a tre volte; se una sezione continua a non
+        # completarsi, il test sotto fallisce comunque con categoria e motivo.
+        $script:Diag = $null
+        foreach ($tentativo in 1..3) {
+            $script:Diag = Invoke-CCNetDiagnosi -Siti 'www.github.com', 'www.microsoft.com'
+            $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
+            if ($na.Count -eq 0) { break }
+            if ($tentativo -lt 3) { Start-Sleep -Seconds 5 }
+        }
     }
     It "nessun 'Controllo non completato'" {
         $na = @($script:Diag.risultati | Where-Object { $_.titolo -eq 'Controllo non completato' })
