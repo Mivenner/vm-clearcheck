@@ -70,7 +70,9 @@ function Get-CCDiscoGiudizio {
             $ris += New-CCResult -Categoria $cat -Titolo $tit -Stato 'WARN' -Messaggio ("Il disco e' molto caldo ({0} gradi)" -f [int]$temp) -Dettagli 'Controlla che le ventole girino e che il PC non sia pieno di polvere.'
         }
     }
-    if ($null -eq $usura -and $null -eq $temp -and $null -eq $errori -and $null -eq $ore) {
+    # Molti controller (USB, RAID) restituiscono tutti zeri invece di niente: anche quello vale "non comunicato".
+    $vuoto = { param($v) ($null -eq $v) -or ([double]$v -eq 0) }
+    if ((& $vuoto $usura) -and (& $vuoto $temp) -and (& $vuoto $errori) -and (& $vuoto $ore)) {
         $ris += New-CCResult -Categoria $cat -Titolo $tit -Stato 'INFO' -Messaggio 'Il disco non comunica il suo stato di salute' -Dettagli 'Succede con i dischi collegati via USB o in RAID: lo stato non si puo'' leggere da qui.'
     }
     elseif ($ris.Count -eq 0) {
@@ -307,6 +309,11 @@ function New-CCMigrazione {
         $usatoNum = [int64]$vecchio
         if ($null -ne $usato -and [int64]$usato -gt 0) { $usatoNum = [int64]$usato }
         foreach ($d in @($dischi | Where-Object { -not $_.sistema })) {
+            # Senza il disco di sistema non c'e' termine di confronto: nessun giudizio (sotto, un solo INFO).
+            if ($null -eq $sistema) {
+                $candidati += [pscustomobject][ordered]@{ numero = $d.numero; modello = $d.modello; dimensione_gb = $d.dimensione_gb; giudizio = $null }
+                continue
+            }
             $giud = Get-CCCandidatoGiudizio -DimensioneVecchio $vecchio -UsatoVecchio $usatoNum -DimensioneNuovo ([int64](Get-CCCampoDisco $d 'dimensione_byte'))
             $candidati += [pscustomobject][ordered]@{ numero = $d.numero; modello = $d.modello; dimensione_gb = $d.dimensione_gb; giudizio = $giud }
             $tit = "Disco nuovo: {0} ({1} GB)" -f $d.modello, $d.dimensione_gb
@@ -316,6 +323,9 @@ function New-CCMigrazione {
                 default { $controlli += New-CCResult -Categoria $cat -Titolo $tit -Stato 'WARN' -Messaggio 'Troppo piccolo: non ci stanno i dati del disco vecchio' }
             }
         }
+        if ($null -eq $sistema -and $candidati.Count -gt 0) {
+            $controlli += New-CCResult -Categoria $cat -Titolo 'Disco nuovo' -Stato 'INFO' -Messaggio 'Non posso confrontare i dischi: disco di sistema non letto'
+        }
         if ($candidati.Count -eq 0) {
             $controlli += New-CCResult -Categoria $cat -Titolo 'Disco nuovo' -Stato 'WARN' -Messaggio 'Collega il nuovo SSD (anche con un adattatore USB)' -Dettagli 'Poi rifai il controllo.'
         }
@@ -323,6 +333,7 @@ function New-CCMigrazione {
         $inPericolo = $false
         if ($null -ne $sistema) {
             $salute = @(Get-CCDiscoGiudizio -Disco $sistema)
+            foreach ($x in $salute) { $x.categoria = $cat }
             $controlli += $salute
             if (@($salute | Where-Object { $_.stato -eq 'CRIT' }).Count -gt 0) {
                 $inPericolo = $true
@@ -375,6 +386,9 @@ function New-CCMigrazione {
         }
         elseif ($ott -eq $true) {
             $controlli += New-CCResult -Categoria $cat -Titolo 'Ottimizzazione unita''' -Stato 'OK' -Messaggio 'L''ottimizzazione automatica e'' accesa: lasciala cosi''' -Dettagli 'Sugli SSD non deframmenta: fa il TRIM.'
+        }
+        else {
+            $controlli += New-CCResult -Categoria $cat -Titolo 'Ottimizzazione unita''' -Stato 'INFO' -Messaggio 'Non ho potuto leggere se l''ottimizzazione automatica e'' accesa' -Dettagli 'Sugli SSD va lasciata accesa: fa il TRIM.'
         }
         # Spazio non allocato e allineamento
         $dim = [int64]0

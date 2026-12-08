@@ -58,6 +58,16 @@ Describe 'Get-CCDiscoGiudizio' {
         $r[0].messaggio | Should -Be 'Il disco non comunica il suo stato di salute'
         @($r | Where-Object { $_.stato -eq 'OK' }).Count | Should -Be 0
     }
+    It 'contatori tutti a zero valgono come non comunicati: INFO e nessun OK' {
+        $r = @(Get-CCDiscoGiudizio -Disco (New-TestDisco @{ usura_pct = 0; temperatura_c = 0; errori_lettura = 0; ore_accensione = 0 }))
+        $r.Count | Should -Be 1
+        $r[0].stato | Should -Be 'INFO'
+    }
+    It 'stato Warning da WARN' {
+        $r = @(Get-CCDiscoGiudizio -Disco (New-TestDisco @{ stato_windows = 'Warning'; usura_pct = 3; temperatura_c = 35 }))
+        @($r | Where-Object { $_.stato -eq 'WARN' }).Count | Should -Be 1
+        @($r | Where-Object { $_.stato -eq 'OK' }).Count | Should -Be 0
+    }
     It 'Healthy con usura 3 e 35 gradi: un solo OK' {
         $r = @(Get-CCDiscoGiudizio -Disco (New-TestDisco @{ usura_pct = 3; temperatura_c = 35 }))
         $r.Count | Should -Be 1
@@ -98,6 +108,7 @@ Describe 'Tipo di disco e DISM CheckHealth' {
         (ConvertFrom-CCDismCheckHealth -Codice 0 -Testo "L'archivio componenti e' riparabile.").danneggiato | Should -BeTrue
         (ConvertFrom-CCDismCheckHealth -Codice 5 -Testo '').danneggiato | Should -BeTrue
         (ConvertFrom-CCDismCheckHealth -Codice $null).danneggiato | Should -BeNullOrEmpty
+        (ConvertFrom-CCDismCheckHealth -Codice 740 -Testo '').danneggiato | Should -BeNullOrEmpty
     }
 }
 
@@ -118,6 +129,23 @@ Describe 'New-CCMigrazione' {
         $m.passi[2].testo | Should -Match 'F9'
         ($m.controlli | Where-Object { $_.titolo -eq 'BitLocker' }).stato | Should -Be 'WARN'
         ($m.controlli | Where-Object { $_.titolo -eq 'Ibernazione o avvio rapido' }).stato | Should -Be 'WARN'
+    }
+    It 'prima senza disco di sistema non giudica i candidati' {
+        $a = New-TestDisco @{ numero = 0; sistema = $false; dimensione_byte = [int64]500GB }
+        $b = New-TestDisco @{ numero = 1; sistema = $false; dimensione_byte = [int64]1TB }
+        $m = New-CCMigrazione -Fase 'prima' -Dati (New-TestDatiMigrazione -Dischi @($a, $b))
+        @($m.candidati).Count | Should -Be 2
+        @($m.candidati | Where-Object { $null -ne $_.giudizio }).Count | Should -Be 0
+        @($m.controlli | Where-Object { $_.messaggio -eq 'Non posso confrontare i dischi: disco di sistema non letto' -and $_.stato -eq 'INFO' }).Count | Should -Be 1
+        @($m.controlli | Where-Object { $_.titolo -like 'Disco nuovo:*' }).Count | Should -Be 0
+    }
+    It 'prima: la salute del disco vecchio sta nella categoria Passaggio a SSD' {
+        $m = New-CCMigrazione -Fase 'prima' -Dati (New-TestDatiMigrazione -Dischi @(New-TestDisco @{ usura_pct = 3; temperatura_c = 35 }))
+        @($m.controlli | Where-Object { $_.categoria -ne 'Passaggio a SSD' }).Count | Should -Be 0
+    }
+    It 'dopo: ottimizzazione non letta da INFO' {
+        $m = New-CCMigrazione -Fase 'dopo' -Dati (New-TestDatiMigrazione -Dischi @(New-TestDisco) -Valori @{ ottimizzazione = $null })
+        ($m.controlli | Where-Object { $_.titolo -eq 'Ottimizzazione unita''' }).stato | Should -Be 'INFO'
     }
     It 'prima senza candidati chiede di collegare l SSD' {
         $m = New-CCMigrazione -Fase 'prima' -Dati (New-TestDatiMigrazione -Dischi @(New-TestDisco))
