@@ -19,6 +19,7 @@ import {
 // Pulizia profonda: lunga o che toglie qualcosa, mai segnata da sola.
 const PROFONDA = new Set(['pulizia-componenti', 'prestazioni-ibernazione']);
 const PIANO_ENERGIA = 'prestazioni-piano-energia';
+const COMPONENTI = 'pulizia-componenti';
 
 const vociPrestazioni = (piano) => [...piano.values()].filter((v) => v.modulo === 'prestazioni');
 
@@ -184,10 +185,12 @@ function elencoPassi(passi) {
     errore);
 }
 
-function pannelloCorrezioniSsd(ctx, passo) {
+// Dopo una correzione riuscita ricarica() rilegge i controlli della fase, cosi' TRIM e C: si aggiornano.
+function pannelloCorrezioniSsd(ctx, passo, ricarica) {
   const nodo = el('div', {});
   const ap = applicatore(ctx, passo, {
-    conferma: (n, ids) => `Applico ${n === 1 ? '1 correzione' : `${n} correzioni`}.${ids.includes('ssd-estendi-c') ? " Allargare C: non si puo' annullare." : ''} TRIM si annulla dallo Storico.`,
+    conferma: (n, ids) => `Applico ${n === 1 ? '1 correzione' : `${n} correzioni`}.${ids.includes('ssd-estendi-c') ? " Allargare C: non si puo' annullare. Dura pochi secondi." : ''} TRIM si annulla dallo Storico.`,
+    dopo: () => ricarica(ap.esito),
   });
   async function carica() {
     sostituisci(nodo, attesa('Cerco le correzioni...'));
@@ -212,7 +215,7 @@ function pannelloCorrezioniSsd(ctx, passo) {
   return { nodo, carica };
 }
 
-function disegnaMigrazione(ctx, passo, dati) {
+function disegnaMigrazione(ctx, passo, dati, ricarica) {
   const ds = dati?.disco_sistema;
   const candidati = elenco(dati?.candidati);
   const parti = [
@@ -221,7 +224,7 @@ function disegnaMigrazione(ctx, passo, dati) {
     tabella(colonneRisultati.filter((c) => c.campo !== 'categoria'), elenco(dati?.controlli)),
   ];
   if (dati?.fase === 'dopo') {
-    const correzioni = pannelloCorrezioniSsd(ctx, passo);
+    const correzioni = pannelloCorrezioniSsd(ctx, passo, ricarica);
     parti.push(correzioni.nodo);
     correzioni.carica();
   } else {
@@ -255,16 +258,18 @@ function schermataSsd(ctx) {
   }
 
   // Senza fase decide il motore (Dopo se il disco di sistema e' gia' un SSD); poi la sceglie il tecnico.
-  async function carica(fase) {
-    sostituisci(corpo, attesa('Controllo i dischi...'));
+  // Dopo una correzione l'esito (la tabella delle voci applicate) resta in cima ai controlli riletti.
+  async function carica(fase, esito = null) {
+    sostituisci(corpo, esito, attesa('Controllo i dischi...'));
     const r = await mentreOccupato(chiedi(fase ? { tipo: 'migrazione', fase } : { tipo: 'migrazione' }));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
-      sostituisci(corpo, riquadroErrore(r.errori), bottone('Riprova', () => carica(fase)));
+      sostituisci(corpo, esito, riquadroErrore(r.errori), bottone('Riprova', () => carica(fase)));
       return;
     }
     segna(r.dati?.fase);
-    sostituisci(corpo, riquadroAvvisi(r.avvisi), disegnaMigrazione(ctx, passo, r.dati));
+    const fatta = r.dati?.fase;
+    sostituisci(corpo, esito, riquadroAvvisi(r.avvisi), disegnaMigrazione(ctx, passo, r.dati, (e) => carica(fatta, e)));
   }
 
   carica();
@@ -280,9 +285,11 @@ registraSchermata('tecnico-prestazioni', schermataModuloApplicabile('tecnico-pre
   richiesta: null,
   disegna: disegnaPrestazioni,
   bottoneTesto: 'Applica il profilo prestazioni',
-  conferma: (n) => `Applico ${n === 1 ? '1 modifica' : `${n} modifiche`}. Si annullano dallo Storico; la pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti).`,
+  conferma: (n, ids) => `Applico ${n === 1 ? '1 modifica' : `${n} modifiche`}. Si annullano dallo Storico.${ids.includes(COMPONENTI) ? " La pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti)." : ''}`,
   nota: 'Segnate ci sono le voci consigliate. Gli effetti visivi valgono dal prossimo accesso.',
-  attesaTitolo: 'Creo un punto di ripristino e applico il profilo (la pulizia dei componenti richiede 5-15 minuti)...',
+  attesaTitolo: (ids) => (ids.includes(COMPONENTI)
+    ? 'Creo un punto di ripristino e applico il profilo (la pulizia dei componenti richiede 5-15 minuti)...'
+    : 'Creo un punto di ripristino e applico il profilo...'),
 }));
 registraSchermata('tecnico-dischi', schermataModulo('tecnico-dischi', 'Salute dischi', { tipo: 'salute' }, disegnaDischi, 'Leggo lo stato dei dischi...'));
 registraSchermata('tecnico-ripara', schermataRipara);

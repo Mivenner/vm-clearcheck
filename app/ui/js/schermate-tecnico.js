@@ -182,13 +182,15 @@ export function pannelloConferma(nodo, testoConferma, procedi) {
 }
 
 // Conferma e applicazione delle voci scelte: l'esito resta nel nodo restituito. conferma(n, ids) da' il testo.
-// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco). attesaTitolo e frasi
+// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco). attesaTitolo (testo, o
+// funzione delle voci scelte) e frasi
 // vanno all'attesa (le operazioni lunghe dicono la durata).
 export function applicatore(ctx, passo, { conferma, dopo = () => {}, attesaTitolo = ATTESA_APPLICA, frasi }) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
 
   async function applica(ids) {
-    const r = await applicaIn(ctx, passo, esito, ids, { attesaTitolo, frasi });
+    const titolo = typeof attesaTitolo === 'function' ? attesaTitolo(ids) : attesaTitolo;
+    const r = await applicaIn(ctx, passo, esito, ids, { attesaTitolo: titolo, frasi });
     if (r.ok && ancoraSu(ctx, passo)) dopo();
     return r;
   }
