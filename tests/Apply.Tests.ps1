@@ -285,6 +285,76 @@ Describe 'Punto di ripristino' {
     }
 }
 
+Describe 'Punto di ripristino con limite di tempo' {
+    BeforeAll {
+        $script:PsExe = if ($PSVersionTable.PSEdition -eq 'Core') { (Get-Process -Id $PID).Path } else { 'powershell.exe' }
+        $script:PsWin = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $script:PsWin)) { $script:PsWin = $script:PsExe }
+    }
+    It 'Invoke-CCProcessoConLimite chiude un processo che non finisce' {
+        $inizio = Get-Date
+        $r = $null
+        $t = Measure-Command {
+            $r = InModuleScope VMClearCheck -Parameters @{ Exe = $script:PsWin } {
+                param($Exe)
+                Invoke-CCProcessoConLimite -File $Exe -Argomenti '-NoProfile -Command Start-Sleep -Seconds 60' -Millisecondi 1000
+            }
+        }
+        $r.scaduto | Should -BeTrue
+        @($r.righe).Count | Should -Be 0
+        $t.TotalSeconds | Should -BeLessThan 15
+        Start-Sleep -Milliseconds 500
+        $rimasti = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'pwsh.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like '*Start-Sleep -Seconds 60*' -and $_.CreationDate -gt $inizio })
+        $rimasti.Count | Should -Be 0
+    }
+    It 'Invoke-CCProcessoConLimite restituisce le righe' {
+        $r = InModuleScope VMClearCheck -Parameters @{ Exe = $script:PsWin } {
+            param($Exe)
+            Invoke-CCProcessoConLimite -File $Exe -Argomenti '-NoProfile -Command "''OK''"' -Millisecondi 60000
+        }
+        $r.scaduto | Should -BeFalse
+        $r.righe | Should -Contain 'OK'
+    }
+    It 'Invoke-CCProcessoConLimite non si blocca con tanta uscita' {
+        $r = InModuleScope VMClearCheck -Parameters @{ Exe = $script:PsWin } {
+            param($Exe)
+            Invoke-CCProcessoConLimite -File $Exe -Argomenti '-NoProfile -Command "''x'' * 2MB; ''FINE''"' -Millisecondi 60000
+        }
+        $r.scaduto | Should -BeFalse
+        @($r.righe)[-1] | Should -Be 'FINE'
+    }
+    It 'New-CCRestorePoint oltre il limite' {
+        Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $true; righe = @() } }
+        $r = InModuleScope VMClearCheck { New-CCRestorePoint }
+        $r.ok | Should -BeFalse
+        $r.motivo | Should -Be 'Windows non ha creato il punto di ripristino entro 3 minuti'
+    }
+    It 'New-CCRestorePoint usa 3 minuti' {
+        Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('OK') } }
+        $null = InModuleScope VMClearCheck { New-CCRestorePoint }
+        Should -Invoke Invoke-CCProcessoConLimite -ModuleName VMClearCheck -Times 1 -Exactly -ParameterFilter { $Millisecondi -eq 180000 }
+    }
+    It 'New-CCRestorePoint OK e ERR come prima' {
+        Mock -ModuleName VMClearCheck Test-CCAdmin { $true }
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('OK') } }
+        (InModuleScope VMClearCheck { New-CCRestorePoint }).ok | Should -BeTrue
+        Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('ERR:limite') } }
+        $r = InModuleScope VMClearCheck { New-CCRestorePoint }
+        $r.ok | Should -BeFalse
+        $r.motivo | Should -Be 'limite'
+    }
+    It 'applica prosegue dopo il limite del punto di ripristino' {
+        if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }
+        Mock -ModuleName VMClearCheck New-CCRestorePoint { [pscustomobject]@{ ok = $false; motivo = 'Windows non ha creato il punto di ripristino entro 3 minuti' } }
+        $s = Invoke-CCApply -Azioni @((New-TestAzione 'pr6' 1)) -PuntoRipristino
+        $s.punto_ripristino_motivo | Should -Be 'Windows non ha creato il punto di ripristino entro 3 minuti'
+        $s.voci[0].esito | Should -Be 'fatto'
+    }
+}
+
 Describe 'Id di sessione' {
     It 'Test-CCSessionId accetta solo il formato atteso' {
         Test-CCSessionId -Id '20261204-101500-ab12' | Should -BeTrue

@@ -300,8 +300,8 @@ Register-CCExecutor -Tipo 'disinstalla' -Reversibile $false `
         if (-not $stringa) { $stringa = $a.disinstalla }
         $cmd = ConvertTo-CCComandoDisinstalla -Stringa ([string]$stringa)
         if ($null -eq $cmd -or -not $cmd.File) { throw "Il programma $($a.nome) non ha un programma di rimozione." }
-        if ($cmd.Argomenti) { $proc = Start-Process -FilePath $cmd.File -ArgumentList $cmd.Argomenti -Wait -PassThru -ErrorAction Stop }
-        else { $proc = Start-Process -FilePath $cmd.File -Wait -PassThru -ErrorAction Stop }
+        if ($cmd.Argomenti) { $proc = Start-Process -FilePath $cmd.File -ArgumentList $cmd.Argomenti -WindowStyle Normal -Wait -PassThru -ErrorAction Stop }
+        else { $proc = Start-Process -FilePath $cmd.File -WindowStyle Normal -Wait -PassThru -ErrorAction Stop }
         if ($null -ne $proc -and $null -ne $proc.ExitCode -and @(0, 3010, 1641) -notcontains [int]$proc.ExitCode) {
             throw "La rimozione e' terminata con codice $($proc.ExitCode)."
         }

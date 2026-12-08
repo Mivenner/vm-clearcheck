@@ -65,10 +65,48 @@ function Get-CCAvvisoUtente {
     "Attenzione: il programma e' eseguito dall'utente '$io' ma sul PC e' collegato '$attivo'. Le impostazioni, le app e i file dell'utente (azioni con hkcu) verrebbero cambiati per '$io' e non per '$attivo': per applicarle all'utente giusto, avviare il programma come amministratore da quell'utente."
 }
 
+$script:CCLimitePuntoRipristinoMs = 180000
+
+# Lancia un programma con un limite di tempo. Uscita e errori sono letti in modo asincrono, cosi' un figlio
+# che scrive tanto non resta bloccato. Scaduto il tempo il processo viene chiuso e le righe sono scartate.
+function Invoke-CCProcessoConLimite {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$File,
+        [string]$Argomenti = '',
+        [Parameter(Mandatory)][int]$Millisecondi
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $File
+    $psi.Arguments = $Argomenti
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = New-Object System.Diagnostics.Process
+    $p.StartInfo = $psi
+    $null = $p.Start()
+    $tOut = $p.StandardOutput.ReadToEndAsync()
+    $tErr = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($Millisecondi)) {
+        try { $p.Kill() } catch { $null = $_ }
+        try { $p.Dispose() } catch { $null = $_ }
+        return [pscustomobject]@{ scaduto = $true; righe = @() }
+    }
+    # Fine del processo: si aspetta anche la fine dei flussi (con un tetto, se un nipote tiene aperta la pipe).
+    try { $null = [System.Threading.Tasks.Task]::WaitAll(@($tOut, $tErr), 5000) } catch { $null = $_ }
+    $testo = ''
+    if ($tOut.IsCompleted -and -not $tOut.IsFaulted) { $testo += $tOut.Result }
+    if ($tErr.IsCompleted -and -not $tErr.IsFaulted) { $testo += "`n" + $tErr.Result }
+    try { $p.Dispose() } catch { $null = $_ }
+    $righe = @(($testo -split "[\r\n]+") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    [pscustomobject]@{ scaduto = $false; righe = $righe }
+}
+
 # Punto di ripristino di Windows. Checkpoint-Computer non esiste in PowerShell 7: si passa sempre da Windows PowerShell.
 function New-CCRestorePoint {
     [CmdletBinding()]
-    param()
+    param([int]$Millisecondi = $script:CCLimitePuntoRipristinoMs)
     if (-not (Test-CCAdmin)) { return [pscustomobject]@{ ok = $false; motivo = 'servono i diritti di amministratore' } }
     $copione = @'
 $w = $null
@@ -81,8 +119,9 @@ catch { 'ERR:' + $_.Exception.Message }
     $cod = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($copione))
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $exe)) { $exe = 'powershell.exe' }
-    $out = & $exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $cod 2>&1
-    $righe = @($out | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $r = Invoke-CCProcessoConLimite -File $exe -Argomenti "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $cod" -Millisecondi $Millisecondi
+    if ($r.scaduto) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha creato il punto di ripristino entro 3 minuti' } }
+    $righe = @($r.righe)
     if ($righe.Count -eq 0) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha risposto' } }
     $ultima = $righe[$righe.Count - 1]
     if ($ultima -eq 'OK') { return [pscustomobject]@{ ok = $true; motivo = '' } }
