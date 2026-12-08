@@ -149,7 +149,8 @@ Dettagli per azione:
 **Esecutore `piano-energia`** (reversibile):
 - GetState: GUID del piano attivo (`powercfg /getactivescheme`).
 - Apply: attiva lo schema "Prestazioni elevate" (`8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c`). Se manca, lo crea
-  duplicandolo (`powercfg /duplicatescheme`) e attiva la copia.
+  duplicandolo con un GUID fisso (`powercfg /duplicatescheme 8c5e7fda-... 6c3f2b4a-7d1e-4c9b-9a0f-5e8d2c1b7a30`) e attiva
+  la copia; se la copia c'e' gia' la riusa. Fatto = piano attivo uguale all'originale o alla copia.
 - Restore: riattiva il GUID salvato, se esiste ancora. Altrimenti torna a "Bilanciato".
 - Sui portatili (batteria presente) il piano non viene preselezionato. La spiegazione dice che consuma più batteria.
 - Su PC con "Modern Standby", dove il piano non è disponibile, l'azione non si propone (`Esiste` = falso).
@@ -296,11 +297,14 @@ Alternativa citata: lo strumento gratuito del produttore dell'SSD.
 | Controllo | Se non va | Azione proposta |
 |---|---|---|
 | Il disco di sistema è visto come SSD | INFO "Windows non lo ha ancora riconosciuto come SSD" | Nessuna: si spiega di riavviare e rifare il controllo |
-| TRIM attivo (`fsutil behavior query DisableDeleteNotify` = 0) | WARN | `ssd-trim` (nuovo esecutore `trim`, reversibile, sicura) |
+| TRIM attivo (valore di registro `DisableDeleteNotification` = 0 in `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem`, leggibile senza amministratore; si cambia con `fsutil behavior set DisableDeleteNotify`) | WARN | `ssd-trim` (nuovo esecutore `trim`, reversibile, sicura) |
 | Ottimizzazione unità programmata (attività ScheduledDefrag attiva: sugli SSD fa TRIM, non deframmenta) | WARN | Nessuna nuova: si spiega di non spegnerla |
 | Spazio non allocato **subito dopo C:** | WARN "C: non usa tutto l'SSD" | `ssd-estendi-c` (nuovo esecutore `estendi-partizione`, non reversibile, avanzata, solo Tecnico): `Resize-Partition` al massimo supportato |
 | Spazio non allocato ma dopo un'altra partizione (es. ripristino) | INFO con spiegazione | Nessuna |
 | Allineamento delle partizioni (offset multiplo di 4096) | WARN | Nessuna (solo segnalazione) |
+
+L'uscita di `migrazione` ha anche `correzioni: [ { id, titolo } ]`: le correzioni che i controlli della fase "dopo"
+(letti da amministratore) consigliano. Il pannello offre l'unione di queste e delle voci del piano.
 
 **Tessera** in Tecnico: **Passaggio a SSD**, schermata `tecnico-ssd` con due schede, "Prima" e "Dopo".
 

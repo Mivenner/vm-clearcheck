@@ -202,7 +202,7 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
 | `punteggio` | misura e punteggio da 0 a 100 con le penalita' | no |
 | `salute` | stato dei dischi (usura, temperatura, errori) e integrita' di Windows | si' |
-| `migrazione` | assistente per il passaggio a SSD: `-Fase prima` (controlli prima della copia) o `-Fase dopo` (controlli dopo) | si' |
+| `migrazione` | assistente per il passaggio a SSD: `-Fase prima` (controlli e passi prima della copia) o `-Fase dopo` (controlli e correzioni dopo); `-Fase` e' facoltativo: senza, il motore sceglie `dopo` se il disco di sistema e' gia' un SSD, altrimenti `prima` | si' |
 | `consigli` | consigli per PC vecchi (disco lento, poca memoria, batteria) | no |
 | `avvio` | programmi e attivita' che partono con il PC | no |
 | `programmi` | programmi installati e app di Windows rimovibili | no |
@@ -255,12 +255,18 @@ stdout fuori dal JSON: sono nel campo `avvisi` della busta.
 
 Nella modalita' Tecnico il riquadro **Passaggio a SSD** (comando `migrazione`) accompagna la sostituzione del disco.
 
-- **Prima** controlla il disco di partenza (stato e spazio usato), se Windows e' pronto per essere copiato, lo stato di BitLocker e il tipo di avvio (UEFI o BIOS).
-- **Dopo** controlla che il nuovo SSD sia quello da cui parte Windows, che l'allineamento e il TRIM siano a posto e che l'avvio sia integro.
+- `-Fase` e' facoltativo: senza, il motore sceglie da solo (`dopo` se il disco di sistema e' gia' un SSD, altrimenti `prima`).
+- **Prima** mostra il disco di sistema (tipo, dimensione e spazio usato), i dischi nuovi collegati con il giudizio sulla
+  dimensione (va bene, va bene solo riducendo prima C:, troppo piccolo), la salute del disco vecchio, BitLocker (la chiave
+  di ripristino non si mostra mai), ibernazione e avvio rapido, lo stile di partizione e il tipo di avvio (GPT/UEFI o
+  MBR/BIOS); poi i passi per la copia.
+- **Dopo** controlla che Windows veda il disco di sistema come SSD, il TRIM, l'attivita' di ottimizzazione delle unita',
+  lo spazio non allocato subito dopo C: (con la correzione che allarga C:) e l'allineamento delle partizioni. Le
+  correzioni consigliate (attiva TRIM, allarga C:) sono nel campo `correzioni` e si applicano con `applica`.
 - La copia del disco si fa con **Rescuezilla** da una chiavetta USB di avvio, fuori da Windows: l'app guida i passi ma non copia nulla.
 - L'app non mostra mai la chiave di ripristino di BitLocker e non scarica nulla: Rescuezilla si prepara a parte.
 
-Le licenze delle librerie usate sono elencate in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+L'elenco delle app dello Store viene da Win11Debloat (licenza MIT): vedi [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Le garanzie
 
