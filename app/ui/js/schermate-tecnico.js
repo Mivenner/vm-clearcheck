@@ -12,6 +12,10 @@ import {
 import { sessioniDallaPiuRecente } from './storico.js';
 import { mentreOccupato } from './occupato.js';
 import { aggiornamentiDisponibili } from './aggiornamenti.js';
+// Prestazioni, Salute dischi, Ripara Windows e Passaggio a SSD: registrano le loro schermate.
+import './schermate-tecnico-avanzate.js';
+
+export { prestazioniScelte, deveContinuareRiparazione, righeDischi } from './schermate-tecnico-avanzate.js';
 
 const MAX_CLIENTE = 80;
 // Limiti del motore: Invoke-CCNetMonitor accetta da 1 a 720 minuti e almeno 10 secondi di intervallo.
@@ -20,11 +24,12 @@ const INTERVALLO = { min: 10, max: 3600, predefinito: 30 };
 
 // ---------------------------------------------------------------- formati delle celle ---------------------------
 
-const numerico = (v) => typeof v === 'number' && Number.isFinite(v);
-const num = (v) => (numerico(v) ? numero(v) : '-');
-const siNo = (v) => (v === true ? "Si'" : v === false ? 'No' : '-');
-const testo = (v) => (v == null || v === '' ? '-' : String(v));
-const stato = (v) => el('span', { class: `stato stato-${String(v ?? '').toLowerCase()}` }, testo(v));
+// Funzioni (non costanti) perche' schermate-tecnico-avanzate.js le importa con un ciclo di import.
+export function numerico(v) { return typeof v === 'number' && Number.isFinite(v); }
+export function num(v) { return numerico(v) ? numero(v) : '-'; }
+export function siNo(v) { return v === true ? "Si'" : v === false ? 'No' : '-'; }
+export function testo(v) { return v == null || v === '' ? '-' : String(v); }
+export function stato(v) { return el('span', { class: `stato stato-${String(v ?? '').toLowerCase()}` }, testo(v)); }
 
 const ETICHETTE_MISURA = {
   avvio_s: 'Tempo di avvio (s)',
@@ -43,7 +48,7 @@ const ESITI_APPLICA = { fatto: 'fatta', errore: 'errore', 'in-corso': 'interrott
 
 // ---------------------------------------------------------------- schermate dei moduli --------------------------
 
-function sezioneTecnico(ctx, passo, titolo, ...figli) {
+export function sezioneTecnico(ctx, passo, titolo, ...figli) {
   return el('section', { class: `schermata tecnico ${passo}` },
     el('h1', {}, titolo),
     ...figli,
@@ -51,11 +56,11 @@ function sezioneTecnico(ctx, passo, titolo, ...figli) {
 }
 
 // Un modulo che legge i dati dal motore e li mostra: errori in un allarme con Riprova, avvisi sotto.
-function schermataModulo(passo, titolo, richiesta, disegna) {
+export function schermataModulo(passo, titolo, richiesta, disegna, testoAttesa = 'Leggo i dati...') {
   return (ctx) => {
     const corpo = el('div', {});
     async function carica() {
-      sostituisci(corpo, attesa('Leggo i dati...'));
+      sostituisci(corpo, attesa(testoAttesa));
       const r = await chiedi(richiesta);
       if (!ancoraSu(ctx, passo)) return;
       if (!r.ok) {
@@ -70,7 +75,7 @@ function schermataModulo(passo, titolo, richiesta, disegna) {
   };
 }
 
-const elenco = (dati) => (Array.isArray(dati) ? dati : []);
+export function elenco(dati) { return Array.isArray(dati) ? dati : []; }
 
 function disegnaMisura(dati) {
   const misura = dati?.misura ?? {};
@@ -104,7 +109,7 @@ const disegnaProgrammi = (dati) => tabella([
   { titolo: 'Segnali', campo: (r) => (Array.isArray(r.segnali) ? r.segnali.join(', ') : '') },
 ], elenco(dati));
 
-const colonneRisultati = [
+export const colonneRisultati = [
   { titolo: 'Stato', campo: 'stato', testo: stato },
   { titolo: 'Categoria', campo: 'categoria' },
   { titolo: 'Controllo', campo: 'titolo' },
@@ -140,32 +145,52 @@ function tabellaEsiti(sessione) {
   ], elenco(sessione?.voci));
 }
 
-// Conferma e applicazione delle voci scelte (punto di ripristino compreso): l'esito resta nel nodo restituito.
-// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco).
-function applicatore(ctx, passo, { conferma, dopo = () => {} }) {
+const ATTESA_APPLICA = 'Creo un punto di ripristino e applico le modifiche...';
+
+// Applica le voci (punto di ripristino compreso) e disegna l'esito in nodo: la tabella delle voci con il loro
+// esito, o l'allarme. Restituisce sempre la risposta, cosi' chi chiama puo' decidere il passo dopo.
+export async function applicaIn(ctx, passo, nodo, ids, { attesaTitolo = ATTESA_APPLICA, frasi, intestazione = 'Fatto' } = {}) {
+  sostituisci(nodo, attesa(attesaTitolo, frasi ? { frasi } : {}));
+  const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
+  if (!ancoraSu(ctx, passo)) return r;
+  if (!r.ok) {
+    sostituisci(nodo, riquadroErrore(r.errori));
+    return r;
+  }
+  ctx.dati.sessione = r.dati;
+  const s = r.dati ?? {};
+  sostituisci(nodo,
+    el('h2', {}, intestazione),
+    tabellaEsiti(s),
+    s.punto_ripristino === false && s.punto_ripristino_motivo
+      ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
+      : null,
+    riquadroAvvisi(r.avvisi),
+    el('div', { class: 'azioni' },
+      bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
+      bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
+  return r;
+}
+
+// Il riquadro "Procedi / Annulla" prima di una modifica; Annulla lo toglie.
+export function pannelloConferma(nodo, testoConferma, procedi) {
+  sostituisci(nodo, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
+    el('p', { class: 'titolo-conferma' }, testoConferma),
+    el('div', { class: 'azioni' },
+      bottone('Procedi', procedi),
+      bottone('Annulla', () => sostituisci(nodo), { class: 'secondario' }))));
+}
+
+// Conferma e applicazione delle voci scelte: l'esito resta nel nodo restituito. conferma(n, ids) da' il testo.
+// dopo() parte quando l'applicazione e' riuscita (per esempio per rileggere l'elenco). attesaTitolo e frasi
+// vanno all'attesa (le operazioni lunghe dicono la durata).
+export function applicatore(ctx, passo, { conferma, dopo = () => {}, attesaTitolo = ATTESA_APPLICA, frasi }) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
 
   async function applica(ids) {
-    sostituisci(esito, attesa('Creo un punto di ripristino e applico le modifiche...'));
-    const r = await mentreOccupato(chiedi({ tipo: 'applica', azioni: ids, profilo: profiloDi(ctx) }));
-    if (!ancoraSu(ctx, passo)) return;
-    if (!r.ok) {
-      sostituisci(esito, riquadroErrore(r.errori));
-      return;
-    }
-    ctx.dati.sessione = r.dati;
-    const s = r.dati ?? {};
-    sostituisci(esito,
-      el('h2', {}, 'Fatto'),
-      tabellaEsiti(s),
-      s.punto_ripristino === false && s.punto_ripristino_motivo
-        ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${s.punto_ripristino_motivo}`)
-        : null,
-      riquadroAvvisi(r.avvisi),
-      el('div', { class: 'azioni' },
-        bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
-        bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
-    dopo();
+    const r = await applicaIn(ctx, passo, esito, ids, { attesaTitolo, frasi });
+    if (r.ok && ancoraSu(ctx, passo)) dopo();
+    return r;
   }
 
   function chiediConferma(ids) {
@@ -173,33 +198,30 @@ function applicatore(ctx, passo, { conferma, dopo = () => {} }) {
       sostituisci(esito, riquadroErrore('Segna almeno una voce.'));
       return;
     }
-    sostituisci(esito, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
-      el('p', { class: 'titolo-conferma' }, conferma(ids.length)),
-      el('div', { class: 'azioni' },
-        bottone('Procedi', () => applica(ids)),
-        bottone('Annulla', () => sostituisci(esito), { class: 'secondario' }))));
+    pannelloConferma(esito, conferma(ids.length, ids), () => applica(ids));
   }
 
-  return { esito, chiediConferma, pulisci: () => sostituisci(esito) };
+  return { esito, applica, chiediConferma, pulisci: () => sostituisci(esito) };
 }
 
 // Il piano Tecnico come mappa id -> voce; senza piano la mappa e' vuota e l'errore torna negli avvisi.
-async function pianoPerId(ctx) {
+export async function pianoPerId(ctx) {
   const p = await chiedi({ tipo: 'piano', profilo: profiloDi(ctx) });
   return { piano: new Map((p.ok ? elenco(p.dati) : []).map((v) => [v.id, v])), errori: p.ok ? [] : elenco(p.errori) };
 }
 
 // Un modulo con le caselle: legge i dati e il piano, disegna la tabella con una casella per ogni riga che si
-// puo' sistemare e un bottone che, dopo una conferma, applica le righe scelte.
-function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottoneTesto, conferma, nota }) {
+// puo' sistemare e un bottone che, dopo una conferma, applica le righe scelte. Con richiesta null non c'e' un
+// modulo da leggere: disegna(null, piano) lavora solo sulle voci del piano.
+export function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottoneTesto, conferma, nota, attesaTitolo, frasi }) {
   return (ctx) => {
     const corpo = el('div', {});
     let scelte = () => [];
-    const ap = applicatore(ctx, passo, { conferma, dopo: () => carica() });
+    const ap = applicatore(ctx, passo, { conferma, dopo: () => carica(), attesaTitolo, frasi });
 
     async function carica() {
-      sostituisci(corpo, attesa('Leggo i dati...'));
-      const r = await chiedi(richiesta);
+      sostituisci(corpo, attesa(richiesta ? 'Leggo i dati...' : 'Preparo le voci...'));
+      const r = richiesta ? await chiedi(richiesta) : { ok: true, dati: null, avvisi: [] };
       if (!ancoraSu(ctx, passo)) return;
       if (!r.ok) {
         sostituisci(corpo, riquadroErrore(r.errori), bottone('Riprova', carica));
@@ -222,7 +244,7 @@ function schermataModuloApplicabile(passo, titolo, { richiesta, disegna, bottone
 }
 
 // Una casella per riga; le righe senza azione nel piano hanno un trattino.
-function caselle(righe, idAzione, acceso) {
+export function caselle(righe, idAzione, acceso) {
   const mappa = new Map();
   for (const r of righe) {
     const id = idAzione(r);
@@ -566,6 +588,10 @@ const TESSERE = [
   { titolo: 'Avvio', passo: 'tecnico-avvio', nota: "Programmi, attivita' e servizi che partono con Windows." },
   { titolo: 'Programmi', passo: 'tecnico-programmi', nota: 'Programmi installati e segnali.' },
   { titolo: 'Pulizia', passo: 'tecnico-pulizia', nota: 'Spazio che si puo\' liberare.' },
+  { titolo: 'Prestazioni', passo: 'tecnico-prestazioni', nota: 'Profilo prestazioni e pulizia profonda.' },
+  { titolo: 'Salute dischi', passo: 'tecnico-dischi', nota: 'Usura, temperatura ed errori dei dischi.' },
+  { titolo: 'Ripara Windows', passo: 'tecnico-ripara', nota: "DISM e SFC con l'esito spiegato." },
+  { titolo: 'Passaggio a SSD', passo: 'tecnico-ssd', nota: 'Controlli prima e dopo, guida con Rescuezilla.' },
   { titolo: 'Registro', passo: 'tecnico-registro', nota: 'Voci orfane o sospette, eliminate con copia di riserva.' },
   { titolo: 'Rete', passo: 'tecnico-rete', nota: 'Diagnosi e monitoraggio della connessione.' },
   { titolo: 'Consigli', passo: 'tecnico-consigli', nota: 'Disco, memoria, processore e batteria.' },

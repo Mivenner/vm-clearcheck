@@ -1,0 +1,55 @@
+{
+  "fase": "dopo",
+  "disco_sistema": {
+    "numero": 0,
+    "modello": "Crucial MX500 1TB",
+    "tipo": "SSD",
+    "dimensione_gb": 931.5,
+    "usato_gb": 212.4,
+    "stile": "GPT"
+  },
+  "candidati": [],
+  "controlli": [
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Disco di sistema",
+      "stato": "OK",
+      "messaggio": "Windows vede il disco di sistema come SSD",
+      "dettagli": "",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "TRIM",
+      "stato": "WARN",
+      "messaggio": "TRIM non e' attivo: l'SSD rallenta con il tempo",
+      "dettagli": "",
+      "azione": "Attiva TRIM con la correzione qui sotto"
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Ottimizzazione unita'",
+      "stato": "OK",
+      "messaggio": "L'ottimizzazione automatica e' accesa: lasciala cosi'",
+      "dettagli": "Sugli SSD non deframmenta: fa il TRIM.",
+      "azione": ""
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Spazio non usato",
+      "stato": "WARN",
+      "messaggio": "C: non usa tutto l'SSD",
+      "dettagli": "Ci sono 465.6 GB liberi subito dopo C:.",
+      "azione": "Allarga C: con la correzione qui sotto"
+    },
+    {
+      "categoria": "Passaggio a SSD",
+      "titolo": "Allineamento delle partizioni",
+      "stato": "OK",
+      "messaggio": "Le partizioni sono allineate",
+      "dettagli": "",
+      "azione": ""
+    }
+  ],
+  "passi": []
+}

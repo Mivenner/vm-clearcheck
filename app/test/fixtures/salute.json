@@ -1,0 +1,93 @@
+{
+  "dischi": [
+    {
+      "numero": 0,
+      "modello": "Samsung SSD 870 EVO 500GB",
+      "tipo": "SSD",
+      "bus": "SATA",
+      "dimensione_gb": 465.8,
+      "sistema": true,
+      "stato_windows": "Healthy",
+      "usura_pct": 4,
+      "temperatura_c": 38,
+      "errori_lettura": 0,
+      "ore_accensione": 5120,
+      "risultati": [
+        {
+          "categoria": "Dischi",
+          "titolo": "Salute del disco: Samsung SSD 870 EVO 500GB",
+          "stato": "OK",
+          "messaggio": "Il disco e' in buona salute",
+          "dettagli": "usura 4%, temperatura 38 gradi, 5120 ore di accensione",
+          "azione": ""
+        }
+      ]
+    },
+    {
+      "numero": 1,
+      "modello": "<b>x</b>",
+      "tipo": "HDD",
+      "bus": "SATA",
+      "dimensione_gb": 931.5,
+      "sistema": false,
+      "stato_windows": "Unhealthy",
+      "usura_pct": null,
+      "temperatura_c": 64,
+      "errori_lettura": 12,
+      "ore_accensione": 30210,
+      "risultati": [
+        {
+          "categoria": "Dischi",
+          "titolo": "Salute del disco: <b>x</b>",
+          "stato": "CRIT",
+          "messaggio": "Il disco si sta guastando: copia subito i dati",
+          "dettagli": "Windows segnala che il disco e' guasto o sta per guastarsi.",
+          "azione": "Copia foto e documenti su un disco esterno e sostituisci il disco"
+        },
+        {
+          "categoria": "Dischi",
+          "titolo": "Salute del disco: <b>x</b>",
+          "stato": "WARN",
+          "messaggio": "Il disco ha avuto 12 errori di lettura non corretti",
+          "dettagli": "Alcuni dati potrebbero non essere piu' leggibili: copia i file importanti.",
+          "azione": ""
+        },
+        {
+          "categoria": "Dischi",
+          "titolo": "Salute del disco: <b>x</b>",
+          "stato": "WARN",
+          "messaggio": "Il disco e' molto caldo (64 gradi)",
+          "dettagli": "Controlla che le ventole girino e che il PC non sia pieno di polvere.",
+          "azione": ""
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "modello": "WD Elements 25A2",
+      "tipo": "sconosciuto",
+      "bus": "USB",
+      "dimensione_gb": 1863,
+      "sistema": false,
+      "stato_windows": "Healthy",
+      "usura_pct": null,
+      "temperatura_c": null,
+      "errori_lettura": null,
+      "ore_accensione": null,
+      "risultati": [
+        {
+          "categoria": "Dischi",
+          "titolo": "Salute del disco: WD Elements 25A2",
+          "stato": "INFO",
+          "messaggio": "Il disco non comunica il suo stato di salute",
+          "dettagli": "Succede con i dischi collegati via USB o in RAID: lo stato non si puo' leggere da qui.",
+          "azione": ""
+        }
+      ]
+    }
+  ],
+  "windows": {
+    "danneggiato": true,
+    "messaggio": "Windows ha file di sistema danneggiati: usa Ripara Windows"
+  }
+}
