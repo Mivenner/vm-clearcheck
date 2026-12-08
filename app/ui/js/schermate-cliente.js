@@ -50,7 +50,14 @@ function apri(passo, ctx) {
   mostra(schermata(passo, ctx)).scrollTop = 0;
 }
 
+// Guardia dei passi riservati a un livello (la registra la modalita' Tecnico): restituisce il passo da aprire.
+let guardia = (ctx, passo) => passo;
+export function registraGuardia(f) {
+  guardia = f;
+}
+
 export function vaiA(ctx, passo) {
+  passo = guardia(ctx, passo);
   ctx.flusso.vai(passo);
   apri(passo, ctx);
 }

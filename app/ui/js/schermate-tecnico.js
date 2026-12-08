@@ -2,11 +2,11 @@
 // Applica, conferme e report riusano le funzioni del percorso Cliente (schermate-cliente.js).
 import { attesa, FRASI_RETE } from './attesa.js';
 import { el } from './dom.js';
-import { byte, data, giorno, almeno, livello, titoloHome } from './formato.js';
+import { byte, data, giorno, almeno, livello, passoHome, titoloHome } from './formato.js';
 import { numero } from './grafici.js';
 import { tabella } from './tabella.js';
 import {
-  registraSchermata, vaiA, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
+  registraSchermata, registraGuardia, vaiA, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
   schermataPiano, applicaScelte, pannelloReport,
 } from './schermate-cliente.js';
 import { sessioniDallaPiuRecente } from './storico.js';
@@ -167,7 +167,8 @@ export async function applicaIn(ctx, passo, nodo, ids, { attesaTitolo = ATTESA_A
       : null,
     riquadroAvvisi(r.avvisi),
     el('div', { class: 'azioni' },
-      bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')),
+      // Il report e' solo del livello Tecnico.
+      almeno(ctx.stato, 'tecnico') ? bottone('Crea il report', () => vaiA(ctx, 'tecnico-report')) : null,
       bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario' })));
   return r;
 }
@@ -622,6 +623,13 @@ function schermataHome(ctx) {
     el('ul', { class: 'tessere' }, tessere.map((x) => tessera(ctx, x))));
 }
 
+// Un passo tecnico-* si apre solo se il livello basta per la sua tessera; fuori dall'elenco (es. tecnico-applico)
+// e' Tecnico. Altrimenti si va alla home del livello.
+registraGuardia((ctx, passo) => {
+  if (!/^tecnico-/.test(passo)) return passo;
+  const tessera = [...TESSERE, TESSERA_AGGIORNAMENTI].find((x) => x.passo === passo);
+  return almeno(ctx.stato, tessera?.livello ?? 'tecnico') ? passo : passoHome(ctx.stato);
+});
 registraSchermata('tecnico', schermataHome);
 registraSchermata('tecnico-misura', schermataModulo('tecnico-misura', 'Misura e punteggio', { tipo: 'punteggio' }, disegnaMisura));
 registraSchermata('tecnico-piano', schermataPianoTecnico);

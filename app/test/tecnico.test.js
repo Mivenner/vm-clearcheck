@@ -219,6 +219,42 @@ describe('livelli', () => {
     expect(bottone('Strumenti', schermo())).toBeTruthy();
   });
 
+  async function applicaPulizia(stato) {
+    const ctx = nuovoCtx(stato);
+    vaiA(ctx, 'tecnico-pulizia');
+    await vi.waitFor(() => expect(bottone('Libera spazio', schermo())).toBeTruthy());
+    bottone('Libera spazio', schermo()).click();
+    bottone('Procedi', schermo()).click();
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
+    return ctx;
+  }
+
+  it('casa_dopo_applica_niente_crea_il_report', async () => {
+    await applicaPulizia(CASA);
+    expect(bottone('Crea il report', schermo())).toBeUndefined();
+    expect(bottone('Storico', schermo())).toBeTruthy();
+  });
+
+  it('tecnico_dopo_applica_ha_crea_il_report', async () => {
+    await applicaPulizia(TECNICO);
+    expect(bottone('Crea il report', schermo())).toBeTruthy();
+  });
+
+  it('guardia_casa_non_apre_registro', () => {
+    const ctx = nuovoCtx(CASA);
+    vaiA(ctx, 'tecnico-registro');
+    expect(ctx.flusso.stato.passo).toBe('tecnico');
+    expect(schermo().querySelector('h1').textContent).toBe('Strumenti');
+    vaiA(ctx, 'tecnico-applico');
+    expect(ctx.flusso.stato.passo).toBe('tecnico');
+  });
+
+  it('guardia_gratis_non_apre_pulizia', () => {
+    const ctx = nuovoCtx(CLIENTE);
+    vaiA(ctx, 'tecnico-pulizia');
+    expect(ctx.flusso.stato.passo).toBe('benvenuto');
+  });
+
   it('home_tecnico_tutte_attive', async () => {
     risposte.stato_app = TECNICO;
     await avvia();
