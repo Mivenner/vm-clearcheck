@@ -3,7 +3,7 @@
 // Richiede solo Node.js 18 o successivo, nessun pacchetto.
 //
 //   node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>
-//   node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
+//   node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] (--livello casa|tecnico | --permessi a,b) --uscita <file.lic>
 //   node scripts/nuova-licenza.mjs chiave-pubblica --chiave <file>
 //
 // Per controllare una licenza con la chiave incorporata nell'app usa `nuova-licenza mostra` (Rust).
@@ -16,7 +16,7 @@ const FILE_PRIVATA = 'vmcc-privata.key';
 const FILE_PUBBLICA = 'chiave-pubblica.txt';
 const USO = `Uso:
   node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>
-  node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
+  node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] (--livello casa|tecnico | --permessi a,b) --uscita <file.lic>
   node scripts/nuova-licenza.mjs chiave-pubblica --chiave <file>`;
 
 // PKCS#8 di una chiave Ed25519: questo prefisso seguito dai 32 byte del seme.
@@ -162,6 +162,15 @@ function emetti(o) {
     : o.has('--permessi')
     ? o.get('--permessi').split(',').map((x) => x.trim()).filter((x) => x !== '')
     : [];
+  // Senza livello ne' permessi non si emette: prima l'elenco vuoto valeva
+  // Tecnico in silenzio. Il livello si sceglie sempre.
+  if (permessi.length === 0) throw new Errore('--livello o --permessi obbligatorio: scegli casa o tecnico.');
+  // Un refuso non deve emettere una licenza dal livello sbagliato.
+  for (const p of permessi) {
+    if (p !== 'casa' && p !== 'tecnico') {
+      throw new Errore(`--permessi vuole solo casa o tecnico (separati da virgola), non "${p}".`);
+    }
+  }
   const uscita = richiesta(o, '--uscita');
   if (existsSync(uscita)) throw new Errore(`${uscita} esiste gia': non lo sovrascrivo.`);
   const seme = leggiSeme(richiesta(o, '--chiave'));

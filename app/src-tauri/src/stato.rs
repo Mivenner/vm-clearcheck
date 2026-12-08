@@ -79,7 +79,8 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
                 tecnico: tecnico.then(|| persona.clone()),
                 intestatario: Some(persona),
                 negozio: false,
-                motivo_licenza: None,
+                // Con il ripiego su Casa il motivo spiega la Tecnico non valida.
+                motivo_licenza: esito.motivo,
                 versione: VERSIONE,
                 portatile: false,
                 aggiornamenti_disponibili: false,

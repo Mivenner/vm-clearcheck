@@ -31,7 +31,7 @@ pub struct FileLicenza {
     pub firma: String,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ErroreLicenza {
     Formato(String),
     Firma,
@@ -162,6 +162,16 @@ pub fn verifica(
     if emessa > oggi.saturating_add(time::Duration::days(1)) {
         return Err(ErroreLicenza::NonAncoraValida(dati.emessa));
     }
+    // I permessi decidono il livello: un valore sconosciuto (per esempio un refuso
+    // in emissione) non deve dare il livello massimo, la licenza non e' valida.
+    // L'elenco vuoto resta accettato: e' la licenza Tecnico di prima dei livelli.
+    for p in &dati.permessi {
+        if p != "casa" && p != "tecnico" {
+            return Err(ErroreLicenza::Formato(format!(
+                "permesso non riconosciuto ({p})"
+            )));
+        }
+    }
     Ok(dati)
 }
 
@@ -211,20 +221,24 @@ impl Livello {
     }
 }
 
-/// Livello dai soli `permessi`: "casa" senza "tecnico" e' Casa, ogni altro caso e' Tecnico.
+/// Livello dai soli `permessi`: "tecnico" (o l'elenco vuoto delle licenze di prima
+/// dei livelli) e' Tecnico, "casa" senza "tecnico" e' Casa. Un permesso sconosciuto
+/// rende la licenza non valida in `verifica`; qui, per dati non verificati, non
+/// concede mai piu' di Casa.
 pub fn livello_di(d: &DatiLicenza) -> Livello {
     let ha = |p: &str| d.permessi.iter().any(|x| x == p);
-    if ha("casa") && !ha("tecnico") {
-        Livello::Casa
-    } else {
+    if ha("tecnico") || d.permessi.is_empty() {
         Livello::Tecnico
+    } else {
+        Livello::Casa
     }
 }
 
 /// Cerca `tecnico.lic` e `casa.lic` accanto all'eseguibile e in
 /// `<cartella_dati>/licenze` e restituisce la licenza valida di livello piu' alto
 /// (a parita', la prima trovata; il livello viene dai permessi, non dal nome del file).
-/// Senza licenze valide, il motivo e' quello del primo errore incontrato.
+/// Senza licenze valide, il motivo e' quello del primo errore incontrato. Con una
+/// Casa valida e una Tecnico non valida, il motivo spiega il ripiego su Casa.
 pub fn cerca(
     cartella_exe: &Path,
     cartella_dati: &Path,
@@ -243,7 +257,8 @@ pub fn cerca(
     ];
     let mut migliore: Option<(DatiLicenza, PathBuf)> = None;
     let mut primo_errore: Option<ErroreLicenza> = None;
-    for percorso in candidati {
+    let mut errore_tecnico: Option<ErroreLicenza> = None;
+    for (i, percorso) in candidati.into_iter().enumerate() {
         if !percorso.is_file() {
             continue;
         }
@@ -257,14 +272,30 @@ pub fn cerca(
                 }
             }
             Err(e) => {
+                // I primi due candidati sono i file tecnico.lic.
+                if i < 2 && errore_tecnico.is_none() {
+                    errore_tecnico = Some(e.clone());
+                }
                 primo_errore.get_or_insert(e);
             }
         }
     }
-    if migliore.is_some() {
+    if let Some((dati, _)) = &migliore {
+        // Ripiego su Casa con una Tecnico non valida: si dice perche' le funzioni
+        // Tecnico sono bloccate, invece di farlo in silenzio.
+        let motivo = match (livello_di(dati), &errore_tecnico) {
+            (Livello::Casa, Some(ErroreLicenza::Scaduta(d))) => Some(format!(
+                "La licenza Tecnico e' scaduta il {}: ora e' attiva la licenza Casa.",
+                data_italiana(d)
+            )),
+            (Livello::Casa, Some(_)) => Some(
+                "La licenza Tecnico non e' valida: ora e' attiva la licenza Casa.".to_string(),
+            ),
+            _ => None,
+        };
         return EsitoRicerca {
             licenza: migliore,
-            motivo: None,
+            motivo,
         };
     }
     EsitoRicerca {
@@ -567,7 +598,8 @@ mod tests {
             livello_di(&con_permessi(&["casa", "tecnico"])),
             Livello::Tecnico
         );
-        assert_eq!(livello_di(&con_permessi(&["altro"])), Livello::Tecnico);
+        // Un permesso sconosciuto non concede mai Tecnico (e `verifica` lo rifiuta).
+        assert_eq!(livello_di(&con_permessi(&["altro"])), Livello::Casa);
         assert!(Livello::Tecnico > Livello::Casa);
         assert_eq!(Livello::Casa.testo(), "casa");
         assert_eq!(Livello::Tecnico.testo(), "tecnico");
@@ -607,7 +639,28 @@ mod tests {
         let (d, p) = e.licenza.unwrap();
         assert_eq!(livello_di(&d), Livello::Casa);
         assert_eq!(p, casa);
-        assert_eq!(e.motivo, None);
+        // Il ripiego su Casa si spiega: la Tecnico e' scaduta.
+        assert_eq!(
+            e.motivo.as_deref(),
+            Some("La licenza Tecnico e' scaduta il 01/01/2025: ora e' attiva la licenza Casa.")
+        );
+    }
+
+    #[test]
+    fn verifica_rifiuta_permessi_sconosciuti() {
+        let k = pubblica(&SEME);
+        for permessi in [&["altro"][..], &["casaa"][..], &["casa", "altro"][..]] {
+            let testo = emetti(&SEME, &con_permessi(permessi));
+            let e = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap_err();
+            assert!(
+                e.to_string().contains("permesso non riconosciuto"),
+                "{permessi:?}: {e}"
+            );
+        }
+        // L'elenco vuoto (licenze di prima dei livelli) resta valido e vale Tecnico.
+        let testo = emetti(&SEME, &con_permessi(&[]));
+        let d = verifica(testo.as_bytes(), Some(&k), OGGI).unwrap();
+        assert_eq!(livello_di(&d), Livello::Tecnico);
     }
 
     #[test]

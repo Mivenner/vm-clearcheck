@@ -16,7 +16,7 @@ const FILE_PRIVATA: &str = "vmcc-privata.key";
 const FILE_PUBBLICA: &str = "chiave-pubblica.txt";
 const USO: &str = "Uso:
   nuova-licenza genera-chiavi --cartella <DIR>
-  nuova-licenza emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
+  nuova-licenza emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] (--livello casa|tecnico | --permessi a,b) --uscita <file.lic>
   nuova-licenza mostra --file <file.lic> [--pubblica <file>]";
 
 type Esito<T> = Result<T, String>;
@@ -223,16 +223,36 @@ fn dati_da_opzioni(o: &HashMap<String, String>, oggi: Date) -> Esito<DatiLicenza
     };
     let permessi: Vec<String> = match livello {
         Some(l) => vec![l.testo().to_string()],
-        None => o
-            .get("--permessi")
-            .map(|p| {
-                p.split(',')
-                    .map(str::trim)
-                    .filter(|x| !x.is_empty())
-                    .map(String::from)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        None => {
+            let permessi: Vec<String> = o
+                .get("--permessi")
+                .map(|p| {
+                    p.split(',')
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        .map(String::from)
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Senza livello ne' permessi non si emette: prima l'elenco vuoto
+            // valeva Tecnico in silenzio, e dimenticare --livello casa dava
+            // al cliente il livello sbagliato. Il livello si sceglie sempre.
+            if permessi.is_empty() {
+                return Err(
+                    "--livello o --permessi obbligatorio: scegli casa o tecnico.".into(),
+                );
+            }
+            // Un refuso non deve emettere una licenza dal livello sbagliato:
+            // l'app rifiuta i permessi sconosciuti, qui si fermano prima.
+            for p in &permessi {
+                if p != "casa" && p != "tecnico" {
+                    return Err(format!(
+                        "--permessi vuole solo casa o tecnico (separati da virgola), non \"{p}\"."
+                    ));
+                }
+            }
+            permessi
+        }
     };
     let scadenza = if livello == Some(Livello::Casa) {
         SCADENZA_CASA.to_string()
@@ -420,8 +440,33 @@ mod tests {
     #[test]
     fn senza_livello_resta_il_comportamento_precedente() {
         let d =
-            dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--permessi", "a, b")]), OGGI).unwrap();
-        assert_eq!(d.permessi, vec!["a", "b"]);
+            dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--permessi", "tecnico")]), OGGI).unwrap();
+        assert_eq!(d.permessi, vec!["tecnico"]);
         assert_eq!(d.scadenza, "2027-12-08");
+    }
+
+    #[test]
+    fn senza_livello_ne_permessi_errore() {
+        // Dimenticare --livello casa non deve emettere una Tecnico in silenzio.
+        let e = dati_da_opzioni(&opz(&[("--nome", "Mario")]), OGGI).unwrap_err();
+        assert!(e.contains("--livello o --permessi obbligatorio"), "{e}");
+        let e = dati_da_opzioni(
+            &opz(&[("--nome", "Mario"), ("--permessi", ",")]),
+            OGGI,
+        )
+        .unwrap_err();
+        assert!(e.contains("--livello o --permessi obbligatorio"), "{e}");
+    }
+
+    #[test]
+    fn permessi_sconosciuti_errore() {
+        for permessi in ["a, b", "casaa", "casa,altro"] {
+            let e = dati_da_opzioni(
+                &opz(&[("--nome", "Mario"), ("--permessi", permessi)]),
+                OGGI,
+            )
+            .unwrap_err();
+            assert!(e.contains("--permessi vuole solo casa o tecnico"), "{e}");
+        }
     }
 }

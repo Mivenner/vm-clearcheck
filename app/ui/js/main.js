@@ -63,8 +63,9 @@ export function disegnaBarra(ctx) {
     ]
     : [pulsante('Storico', () => vaiA(ctx, 'storico'), { 'data-sezione': 'storico' })]));
   // Una licenza scaduta o non valida (es. accanto all'exe) si segnala; la sua assenza no.
+  // Vale anche con il ripiego su Casa: il motivo dice perche' Tecnico e' bloccata.
   const motivo = stato?.motivo_licenza;
-  avviso(lv === 'gratis' && motivo && motivo !== NESSUNA_LICENZA ? motivo : null);
+  avviso(motivo && motivo !== NESSUNA_LICENZA ? motivo : null);
 }
 
 export async function avvia() {
