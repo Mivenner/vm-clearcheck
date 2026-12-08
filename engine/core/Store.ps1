@@ -738,12 +738,13 @@ function Write-CCUscitaFile {
     Move-Item -LiteralPath $tmp -Destination $file -Force
 }
 
-# Importa la licenza del tecnico: file di al massimo 16384 byte, JSON con formato (il numero intero 1, come lo scrive
+# Importa la licenza (tecnico.lic o casa.lic, a scelta con -Nome): file di al massimo 16384 byte, JSON con formato (il numero intero 1, come lo scrive
 # nuova-licenza) e le chiavi di testo licenza e firma. La firma NON si verifica qui (la verifica l'app prima di
 # chiedere l'UAC e a ogni lettura). Restituisce il percorso di destinazione.
 function Import-CCLicenza {
     [CmdletBinding()]
-    param([string]$Percorso)
+    param([string]$Percorso, [string]$Nome = 'tecnico.lic')
+    if (@('tecnico.lic', 'casa.lic') -cnotcontains $Nome) { throw "Nome di licenza non valido: '$Nome' (usare tecnico.lic o casa.lic)." }
     if ([string]::IsNullOrWhiteSpace($Percorso)) { throw 'Manca -Licenza.' }
     if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "File di licenza non trovato: $Percorso" }
     $massimo = 16384
@@ -781,7 +782,7 @@ function Import-CCLicenza {
     Assert-CCDataDirProtetta
     $dir = Get-CCCartellaLicenze
     if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella licenze non disponibile: $dir" }
-    $destinazione = Join-Path $dir 'tecnico.lic'
+    $destinazione = Join-Path $dir $Nome
     $tmp = $destinazione + '.tmp'
     [System.IO.File]::WriteAllBytes($tmp, $contenuto)
     Move-Item -LiteralPath $tmp -Destination $destinazione -Force

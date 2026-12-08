@@ -321,7 +321,7 @@ Register-CCExecutor -Tipo 'disinstalla' -Reversibile $false `
 function New-CCAppsAzioni {
     [CmdletBinding()]
     param(
-        [ValidateSet('cliente', 'tecnico')][string]$Modalita = 'cliente',
+        [ValidateSet('cliente', 'casa', 'tecnico')][string]$Modalita = 'cliente',
         [object[]]$Apps,
         [AllowEmptyCollection()][string[]]$Predisposti
     )

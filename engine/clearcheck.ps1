@@ -20,7 +20,8 @@ param(
     [string]$Cliente = '',
     [string]$Tecnico = '',
     [switch]$Semplice,
-    [string]$Fase = ''
+    [string]$Fase = '',
+    [string]$Livello = 'tecnico'
 )
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
@@ -79,10 +80,13 @@ try {
     }
     if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
     $Modalita = $Modalita.ToLowerInvariant()
-    if (@('cliente', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente o tecnico)." }
+    if (@('cliente', 'casa', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente, casa o tecnico)." }
     # -Fase ammette solo prima o dopo (vuoto = riconoscimento automatico); controllata qui per uscire con 3 e la busta.
     $Fase = ([string]$Fase).ToLowerInvariant()
     if (@('', 'prima', 'dopo') -notcontains $Fase) { throw "Parametro -Fase non valido: '$Fase' (usare prima o dopo)." }
+    # -Livello (importa-licenza): casa o tecnico; controllato qui per uscire con 3 e la busta.
+    $Livello = ([string]$Livello).ToLowerInvariant()
+    if (@('casa', 'tecnico') -notcontains $Livello) { throw "Livello non valido: '$Livello' (usare casa o tecnico)." }
     $nSecondi = ConvertTo-CCInteroCli -Nome 'Secondi' -Valore $Secondi
     $nMinuti = ConvertTo-CCInteroCli -Nome 'Minuti' -Valore $Minuti
     $nIntervallo = ConvertTo-CCInteroCli -Nome 'Intervallo' -Valore $Intervallo
@@ -235,7 +239,7 @@ try {
         }
         'importa-licenza' {
             if (-not (Test-CCAdmin)) { throw 'Importare la licenza richiede i diritti di amministratore: nessuna modifica fatta.' }
-            $dest = Import-CCLicenza -Percorso $Licenza
+            $dest = Import-CCLicenza -Percorso $Licenza -Nome "$Livello.lic"
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ percorso = $dest })
         }
         'sessioni' {
