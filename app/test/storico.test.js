@@ -87,7 +87,7 @@ describe('storico', () => {
     expect(schermo().textContent).not.toContain('Vuoi annullare');
     expect(chiamate('ripristina')).toHaveLength(0);
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
-    bottone("Si'").click();
+    bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
     await vi.waitFor(() => expect(chiamate('sessioni')).toHaveLength(2));
@@ -100,7 +100,7 @@ describe('storico', () => {
     bottone('Annulla tutta la sessione', sessioni()[0]).click();
     expect(schermo().textContent).toContain('Vuoi annullare tutta la sessione del 05/12/2026 10:20? Il PC torna come prima per queste voci.');
     expect(chiamate('ripristina')).toHaveLength(0);
-    bottone("Si'").click();
+    bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     const r = chiamate('ripristina')[0];
     expect(r).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2' });
@@ -111,7 +111,7 @@ describe('storico', () => {
     risposte.ripristina = busta(null, { ok: false, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
     await apriStorico();
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
-    bottone("Si'").click();
+    bottone("Sì").click();
     await vi.waitFor(() => expect(schermo().querySelector('[role="alert"]')).toBeTruthy());
     expect(schermo().querySelector('[role="alert"]').textContent).toContain('Serve il permesso di amministratore');
   });
@@ -121,7 +121,7 @@ describe('storico', () => {
     risposte.ripristina = () => new Promise((r) => { concludi = r; });
     await apriStorico();
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
-    bottone("Si'").click();
+    bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     const annulla = [...schermo().querySelectorAll('.elenco-storico button')];
     expect(annulla.length).toBeGreaterThan(0);
@@ -136,7 +136,7 @@ describe('storico', () => {
     risposte.ripristina = () => new Promise((r) => { concludi = r; });
     const ctx = await apriStorico();
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
-    bottone("Si'").click();
+    bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     // Indietro compreso: niente uscita e rientro con una lista nuova e Annulla accesi.
     for (const b of schermo().querySelectorAll('button')) expect(b.disabled, b.textContent).toBe(true);

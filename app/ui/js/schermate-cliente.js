@@ -197,6 +197,16 @@ export function costruisciProfilo(domande, risposte) {
   return { etichette, sintomi };
 }
 
+// I passi del colloquio: i fatti con la spunta, quello attuale evidenziato (attuale parte da 0).
+export function passiNumerati(totale, attuale) {
+  return el('ol', { class: 'passi', 'aria-label': 'Avanzamento delle domande' },
+    Array.from({ length: totale }, (_, i) => {
+      const attr = { class: i < attuale ? 'passo fatto' : i === attuale ? 'passo ora' : 'passo' };
+      if (i === attuale) attr['aria-current'] = 'step';
+      return el('li', attr, i < attuale ? '✓' : String(i + 1));
+    }));
+}
+
 const siNo = (d) => d.tipo === 'si-no' || !(d.opzioni?.length);
 
 function schermataColloquio(ctx) {
@@ -234,7 +244,7 @@ function schermataColloquio(ctx) {
         onclick: () => rispondi(valore),
       }, testo, suggerita ? nota : null);
     };
-    return [risposta("Si'", true), risposta('No', false)];
+    return [risposta("Sì", true), risposta('No', false)];
   }
 
   function bottoniOpzioni(domanda) {
@@ -242,6 +252,7 @@ function schermataColloquio(ctx) {
     const bottoni = domanda.opzioni.map((o) => el('button', {
       type: 'button',
       class: 'risposta opzione',
+      'data-id': o.id,
       'aria-pressed': scelte.has(o.id) ? 'true' : 'false',
       onclick: (ev) => {
         if (scelte.has(o.id)) scelte.delete(o.id);
@@ -249,21 +260,28 @@ function schermataColloquio(ctx) {
         ev.currentTarget.setAttribute('aria-pressed', scelte.has(o.id) ? 'true' : 'false');
       },
     }, o.testo));
-    // Le risposte nell'ordine delle opzioni.
-    const avanti = bottone('Avanti', () => rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id)));
-    return [el('div', { class: 'opzioni' }, bottoni), avanti];
+    return el('div', { class: 'opzioni' }, bottoni);
   }
 
   function disegna() {
     const domanda = d.domande[d.indice];
+    const èSiNo = siNo(domanda);
+    // Le risposte nell'ordine delle opzioni.
+    const avanti = èSiNo ? null : bottone('Avanti', () => {
+      const scelte = new Set(
+        [...sezione.querySelectorAll('button.opzione[aria-pressed="true"]')].map((b) => b.dataset.id));
+      rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id));
+    });
+    const indietro = d.indice > 0
+      ? bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' })
+      : el('span', { class: 'segnaposto' });
     mostraQui(
+      passiNumerati(d.domande.length, d.indice),
       el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
       el('h1', {}, domanda.testo),
       domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
-      el('div', { class: 'risposte' }, siNo(domanda) ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
-      d.indice > 0
-        ? el('div', { class: 'azioni' }, bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' }))
-        : null);
+      el('div', { class: 'risposte' }, èSiNo ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
+      el('div', { class: 'azioni azioni-ai-lati' }, indietro, avanti));
   }
 
   async function carica() {

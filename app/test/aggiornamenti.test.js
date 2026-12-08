@@ -134,7 +134,7 @@ describe('aggiornamenti', () => {
     expect(chiamate('installa_aggiornamento')).toHaveLength(0);
 
     bottone('Installa e riavvia').click();
-    bottone("Si'", schermo().querySelector('.pannello-conferma')).click();
+    bottone("Sì", schermo().querySelector('.pannello-conferma')).click();
     expect(chiamate('installa_aggiornamento')).toHaveLength(1);
     expect(bottone('Cerca aggiornamenti').disabled).toBe(true);
     concludi(null);
@@ -148,7 +148,7 @@ describe('aggiornamenti', () => {
     bottone('Cerca aggiornamenti').click();
     await vi.waitFor(() => expect(bottone('Installa e riavvia')).toBeTruthy());
     bottone('Installa e riavvia').click();
-    bottone("Si'", schermo().querySelector('.pannello-conferma')).click();
+    bottone("Sì", schermo().querySelector('.pannello-conferma')).click();
     await vi.waitFor(() => expect(allarme()?.textContent).toBe("Non riesco a installare l'aggiornamento: firma non valida."));
   });
 });

@@ -6,7 +6,7 @@ import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import {
   vaiA, costruisciProfilo, scelteNonAnnullabili, applicaScelte, righeConfronto,
-  schermataPiano, SINTOMO_INTERNET, MESSAGGIO_UAC,
+  schermataPiano, SINTOMO_INTERNET, MESSAGGIO_UAC, passiNumerati,
 } from '../ui/js/schermate-cliente.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -146,14 +146,14 @@ describe('colloquio', () => {
   it('colloquio_evidenzia_suggerimento', async () => {
     await apriColloquio();
     // stampa: suggerimento true -> si' evidenziato
-    const si = bottone("Si'");
+    const si = bottone("Sì");
     expect(si.classList.contains('suggerita')).toBe(true);
     expect(si.textContent).toContain('(rilevato automaticamente)');
     expect(bottone('No').classList.contains('suggerita')).toBe(false);
-    bottone("Si'").click();
+    bottone("Sì").click();
     // bluetooth: suggerimento false -> no evidenziato
     expect(bottone('No').classList.contains('suggerita')).toBe(true);
-    expect(bottone("Si'").classList.contains('suggerita')).toBe(false);
+    expect(bottone("Sì").classList.contains('suggerita')).toBe(false);
     bottone('No').click();
     // gioco: suggerimento null -> niente evidenziato
     expect(schermo().querySelector('.suggerita')).toBeNull();
@@ -162,7 +162,7 @@ describe('colloquio', () => {
 
   it('colloquio_costruisce_profilo', async () => {
     const ctx = await apriColloquio();
-    bottone("Si'").click(); // stampa
+    bottone("Sì").click(); // stampa
     for (let i = 0; i < 6; i++) bottone('No').click();
     expect(schermo().textContent).toContain('Domanda 8 di 8');
     // scelta multipla: un bottone per opzione, poi Avanti
@@ -176,6 +176,53 @@ describe('colloquio', () => {
     expect(ctx.flusso.stato.passo).toBe('piano');
     await vi.waitFor(() => expect(chiamate('piano')).toHaveLength(1));
     expect(chiamate('piano')[0].profilo).toEqual({ etichette: ['stampa'], sintomi: ['internet', 'spazio'] });
+  });
+
+  it('passi_numerati_stati', () => {
+    const ol = passiNumerati(7, 4);
+    expect(ol.tagName).toBe('OL');
+    const voci = [...ol.querySelectorAll('.passo')];
+    expect(voci).toHaveLength(7);
+    expect(ol.querySelectorAll('.fatto')).toHaveLength(4);
+    const ora = ol.querySelectorAll('.ora');
+    expect(ora).toHaveLength(1);
+    expect(ora[0].textContent).toBe('5');
+    expect(ora[0].getAttribute('aria-current')).toBe('step');
+    expect(voci[0].textContent).toBe('✓');
+    expect(voci.filter((v) => !v.classList.contains('fatto') && !v.classList.contains('ora'))).toHaveLength(2);
+  });
+
+  it('colloquio_mostra_i_passi', async () => {
+    await apriColloquio();
+    const passi = schermo().querySelector('ol.passi');
+    expect(passi.querySelectorAll('.passo')).toHaveLength(8);
+    expect(passi.querySelector('.ora').textContent).toBe('1');
+    bottone('No').click();
+    expect(schermo().querySelectorAll('ol.passi .fatto')).toHaveLength(1);
+    expect(schermo().querySelector('ol.passi .ora').textContent).toBe('2');
+  });
+
+  it('domanda_opzioni_indietro_a_sinistra_avanti_a_destra', async () => {
+    await apriColloquio();
+    bottone("Sì").click();
+    for (let i = 0; i < 6; i++) bottone('No').click();
+    const nav = schermo().querySelector('.azioni-ai-lati');
+    expect(nav.firstElementChild.textContent).toBe('Indietro');
+    expect(nav.lastElementChild.textContent).toBe('Avanti');
+  });
+
+  it('domanda_si_no_senza_avanti', async () => {
+    await apriColloquio();
+    expect(bottone('Avanti')).toBeUndefined();
+    expect(bottone('Indietro')).toBeUndefined();
+    bottone('No').click();
+    expect(bottone('Avanti')).toBeUndefined();
+    expect(schermo().querySelector('.azioni-ai-lati').firstElementChild.textContent).toBe('Indietro');
+  });
+
+  it('risposta_si_con_accento', async () => {
+    await apriColloquio();
+    expect(bottone('Sì')).toBeTruthy();
   });
 
   it('costruisciProfilo_dalle_risposte', () => {
@@ -614,7 +661,7 @@ describe('sicurezza', () => {
     const c = nuovoCtx();
     vaiA(c, 'colloquio');
     await vi.waitFor(() => expect(schermo().textContent).toContain('Domanda 1 di 8'));
-    bottone("Si'").click();
+    bottone("Sì").click();
     for (let i = 0; i < 5; i++) bottone('No').click();
     expect(schermo().textContent).toContain('<b>x</b>');
     expect(schermo().querySelector('b')).toBeNull();

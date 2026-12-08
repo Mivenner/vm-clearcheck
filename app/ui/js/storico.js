@@ -46,7 +46,7 @@ function schermataStorico(ctx) {
     sostituisci(contenitore, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
       el('p', {}, `${domanda} Il PC torna come prima per queste voci.`),
       el('div', { class: 'azioni' },
-        bottone("Si'", () => { sostituisci(contenitore); procedi(); }),
+        bottone("Sì", () => { sostituisci(contenitore); procedi(); }),
         bottone('No', () => sostituisci(contenitore), { class: 'secondario' }))));
   }
 

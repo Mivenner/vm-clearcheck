@@ -176,12 +176,32 @@ button.piccolo { min-height: 36px; padding: 6px 16px; font-size: 0.9rem; }
 
 .progresso { color: var(--tenue); margin: 0; }
 .aiuto { color: var(--tenue); }
-.risposte { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.risposte { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
 .opzioni { display: flex; flex-direction: column; gap: 10px; width: 100%; }
-button.risposta { color: var(--testo); background: var(--scheda); border-color: var(--bordo); font-weight: 500; text-align: left; }
+button.risposta {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  color: var(--testo); background: var(--scheda); border-color: var(--bordo);
+  font-weight: 500; text-align: left; transition: transform 0.12s ease;
+}
+button.risposta::before {
+  content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid var(--tenue); box-sizing: border-box;
+}
+button.risposta.opzione::before { border-radius: 5px; }
+button.risposta:hover { transform: translateY(-1px); }
 button.risposta.suggerita { border-color: var(--accento); box-shadow: 0 0 0 2px var(--accento); }
-button.risposta[aria-pressed="true"] { color: var(--sul-accento); background: var(--accento); border-color: var(--accento); }
-button.risposta[aria-pressed="true"] .nota { color: var(--sul-accento); }
+button.risposta[aria-pressed="true"] { border-color: var(--accento); background: var(--accento-tenue); }
+button.risposta[aria-pressed="true"]::before {
+  background: var(--accento); border-color: var(--accento); box-shadow: inset 0 0 0 3px var(--scheda);
+}
+.passi { display: flex; align-items: center; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; }
+.passo {
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 0.75rem; font-weight: 600; border: 2px solid var(--bordo); color: var(--tenue); background: var(--scheda);
+}
+.passo.fatto { background: var(--accento); border-color: var(--accento); color: var(--sul-accento); }
+.passo.ora { border-color: var(--accento); color: var(--accento); box-shadow: 0 0 0 4px var(--accento-tenue); }
+.azioni-ai-lati { justify-content: space-between; }
 
 .riquadro-errore {
   margin: 16px 0;
@@ -296,6 +316,7 @@ button.risposta[aria-pressed="true"] .nota { color: var(--sul-accento); }
 @keyframes dissolvenza { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
+  button.risposta:hover { transform: none; }
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
