@@ -232,6 +232,10 @@ function Get-CCAzioneRipristino {
         }
         'rete' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
         'registro-elimina' { Assert-CCRegistroEliminabile -Parametri $par }
+        # Senza parametri: nulla da validare, l'esecutore agisce solo su powercfg/fsutil con valori fissi.
+        'piano-energia' { }
+        'ibernazione' { }
+        'trim' { }
         default { }
     }
     $azione

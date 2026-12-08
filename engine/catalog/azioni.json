@@ -1020,5 +1020,45 @@
       "lentezza"
     ],
     "riavvio": false
+  },
+  {
+    "id": "prestazioni-piano-energia",
+    "modulo": "prestazioni",
+    "titolo": "Usa il piano energia Prestazioni elevate",
+    "spiegazione": "Imposta il piano energia di Windows su Prestazioni elevate: il processore non rallenta per risparmiare corrente e il computer risponde piu' in fretta. Consuma un po' di piu', per questo e' pensato per i computer fissi. Si puo' annullare e torna il piano di prima.",
+    "livello": "avanzata",
+    "tipo": "piano-energia",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [
+      "lentezza"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "prestazioni-ibernazione",
+    "modulo": "prestazioni",
+    "titolo": "Disattiva l'ibernazione e libera spazio",
+    "spiegazione": "Elimina il file di ibernazione di Windows, che occupa vari gigabyte sul disco. Attenzione: spegne anche l'avvio rapido e non potrai piu' ibernare il computer. Si puo' annullare e l'ibernazione torna attiva.",
+    "livello": "avanzata",
+    "tipo": "ibernazione",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "ssd-trim",
+    "modulo": "ssd",
+    "titolo": "Attiva TRIM sull'SSD",
+    "spiegazione": "TRIM mantiene veloce l'SSD: dice al disco quali blocchi non servono piu', cosi' non rallenta con il tempo. Di solito e' gia' attivo; se non lo e', lo attiva.",
+    "livello": "sicura",
+    "tipo": "trim",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
   }
 ]
