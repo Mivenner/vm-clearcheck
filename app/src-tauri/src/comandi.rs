@@ -185,7 +185,11 @@ pub async fn importa_licenza(
         // Una licenza non valida si rifiuta qui, senza chiedere il permesso di amministratore.
         let chiave = licenza::chiave_pubblica_incorporata();
         licenza_importabile(&percorso, chiave.as_ref(), oggi())?;
-        let r = Richiesta::ImportaLicenza { percorso };
+        // Provvisorio: il livello (casa o tecnico) lo prendera' dalla licenza il Task 5.
+        let r = Richiesta::ImportaLicenza {
+            percorso,
+            livello: "tecnico".into(),
+        };
         esegui_bloccante(&script, &r, &contesto)
     })
     .await

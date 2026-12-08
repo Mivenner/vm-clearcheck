@@ -387,6 +387,7 @@ fn licenza_emessa_importata_dal_motore_e_verificata() {
     let (file, pubblica, dati, oggi) = licenza_di_prova(dir.path());
     let r = Richiesta::ImportaLicenza {
         percorso: file.clone(),
+        livello: "tecnico".into(),
     };
     // Senza UAC: il processo della CI e' gia' amministratore.
     let e = senza_uac(&r, &cliente());
@@ -406,6 +407,7 @@ fn licenza_importata_con_l_uac_e_busta_dal_file() {
     let (file, pubblica, dati, oggi) = licenza_di_prova(dir.path());
     let r = Richiesta::ImportaLicenza {
         percorso: file.clone(),
+        livello: "tecnico".into(),
     };
     // La strada dell'app: UAC, -Out <guid>, busta letta da <cartella dati>\uscite.
     let e = motore_client::con_com(|| esegui_richiesta(&esecutore(), &r, &tecnico())).unwrap();
