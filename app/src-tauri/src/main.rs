@@ -41,6 +41,7 @@ fn main() {
             comandi::motore,
             comandi::importa_licenza,
             comandi::apri_percorso,
+            comandi::apri_link,
             comandi::salva_copia,
             aggiornamenti::cerca_aggiornamento,
             aggiornamenti::installa_aggiornamento,

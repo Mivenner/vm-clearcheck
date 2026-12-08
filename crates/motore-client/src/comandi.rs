@@ -24,6 +24,12 @@ pub enum Richiesta {
     Avvio,
     /// Voci di registro orfane o sospette (in sola lettura).
     Registro,
+    /// Salute dei dischi e prestazioni (in sola lettura per il motore, ma scrive nella cartella dati).
+    Salute,
+    /// Passaggio a SSD: fase "prima" o "dopo" (se assente decide il motore).
+    Migrazione {
+        fase: Option<String>,
+    },
     Programmi,
     Pulizia,
     Sessioni,
@@ -93,7 +99,18 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         | Richiesta::Registro
         | Richiesta::Programmi
         | Richiesta::Pulizia
-        | Richiesta::Sessioni => {}
+        | Richiesta::Sessioni
+        | Richiesta::Salute => {}
+        Richiesta::Migrazione { fase } => {
+            if let Some(f) = fase {
+                if f != "prima" && f != "dopo" {
+                    return Err(ErroreMotore::ParametroNonValido(
+                        "fase non valida: serve prima o dopo.".into(),
+                    ));
+                }
+                a.extend(["-Fase".into(), f.clone()]);
+            }
+        }
         Richiesta::Rete { completa } => {
             if *completa {
                 a.push("-Completa".into());
@@ -164,6 +181,8 @@ pub fn richiede_admin(r: &Richiesta) -> bool {
             | Richiesta::Report { .. }
             | Richiesta::ReportDiagnosi { .. }
             | Richiesta::ImportaLicenza { .. }
+            | Richiesta::Salute
+            | Richiesta::Migrazione { .. }
     )
 }
 
@@ -177,6 +196,8 @@ fn nome_comando(r: &Richiesta) -> &'static str {
         Richiesta::Consigli => "consigli",
         Richiesta::Avvio => "avvio",
         Richiesta::Registro => "registro",
+        Richiesta::Salute => "salute",
+        Richiesta::Migrazione { .. } => "migrazione",
         Richiesta::Programmi => "programmi",
         Richiesta::Pulizia => "pulizia",
         Richiesta::Sessioni => "sessioni",
@@ -498,6 +519,8 @@ mod test {
             Richiesta::Consigli,
             Richiesta::Avvio,
             Richiesta::Registro,
+            Richiesta::Salute,
+            Richiesta::Migrazione { fase: None },
             Richiesta::Programmi,
             Richiesta::Pulizia,
             Richiesta::Sessioni,
@@ -546,6 +569,8 @@ mod test {
             (Richiesta::Consigli, "consigli"),
             (Richiesta::Avvio, "avvio"),
             (Richiesta::Registro, "registro"),
+            (Richiesta::Salute, "salute"),
+            (Richiesta::Migrazione { fase: None }, "migrazione"),
             (Richiesta::Programmi, "programmi"),
             (Richiesta::Pulizia, "pulizia"),
             (Richiesta::Sessioni, "sessioni"),
@@ -1060,6 +1085,8 @@ mod test {
             Richiesta::ImportaLicenza {
                 percorso: PathBuf::new(),
             },
+            Richiesta::Salute,
+            Richiesta::Migrazione { fase: None },
         ];
         for r in &admin {
             assert!(richiede_admin(r), "{r:?}");
@@ -1087,6 +1114,37 @@ mod test {
         ];
         for r in &normali {
             assert!(!richiede_admin(r), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn salute_e_migrazione_richiedono_admin() {
+        assert!(richiede_admin(&Richiesta::Salute));
+        assert!(richiede_admin(&Richiesta::Migrazione { fase: None }));
+    }
+
+    #[test]
+    fn migrazione_con_fase_passa_fase() {
+        let a = argomenti(
+            &Richiesta::Migrazione {
+                fase: Some("dopo".into()),
+            },
+            &cliente(),
+        )
+        .unwrap();
+        let i = a.iter().position(|x| x == "-Fase").unwrap();
+        assert_eq!(a[i + 1], "dopo");
+        let senza = argomenti(&Richiesta::Migrazione { fase: None }, &cliente()).unwrap();
+        assert!(!senza.contains(&"-Fase".to_string()));
+    }
+
+    #[test]
+    fn migrazione_fase_non_valida_rifiutata() {
+        for f in ["x", "", "Prima"] {
+            let r = Richiesta::Migrazione {
+                fase: Some(f.into()),
+            };
+            assert!(non_valido(argomenti(&r, &cliente())), "{f:?}");
         }
     }
 }
