@@ -11,9 +11,12 @@
 //! PowerShell (e dell'UAC) e non deve fermare il resto dell'app.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use motore_client::{cartella_dati_predefinita, Busta, Contesto, Richiesta};
+use motore_client::{
+    cartella_dati_predefinita, ferma_lavoro, leggi_avanzamento, nuovo_id_lavoro, Avanzamento,
+    Busta, Contesto, Richiesta,
+};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -116,6 +119,70 @@ pub fn licenza_importabile(
 
 const ERRORE_INTERNO: &str = "Errore interno di VM ClearCheck";
 
+/// L'`applica` in corso: l'id del lavoro (il GUID di `-Out`) finche' il motore gira. Uno alla volta.
+#[derive(Clone, Default)]
+pub struct LavoroApplica(Arc<Mutex<Option<String>>>);
+
+/// Tiene occupato il posto del lavoro: quando si lascia (anche per un errore) il posto si libera.
+pub struct FineLavoro(LavoroApplica);
+
+impl LavoroApplica {
+    /// Occupa il posto con `id`. Se c'e' gia' un applica in corso, errore.
+    pub fn inizia(&self, id: String) -> Result<FineLavoro, String> {
+        let mut posto = self.posto();
+        if posto.is_some() {
+            return Err("Un'applicazione e' gia' in corso: aspetta che finisca.".into());
+        }
+        *posto = Some(id);
+        Ok(FineLavoro(self.clone()))
+    }
+
+    /// L'id del lavoro in corso, se c'e'.
+    pub fn id(&self) -> Option<String> {
+        self.posto().clone()
+    }
+
+    fn posto(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Drop for FineLavoro {
+    fn drop(&mut self) {
+        *self.0.posto() = None;
+    }
+}
+
+/// L'avanzamento del lavoro in corso, letto in `dati`; senza lavoro `None`.
+pub fn avanzamento_in(l: &LavoroApplica, dati: &Path) -> Result<Option<Avanzamento>, String> {
+    match l.id() {
+        Some(id) => leggi_avanzamento(dati, &id).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
+}
+
+/// "Ferma" del lavoro in corso, in `dati`; senza lavoro `false`.
+pub fn ferma_in(l: &LavoroApplica, dati: &Path) -> Result<bool, String> {
+    match l.id() {
+        Some(id) => ferma_lavoro(dati, &id).map_err(|e| e.to_string()),
+        None => Ok(false),
+    }
+}
+
+/// A che punto e' l'`applica` in corso (l'interfaccia lo chiede ogni secondo).
+#[tauri::command]
+pub async fn avanzamento_applica(
+    lavoro: State<'_, LavoroApplica>,
+) -> Result<Option<Avanzamento>, String> {
+    avanzamento_in(&lavoro, &cartella_dati_predefinita())
+}
+
+/// "Ferma": il motore si ferma appena finisce la modifica in corso.
+#[tauri::command]
+pub async fn ferma_applica(lavoro: State<'_, LavoroApplica>) -> Result<bool, String> {
+    ferma_in(&lavoro, &cartella_dati_predefinita())
+}
+
 #[tauri::command]
 pub async fn stato_app(licenza: State<'_, Licenza>) -> Result<StatoApp, String> {
     Ok(licenza.leggi())
@@ -133,8 +200,10 @@ pub async fn ricarica_licenza(licenza: State<'_, Licenza>) -> Result<StatoApp, S
 pub async fn motore(
     app: AppHandle,
     licenza: State<'_, Licenza>,
+    lavoro: State<'_, LavoroApplica>,
     richiesta: Value,
 ) -> Result<Busta, String> {
+    let lavoro = LavoroApplica::clone(&lavoro);
     let stato = licenza.leggi();
     let contesto = stato.contesto();
     let portatile = stato.portatile;
@@ -149,7 +218,15 @@ pub async fn motore(
             Ok(p)
         });
         let esito = r.and_then(|r| {
-            let mut busta = esegui_bloccante(&script, &r, &contesto)?;
+            // Un applica ha il suo id di lavoro (avanzamento e "Ferma") e occupa il posto finche'
+            // il motore non finisce, anche se fallisce o l'UAC viene rifiutato.
+            let mut busta = if matches!(r, Richiesta::Applica { .. }) {
+                let id = nuovo_id_lavoro();
+                let _fine = lavoro.inizia(id.clone())?;
+                esegui_bloccante(&script, &r, &contesto, Some(&id))?
+            } else {
+                esegui_bloccante(&script, &r, &contesto, None)?
+            };
             // Misura "dopo" al prossimo accesso: l'app si riapre una volta sul confronto (non portatile).
             if matches!(r, Richiesta::Applica { .. }) {
                 dopo_applica(&mut busta, portatile, riapri_dopo_riavvio);
@@ -189,7 +266,7 @@ pub async fn importa_licenza(
             percorso,
             livello: licenza::livello_di(&dati).testo().into(),
         };
-        esegui_bloccante(&script, &r, &contesto)
+        esegui_bloccante(&script, &r, &contesto, None)
     })
     .await
     .map_err(|e| format!("{ERRORE_INTERNO}: {e}"))??;
@@ -300,23 +377,33 @@ pub(crate) fn percorso_script(risorse: &Path) -> PathBuf {
         .join("clearcheck.ps1")
 }
 
+/// Lancia il motore e aspetta la fine. Con `id` (solo per un applica) il lavoro usa quell'id.
 #[cfg(windows)]
 pub(crate) fn esegui_bloccante(
     script: &Path,
     r: &Richiesta,
     c: &Contesto,
+    id: Option<&str>,
 ) -> Result<Busta, String> {
     let esecutore = motore_client::EsecutoreWindows {
         script: script.to_path_buf(),
         cartella_dati: cartella_dati_predefinita(),
     };
-    motore_client::esegui_richiesta(&esecutore, r, c)
-        .map(|esito| esito.busta)
-        .map_err(|e| e.to_string())
+    match id {
+        Some(id) => motore_client::esegui_richiesta_con_id(&esecutore, r, c, id),
+        None => motore_client::esegui_richiesta(&esecutore, r, c),
+    }
+    .map(|esito| esito.busta)
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(not(windows))]
-fn esegui_bloccante(_script: &Path, r: &Richiesta, c: &Contesto) -> Result<Busta, String> {
+fn esegui_bloccante(
+    _script: &Path,
+    r: &Richiesta,
+    c: &Contesto,
+    _id: Option<&str>,
+) -> Result<Busta, String> {
     // Fuori da Windows si controllano comunque gli argomenti, poi ci si ferma.
     motore_client::argomenti(r, c).map_err(|e| e.to_string())?;
     Err("Il motore di VM ClearCheck funziona solo su Windows.".into())
@@ -1148,5 +1235,100 @@ mod test {
         });
         assert!(!licenza.scrivi(cliente).aggiornamenti_disponibili);
         assert!(!licenza.leggi().aggiornamenti_disponibili);
+    }
+
+    const ID_LAVORO: &str = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    #[test]
+    fn lavoro_uno_alla_volta() {
+        let l = LavoroApplica::default();
+        assert_eq!(l.id(), None);
+        let _fine = l.inizia(ID_LAVORO.into()).unwrap();
+        assert_eq!(l.id().as_deref(), Some(ID_LAVORO));
+        // Anche da un'altra copia dello stato (come i comandi Tauri).
+        let altra = l.clone();
+        assert_eq!(
+            altra.inizia(nuovo_id_lavoro()).err().as_deref(),
+            Some("Un'applicazione e' gia' in corso: aspetta che finisca.")
+        );
+        assert_eq!(l.id().as_deref(), Some(ID_LAVORO));
+    }
+
+    #[test]
+    fn lavoro_liberato_quando_finisce() {
+        let l = LavoroApplica::default();
+        let fine = l.inizia(ID_LAVORO.into()).unwrap();
+        drop(fine);
+        assert_eq!(l.id(), None);
+        let _di_nuovo = l.inizia(nuovo_id_lavoro()).unwrap();
+        assert!(l.id().is_some());
+    }
+
+    #[test]
+    fn lavoro_liberato_anche_se_il_motore_fallisce() {
+        let l = LavoroApplica::default();
+        let lancia = |l: &LavoroApplica| -> Result<Busta, String> {
+            let _fine = l.inizia(nuovo_id_lavoro())?;
+            // Come un UAC rifiutato o un motore che non risponde.
+            Err(motore_client::ErroreMotore::UacRifiutato.to_string())
+        };
+        assert!(lancia(&l).is_err());
+        assert_eq!(l.id(), None);
+        // Il secondo "Applica" non risponde "gia' in corso".
+        assert_eq!(
+            lancia(&l),
+            Err("Serve il permesso di amministratore: nessuna modifica fatta.".into())
+        );
+        assert_eq!(l.id(), None);
+    }
+
+    #[test]
+    fn avanzamento_senza_lavoro_e_none() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(
+            avanzamento_in(&LavoroApplica::default(), d.path()),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn ferma_senza_lavoro_e_false() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(ferma_in(&LavoroApplica::default(), d.path()), Ok(false));
+    }
+
+    #[test]
+    fn avanzamento_e_ferma_del_lavoro_in_corso() {
+        let d = tempfile::tempdir().unwrap();
+        let uscite = d.path().join("uscite");
+        std::fs::create_dir(&uscite).unwrap();
+        let l = LavoroApplica::default();
+        let _fine = l.inizia(ID_LAVORO.into()).unwrap();
+        // Prima che il motore scriva qualcosa: niente avanzamento e niente da fermare.
+        assert_eq!(avanzamento_in(&l, d.path()), Ok(None));
+        assert_eq!(ferma_in(&l, d.path()), Ok(false));
+        std::fs::write(
+            uscite.join(format!("{ID_LAVORO}.avanzamento.json")),
+            r#"{"fase":"modifica","indice":3,"totale":8,"titolo":"Disattiva SysMain","tipo":"servizio"}"#,
+        )
+        .unwrap();
+        let continua = uscite.join(format!("{ID_LAVORO}.continua"));
+        std::fs::write(&continua, b"").unwrap();
+        let a = avanzamento_in(&l, d.path()).unwrap().unwrap();
+        assert_eq!((a.indice, a.totale), (3, 8));
+        assert_eq!(a.titolo, "Disattiva SysMain");
+        // Un file a meta' non e' un errore: si ignora.
+        std::fs::write(
+            uscite.join(format!("{ID_LAVORO}.avanzamento.json")),
+            r#"{"fase":"#,
+        )
+        .unwrap();
+        assert_eq!(avanzamento_in(&l, d.path()), Ok(None));
+        assert_eq!(ferma_in(&l, d.path()), Ok(true));
+        assert!(!continua.exists());
+        // Una cartella al posto del segnale: errore e niente cancellato.
+        std::fs::create_dir(&continua).unwrap();
+        assert!(ferma_in(&l, d.path()).is_err());
+        assert!(continua.is_dir());
     }
 }

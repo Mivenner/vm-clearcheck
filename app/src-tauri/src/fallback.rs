@@ -49,7 +49,7 @@ fn report_offline(cartella_exe: &Path) -> i32 {
     let richiesta = Richiesta::ReportDiagnosi {
         cliente: String::new(),
     };
-    let busta = esegui_bloccante(&script, &richiesta, &contesto).map(|mut b| {
+    let busta = esegui_bloccante(&script, &richiesta, &contesto, None).map(|mut b| {
         if contesto_portatile {
             copia_dalla_busta(&mut b, cartella_exe, &nome_computer(), None);
         }
