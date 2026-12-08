@@ -51,4 +51,26 @@ describe('barra e menu', () => {
     disegnaBarra({ flusso: creaFlusso(), stato: GRATIS, dati: {} });
     expect(document.getElementById('modalita').dataset.livello).toBe('gratis');
   });
+
+  it('avviso_mostra_il_ripiego_su_casa', () => {
+    const casa = {
+      livello: 'casa', modalita: 'cliente', negozio: false, tecnico: null,
+      intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2099-12-31' },
+      motivo_licenza: "La licenza Tecnico e' scaduta il 04/12/2026: ora e' attiva la licenza Casa.",
+      versione: '0.5.1',
+    };
+    disegnaBarra({ flusso: creaFlusso(), stato: casa, dati: {} });
+    const avviso = document.getElementById('avviso-licenza');
+    expect(avviso.hidden).toBe(false);
+    expect(avviso.textContent).toContain('scaduta il 04/12/2026');
+  });
+
+  it('ogni_schermata_mette_il_fuoco_sul_titolo', () => {
+    const ctx = { flusso: creaFlusso(), stato: TECNICO, dati: {} };
+    disegnaBarra(ctx);
+    vaiA(ctx, 'storico');
+    const h1 = document.querySelector('#schermo h1');
+    expect(document.activeElement).toBe(h1);
+    expect(h1.tabIndex).toBe(-1);
+  });
 });

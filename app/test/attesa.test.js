@@ -8,7 +8,10 @@ describe('attesa', () => {
     vi.useFakeTimers();
     const n = attesa('Leggo i dati...', { frasi: ['uno', 'due'] });
     document.body.append(n);
-    expect(n.getAttribute('role')).toBe('status');
+    // Il titolo si annuncia una volta; il tempo trascorso non si annuncia.
+    expect(n.querySelector('.attesa-titolo').getAttribute('role')).toBe('status');
+    expect(n.querySelector('.attesa-tempo').getAttribute('aria-hidden')).toBe('true');
+    expect(n.querySelector('.attesa-frase').getAttribute('aria-live')).toBe('polite');
     expect(n.querySelector('svg.radar')).toBeTruthy();
     expect(n.textContent).toContain('Leggo i dati...');
     const prima = n.querySelector('.attesa-frase').textContent;
@@ -49,7 +52,7 @@ describe('attesa', () => {
     expect(n.querySelector('li.area').textContent).toContain('D1');
     expect(n.querySelector('svg.radar')).toBeTruthy();
     expect(n.querySelector('.attesa-frase')).toBeTruthy();
-    expect(n.getAttribute('role')).toBe('status');
+    expect(n.querySelector('.attesa-titolo').getAttribute('role')).toBe('status');
   });
 
   it('attesa_grande_mostra_il_tempo_sul_radar', () => {
