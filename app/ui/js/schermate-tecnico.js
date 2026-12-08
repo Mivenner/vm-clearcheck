@@ -2,7 +2,7 @@
 // Applica, conferme e report riusano le funzioni del percorso Cliente (schermate-cliente.js).
 import { attesa, FRASI_RETE } from './attesa.js';
 import { el } from './dom.js';
-import { byte, data, giorno } from './formato.js';
+import { byte, data, giorno, almeno, livello, titoloHome } from './formato.js';
 import { numero } from './grafici.js';
 import { tabella } from './tabella.js';
 import {
@@ -52,7 +52,7 @@ export function sezioneTecnico(ctx, passo, titolo, ...figli) {
   return el('section', { class: `schermata tecnico ${passo}` },
     el('h1', {}, titolo),
     ...figli,
-    el('div', { class: 'azioni' }, bottone('Home tecnico', () => vaiA(ctx, 'tecnico'), { class: 'secondario' })));
+    el('div', { class: 'azioni' }, bottone(titoloHome(ctx.stato), () => vaiA(ctx, 'tecnico'), { class: 'secondario' })));
 }
 
 // Un modulo che legge i dati dal motore e li mostra: errori in un allarme con Riprova, avvisi sotto.
@@ -585,33 +585,41 @@ function schermataReportTecnico(ctx) {
 // ---------------------------------------------------------------- home ------------------------------------------
 
 const TESSERE = [
-  { titolo: 'Misura e punteggio', passo: 'tecnico-misura', nota: 'Punteggio con i numeri e le penalita\'.' },
-  { titolo: 'Servizi e piano completo', passo: 'tecnico-piano', nota: 'Tutte le azioni, di ogni livello.' },
-  { titolo: 'Avvio', passo: 'tecnico-avvio', nota: "Programmi, attivita' e servizi che partono con Windows." },
-  { titolo: 'Programmi', passo: 'tecnico-programmi', nota: 'Programmi installati e segnali.' },
-  { titolo: 'Pulizia', passo: 'tecnico-pulizia', nota: 'Spazio che si puo\' liberare.' },
-  { titolo: 'Prestazioni', passo: 'tecnico-prestazioni', nota: 'Profilo prestazioni e pulizia profonda.' },
-  { titolo: 'Salute dischi', passo: 'tecnico-dischi', nota: 'Usura, temperatura ed errori dei dischi.' },
-  { titolo: 'Ripara Windows', passo: 'tecnico-ripara', nota: "DISM e SFC con l'esito spiegato." },
-  { titolo: 'Passaggio a SSD', passo: 'tecnico-ssd', nota: 'Controlli prima e dopo, guida con Rescuezilla.' },
-  { titolo: 'Registro', passo: 'tecnico-registro', nota: 'Voci orfane o sospette, eliminate con copia di riserva.' },
-  { titolo: 'Rete', passo: 'tecnico-rete', nota: 'Diagnosi e monitoraggio della connessione.' },
-  { titolo: 'Consigli', passo: 'tecnico-consigli', nota: 'Disco, memoria, processore e batteria.' },
-  { titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
-  { titolo: 'Storico', passo: 'storico', nota: 'Modifiche fatte e ripristino.' },
+  { livello: 'tecnico', titolo: 'Misura e punteggio', passo: 'tecnico-misura', nota: 'Punteggio con i numeri e le penalita\'.' },
+  { livello: 'tecnico', titolo: 'Servizi e piano completo', passo: 'tecnico-piano', nota: 'Tutte le azioni, di ogni livello.' },
+  { livello: 'casa', titolo: 'Avvio', passo: 'tecnico-avvio', nota: "Programmi, attivita' e servizi che partono con Windows." },
+  { livello: 'casa', titolo: 'Programmi', passo: 'tecnico-programmi', nota: 'Programmi installati e segnali.' },
+  { livello: 'casa', titolo: 'Pulizia', passo: 'tecnico-pulizia', nota: 'Spazio che si puo\' liberare.' },
+  { livello: 'casa', titolo: 'Prestazioni', passo: 'tecnico-prestazioni', nota: 'Profilo prestazioni e pulizia profonda.' },
+  { livello: 'casa', titolo: 'Salute dischi', passo: 'tecnico-dischi', nota: 'Usura, temperatura ed errori dei dischi.' },
+  { livello: 'casa', titolo: 'Ripara Windows', passo: 'tecnico-ripara', nota: "DISM e SFC con l'esito spiegato." },
+  { livello: 'casa', titolo: 'Passaggio a SSD', passo: 'tecnico-ssd', nota: 'Controlli prima e dopo, guida con Rescuezilla.' },
+  { livello: 'tecnico', titolo: 'Registro', passo: 'tecnico-registro', nota: 'Voci orfane o sospette, eliminate con copia di riserva.' },
+  { livello: 'tecnico', titolo: 'Rete', passo: 'tecnico-rete', nota: 'Diagnosi e monitoraggio della connessione.' },
+  { livello: 'tecnico', titolo: 'Consigli', passo: 'tecnico-consigli', nota: 'Disco, memoria, processore e batteria.' },
+  { livello: 'tecnico', titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
+  { livello: 'casa', titolo: 'Storico', passo: 'storico', nota: 'Modifiche fatte e ripristino.' },
 ];
 // Solo con stato.aggiornamenti_disponibili (Tecnico, app installata, chiave dell'updater presente).
-const TESSERA_AGGIORNAMENTI = { titolo: 'Aggiornamenti', passo: 'tecnico-aggiornamenti', nota: 'Nuove versioni di VM ClearCheck.' };
+const TESSERA_AGGIORNAMENTI = { livello: 'casa', titolo: 'Aggiornamenti', passo: 'tecnico-aggiornamenti', nota: 'Nuove versioni di VM ClearCheck.' };
+
+// Una tessera sopra il livello dell'utente e' un bottone spento (non si apre) con la nota "Disponibile con Tecnico".
+function tessera(ctx, x) {
+  if (almeno(ctx.stato, x.livello)) {
+    return el('li', { class: 'tessera' }, bottone(x.titolo, () => vaiA(ctx, x.passo)), el('p', { class: 'nota' }, x.nota));
+  }
+  return el('li', { class: 'tessera tessera-bloccata' },
+    el('button', { type: 'button', disabled: true }, x.titolo),
+    el('p', { class: 'nota' }, 'Disponibile con Tecnico'));
+}
 
 function schermataHome(ctx) {
-  const t = ctx.stato?.tecnico;
+  const t = ctx.stato?.tecnico ?? ctx.stato?.intestatario;
   const tessere = aggiornamentiDisponibili(ctx.stato) ? [...TESSERE, TESSERA_AGGIORNAMENTI] : TESSERE;
-  return el('section', { class: 'schermata tecnico home-tecnico' },
-    el('h1', {}, 'Home tecnico'),
+  return el('section', { class: `schermata tecnico home-tecnico livello-${livello(ctx.stato)}` },
+    el('h1', {}, titoloHome(ctx.stato)),
     t ? el('p', { class: 'nota' }, `Licenza di ${t.nome} (${t.id}), valida fino al ${giorno(t.scadenza)}.`) : null,
-    el('ul', { class: 'tessere' }, tessere.map((x) => el('li', { class: 'tessera' },
-      bottone(x.titolo, () => vaiA(ctx, x.passo)),
-      el('p', { class: 'nota' }, x.nota)))));
+    el('ul', { class: 'tessere' }, tessere.map((x) => tessera(ctx, x))));
 }
 
 registraSchermata('tecnico', schermataHome);

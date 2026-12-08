@@ -73,4 +73,10 @@ describe('flusso', () => {
     f.indietro();
     expect(f.stato.passo).toBe('tecnico');
   });
+
+  it('flusso_accetta_sblocca', () => {
+    const f = creaFlusso();
+    f.vai('sblocca');
+    expect(f.stato.passo).toBe('sblocca');
+  });
 });

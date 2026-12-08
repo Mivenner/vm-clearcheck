@@ -15,8 +15,8 @@ const busta = (dati, extra = {}) => ({
   strumento: 'VM ClearCheck', versione: '0.2.0', comando: 'x', ok: true, dati, errori: [], avvisi: [], ...extra,
 });
 
-const TECNICO = { modalita: 'tecnico', tecnico: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' }, motivo_licenza: null, versione: '0.2.0' };
-const CLIENTE = { modalita: 'cliente', tecnico: null, motivo_licenza: 'Nessuna licenza tecnico trovata.', versione: '0.2.0' };
+const TECNICO = { livello: 'tecnico', modalita: 'tecnico', negozio: false, tecnico: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' }, intestatario: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' }, motivo_licenza: null, versione: '0.2.0' };
+const CLIENTE = { livello: 'gratis', modalita: 'cliente', negozio: false, intestatario: null, tecnico: null, motivo_licenza: 'Nessuna licenza tecnico trovata.', versione: '0.2.0' };
 
 let invoke;
 let dialog;
@@ -78,7 +78,7 @@ describe('badge e licenza', () => {
     risposte.stato_app = TECNICO;
     const ctx = await avvia();
     expect(document.getElementById('modalita').textContent).toBe('Tecnico: Mario Rossi (fino al 31/12/2027)');
-    expect(bottone("Sblocca modalita' Tecnico...")).toBeUndefined();
+    expect(bottone("Sblocca di piu'...")).toBeUndefined();
     expect(ctx.flusso.stato.passo).toBe('tecnico');
     const menu = document.getElementById('menu');
     expect(bottoni(menu).map((b) => b.textContent)).toEqual(['Home tecnico', 'Percorso guidato', 'Storico']);
@@ -88,7 +88,7 @@ describe('badge e licenza', () => {
   it('cliente_vede_avviso_licenza_scaduta', async () => {
     risposte.stato_app = { ...CLIENTE, motivo_licenza: 'Licenza scaduta il <b>x</b>.' };
     const ctx = await avvia();
-    expect(document.getElementById('modalita').textContent).toBe('Cliente');
+    expect(document.getElementById('modalita').textContent).toBe('Gratis');
     const avviso = document.getElementById('avviso-licenza');
     expect(avviso.hidden).toBe(false);
     expect(avviso.textContent).toContain('Licenza scaduta il <b>x</b>.');
@@ -100,36 +100,42 @@ describe('badge e licenza', () => {
   it('cliente_senza_licenza_nessun_avviso', async () => {
     await avvia();
     expect(document.getElementById('avviso-licenza').hidden).toBe(true);
-    expect(bottone("Sblocca modalita' Tecnico...")).toBeTruthy();
+    expect(bottone("Sblocca di piu'...")).toBeTruthy();
   });
 
   it('importa_licenza_aggiorna_badge', async () => {
     dialog.open.mockResolvedValue('E:\\tecnico.lic');
     risposte.importa_licenza = TECNICO;
     const ctx = await avvia();
-    bottone("Sblocca modalita' Tecnico...").click();
+    bottone("Sblocca di piu'...").click();
+    const sblocca = bottone("Ho gia' una licenza", schermo());
+    sblocca.click();
     await vi.waitFor(() => expect(document.getElementById('modalita').textContent).toBe('Tecnico: Mario Rossi (fino al 31/12/2027)'));
     expect(dialog.open).toHaveBeenCalledWith({ filters: [{ name: 'Licenza', extensions: ['lic'] }] });
     expect(invoke).toHaveBeenCalledWith('importa_licenza', { percorso: 'E:\\tecnico.lic' });
     expect(ctx.stato.modalita).toBe('tecnico');
     expect(ctx.flusso.stato.passo).toBe('tecnico');
-    expect(bottone("Sblocca modalita' Tecnico...")).toBeUndefined();
+    expect(bottone("Sblocca di piu'...")).toBeUndefined();
   });
 
   it('importa_licenza_non_valida_mostra_motivo', async () => {
     dialog.open.mockResolvedValue('E:\\tecnico.lic');
     risposte.importa_licenza = { ...CLIENTE, motivo_licenza: 'Firma della licenza non valida.' };
     await avvia();
-    bottone("Sblocca modalita' Tecnico...").click();
+    bottone("Sblocca di piu'...").click();
+    const sblocca = bottone("Ho gia' una licenza", schermo());
+    sblocca.click();
     await vi.waitFor(() => expect(document.getElementById('avviso-licenza').textContent).toContain('Firma della licenza non valida.'));
-    expect(document.getElementById('modalita').textContent).toBe('Cliente');
+    expect(document.getElementById('modalita').textContent).toBe('Gratis');
   });
 
   it('importa_licenza_rifiutata_mostra_errore', async () => {
     dialog.open.mockResolvedValue('E:\\tecnico.lic');
     risposte.importa_licenza = new Error('Serve il permesso di amministratore: nessuna modifica fatta.');
     await avvia();
-    bottone("Sblocca modalita' Tecnico...").click();
+    bottone("Sblocca di piu'...").click();
+    const sblocca = bottone("Ho gia' una licenza", schermo());
+    sblocca.click();
     await vi.waitFor(() => expect(document.getElementById('avviso-licenza').textContent)
       .toContain('Serve il permesso di amministratore: nessuna modifica fatta.'));
   });
@@ -140,7 +146,8 @@ describe('badge e licenza', () => {
     let concludi;
     risposte.importa_licenza = () => new Promise((r) => { concludi = r; });
     await avvia();
-    const sblocca = bottone("Sblocca modalita' Tecnico...");
+    bottone("Sblocca di piu'...").click();
+    const sblocca = bottone("Ho gia' una licenza", schermo());
     sblocca.click();
     sblocca.click();
     expect(dialog.open).toHaveBeenCalledTimes(1);
@@ -159,10 +166,65 @@ describe('badge e licenza', () => {
   it('importa_licenza_annullata_non_chiama', async () => {
     dialog.open.mockResolvedValue(null);
     await avvia();
-    bottone("Sblocca modalita' Tecnico...").click();
+    bottone("Sblocca di piu'...").click();
+    const sblocca = bottone("Ho gia' una licenza", schermo());
+    sblocca.click();
     await vi.waitFor(() => expect(dialog.open).toHaveBeenCalled());
     await Promise.resolve();
     expect(invoke.mock.calls.some(([c]) => c === 'importa_licenza')).toBe(false);
+  });
+});
+
+const CASA = {
+  livello: 'casa', modalita: 'cliente', negozio: false, tecnico: null, motivo_licenza: null, versione: '0.5.0',
+  intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2027-06-30' },
+};
+
+describe('livelli', () => {
+  it('badge_gratis_casa_tecnico', async () => {
+    const badge = () => document.getElementById('modalita').textContent;
+    risposte.stato_app = CLIENTE;
+    await avvia();
+    expect(badge()).toBe('Gratis');
+    expect(bottone("Sblocca di piu'...")).toBeTruthy();
+    risposte.stato_app = CASA;
+    await avvia();
+    expect(badge()).toBe('Casa: Anna Verdi');
+    expect(bottone("Sblocca di piu'...")).toBeTruthy();
+    risposte.stato_app = TECNICO;
+    await avvia();
+    expect(badge()).toBe('Tecnico: Mario Rossi (fino al 31/12/2027)');
+    expect(bottone("Sblocca di piu'...")).toBeUndefined();
+  });
+
+  it('home_casa_mostra_strumenti_e_blocca_registro', async () => {
+    risposte.stato_app = CASA;
+    const ctx = await avvia();
+    expect(ctx.flusso.stato.passo).toBe('tecnico');
+    expect(schermo().querySelector('h1').textContent).toBe('Strumenti');
+    expect(bottoni(document.getElementById('menu')).map((b) => b.textContent)).toEqual(['Strumenti', 'Percorso guidato', 'Storico']);
+    const registro = bottone('Registro', schermo());
+    expect(registro.disabled).toBe(true);
+    expect(registro.closest('li').textContent).toContain('Disponibile con Tecnico');
+    registro.click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico');
+    for (const t of ['Misura e punteggio', 'Servizi e piano completo', 'Rete', 'Consigli', 'Report']) {
+      expect(bottone(t, schermo()).disabled).toBe(true);
+    }
+    for (const t of ['Avvio', 'Programmi', 'Pulizia', 'Prestazioni', 'Salute dischi', 'Ripara Windows', 'Passaggio a SSD', 'Storico']) {
+      expect(bottone(t, schermo()).disabled).toBe(false);
+    }
+    bottone('Pulizia', schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico-pulizia');
+    expect(bottone('Strumenti', schermo())).toBeTruthy();
+  });
+
+  it('home_tecnico_tutte_attive', async () => {
+    risposte.stato_app = TECNICO;
+    await avvia();
+    expect(schermo().querySelector('h1').textContent).toBe('Home tecnico');
+    expect(bottoni(schermo()).every((b) => !b.disabled)).toBe(true);
+    expect(schermo().textContent).not.toContain('Disponibile con Tecnico');
   });
 });
 
@@ -544,7 +606,7 @@ describe('schermate tecnico', () => {
     await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
     // Mentre applica il menu e lo sblocco sono spenti.
     expect(bottone('Storico', document.getElementById('menu')).disabled).toBe(true);
-    expect(bottone("Sblocca modalita' Tecnico...").disabled).toBe(true);
+    expect(bottone("Sblocca di piu'...").disabled).toBe(true);
     // Un secondo disegno della schermata non lancia un'altra applicazione.
     vaiA(ctx, 'applico');
     concludi(busta(fx('applica')));
