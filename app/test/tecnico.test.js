@@ -177,7 +177,7 @@ describe('badge e licenza', () => {
 
 const CASA = {
   livello: 'casa', modalita: 'cliente', negozio: false, tecnico: null, motivo_licenza: null, versione: '0.5.0',
-  intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2027-06-30' },
+  intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2099-12-31' },
 };
 
 describe('livelli', () => {
@@ -202,18 +202,24 @@ describe('livelli', () => {
     const ctx = await avvia();
     expect(ctx.flusso.stato.passo).toBe('tecnico');
     expect(schermo().querySelector('h1').textContent).toBe('Strumenti');
+    // Casa non scade: la scadenza tecnica 2099 non si mostra.
+    expect(schermo().textContent).toContain('Licenza di Anna Verdi (VM-0002), senza scadenza.');
+    expect(schermo().textContent).not.toContain('2099');
     expect(bottoni(document.getElementById('menu')).map((b) => b.textContent)).toEqual(['Strumenti', 'Percorso guidato', 'Storico']);
     const registro = bottone('Registro', schermo());
-    expect(registro.disabled).toBe(true);
+    expect(registro.closest('li').classList.contains('tessera-bloccata')).toBe(true);
     expect(registro.closest('li').textContent).toContain('Disponibile con Tecnico');
-    registro.click();
-    expect(ctx.flusso.stato.passo).toBe('tecnico');
     for (const t of ['Misura e punteggio', 'Servizi e piano completo', 'Rete', 'Consigli', 'Report']) {
-      expect(bottone(t, schermo()).disabled).toBe(true);
+      expect(bottone(t, schermo()).closest('li').classList.contains('tessera-bloccata')).toBe(true);
     }
     for (const t of ['Avvio', 'Programmi', 'Pulizia', 'Prestazioni', 'Salute dischi', 'Ripara Windows', 'Passaggio a SSD', 'Storico']) {
-      expect(bottone(t, schermo()).disabled).toBe(false);
+      expect(bottone(t, schermo()).closest('li').classList.contains('tessera-bloccata')).toBe(false);
     }
+    // La tessera bloccata e' raggiungibile e porta a "Sblocca di piu'".
+    registro.click();
+    expect(ctx.flusso.stato.passo).toBe('sblocca');
+    bottone('Indietro', schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico');
     bottone('Pulizia', schermo()).click();
     expect(ctx.flusso.stato.passo).toBe('tecnico-pulizia');
     expect(bottone('Strumenti', schermo())).toBeTruthy();
@@ -403,12 +409,14 @@ describe('schermate tecnico', () => {
     await vi.waitFor(() => expect(bottone('Disattiva i segnati', schermo())).toBeTruthy());
     const testo = schermo().textContent;
     expect(testo).toContain('Lascia attivo (serve a Windows o al PC)');
-    expect(testo).toContain('Comando sospetto: controlla e disattiva');
+    expect(testo).toContain('Comando sospetto: controlla prima di disattivare');
     expect(testo).toContain("Gia' disattivato");
     expect(schermo().querySelector('b')).toBeNull();
-    // La voce gia' spenta non ha casella anche se il piano la elenca.
+    // La voce gia' spenta non ha casella anche se il piano la elenca; quella
+    // sospetta ha la casella ma non parte segnata: la segna chi ha controllato.
     const caselle = [...schermo().querySelectorAll('input[name="scelta"]')];
-    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['avvio-run-macchina-b-x-b', true]]);
+    expect(caselle.map((c) => [c.value, c.checked])).toEqual([['avvio-run-macchina-b-x-b', false]]);
+    caselle[0].checked = true;
     bottone('Disattiva i segnati', schermo()).click();
     expect(schermo().textContent).toContain('si riattivano dallo Storico');
     bottone('Procedi', schermo()).click();
