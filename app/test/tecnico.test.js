@@ -255,6 +255,12 @@ describe('livelli', () => {
     expect(ctx.flusso.stato.passo).toBe('benvenuto');
   });
 
+  it('guardia_gratis_non_apre_la_home_tecnico', () => {
+    const ctx = nuovoCtx(CLIENTE);
+    vaiA(ctx, 'tecnico');
+    expect(ctx.flusso.stato.passo).toBe('benvenuto');
+  });
+
   it('home_tecnico_tutte_attive', async () => {
     risposte.stato_app = TECNICO;
     await avvia();

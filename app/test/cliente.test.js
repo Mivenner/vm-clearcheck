@@ -200,6 +200,36 @@ describe('piano', () => {
   }
   const interruttori = () => [...schermo().querySelectorAll('input[type="checkbox"]')];
 
+  describe('livello delle voci nel percorso guidato', () => {
+    const MISTO = [
+      { id: 'pulizia-temp-utente', modulo: 'pulizia', titolo: 'Svuota i file temporanei', spiegazione: 'a', livello: 'sicura', tipo: 'pulizia', annullabile: false },
+      { id: 'riparazione-sfc', modulo: 'riparazione', titolo: 'Ripara i file di Windows', spiegazione: 'b', livello: 'avanzata', tipo: 'riparazione', annullabile: false },
+    ];
+    async function apriConLivello(livelloLicenza) {
+      risposte.piano = busta(MISTO);
+      const ctx = nuovoCtx({ profilo: { etichette: [], sintomi: [] } });
+      ctx.stato = { livello: livelloLicenza, modalita: livelloLicenza === 'tecnico' ? 'tecnico' : 'cliente' };
+      vaiA(ctx, 'piano');
+      await vi.waitFor(() => expect(bottone('Applica le modifiche scelte')).toBeTruthy());
+      return ctx;
+    }
+
+    it.each(['gratis', 'casa'])('%s: solo le voci sicure, scelte', async (lv) => {
+      const ctx = await apriConLivello(lv);
+      expect(interruttori()).toHaveLength(1);
+      expect(interruttori()[0].checked).toBe(true);
+      expect(schermo().textContent).toContain('Svuota i file temporanei');
+      expect(schermo().textContent).not.toContain('Ripara i file di Windows');
+      expect([...ctx.dati.scelte]).toEqual(['pulizia-temp-utente']);
+    });
+
+    it('tecnico: tutte le voci', async () => {
+      await apriConLivello('tecnico');
+      expect(interruttori()).toHaveLength(2);
+      expect(schermo().textContent).toContain('Ripara i file di Windows');
+    });
+  });
+
   it('piano_mostra_voci_e_pulizia', async () => {
     await apriPiano();
     const piano = fx('piano');

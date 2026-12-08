@@ -626,6 +626,8 @@ function schermataHome(ctx) {
 // Un passo tecnico-* si apre solo se il livello basta per la sua tessera; fuori dall'elenco (es. tecnico-applico)
 // e' Tecnico. Altrimenti si va alla home del livello.
 registraGuardia((ctx, passo) => {
+  // Anche la home 'tecnico' e' solo per Casa e Tecnico: Gratis ha il percorso guidato.
+  if (passo === 'tecnico') return almeno(ctx.stato, 'casa') ? passo : passoHome(ctx.stato);
   if (!/^tecnico-/.test(passo)) return passo;
   const tessera = [...TESSERE, TESSERA_AGGIORNAMENTI].find((x) => x.passo === passo);
   return almeno(ctx.stato, tessera?.livello ?? 'tecnico') ? passo : passoHome(ctx.stato);

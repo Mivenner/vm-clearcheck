@@ -4,7 +4,7 @@
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
 import { attesa, FRASI_RETE } from './attesa.js';
 import { el, svg, mostra } from './dom.js';
-import { byte } from './formato.js';
+import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
 import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
@@ -425,7 +425,9 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
       sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
       return;
     }
-    d.piano = Array.isArray(r.dati) ? r.dati : [];
+    const voci = Array.isArray(r.dati) ? r.dati : [];
+    // Sotto Tecnico il percorso guidato mostra solo le azioni sicure: le avanzate si raggiungono dalle tessere.
+    d.piano = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
     d.avvisiPiano = r.avvisi;
     d.scelte = new Set(d.piano.map((v) => v.id));
     disegna();
