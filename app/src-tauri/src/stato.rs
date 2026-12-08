@@ -35,7 +35,7 @@ pub struct StatoApp {
     pub versione: &'static str,
     /// Versione portatile (c'e' il file `portatile` accanto all'exe).
     pub portatile: bool,
-    /// Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
+    /// Casa o Tecnico, app installata e chiave dell'updater presente: deciso in Rust (`Licenza`), i comandi
     /// degli aggiornamenti lo ricontrollano.
     pub aggiornamenti_disponibili: bool,
     /// La sessione da confrontare se l'app si e' riaperta dopo il riavvio (`--confronto <id>`).
@@ -126,6 +126,11 @@ mod test {
         assert!(
             psd1.contains(&format!("ModuleVersion     = '{VERSIONE}'")),
             "VMClearCheck.psd1"
+        );
+        let output = include_str!("../../../engine/core/Output.ps1");
+        assert!(
+            output.contains(&format!("$script:CCVersione = '{VERSIONE}'")),
+            "engine/core/Output.ps1"
         );
     }
 

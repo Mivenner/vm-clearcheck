@@ -601,7 +601,7 @@ const TESSERE = [
   { livello: 'tecnico', titolo: 'Report', passo: 'tecnico-report', nota: 'Report di una sessione per il cliente.' },
   { livello: 'casa', titolo: 'Storico', passo: 'storico', nota: 'Modifiche fatte e ripristino.' },
 ];
-// Solo con stato.aggiornamenti_disponibili (Tecnico, app installata, chiave dell'updater presente).
+// Solo con stato.aggiornamenti_disponibili (Casa o Tecnico, app installata, chiave dell'updater presente).
 const TESSERA_AGGIORNAMENTI = { livello: 'casa', titolo: 'Aggiornamenti', passo: 'tecnico-aggiornamenti', nota: 'Nuove versioni di VM ClearCheck.' };
 
 // Una tessera sopra il livello dell'utente e' un bottone spento (non si apre) con la nota "Disponibile con Tecnico".

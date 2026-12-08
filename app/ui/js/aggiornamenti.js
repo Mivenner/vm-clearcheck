@@ -1,5 +1,5 @@
-// Modalita' Tecnico: aggiornamenti dell'app installata da GitHub Releases. Nessun controllo da solo: la rete
-// si usa solo quando il tecnico preme "Cerca aggiornamenti". La tessera c'e' solo con
+// Livelli Casa e Tecnico: aggiornamenti dell'app installata da GitHub Releases. Nessun controllo da solo: la rete
+// si usa solo quando l'utente preme "Cerca aggiornamenti". La tessera c'e' solo con
 // stato.aggiornamenti_disponibili (deciso in Rust, che ricontrolla anche nei comandi).
 import { attesa } from './attesa.js';
 import { el } from './dom.js';
