@@ -27,7 +27,7 @@ function barra(y, valore, massimo, classe, testoValore, nome) {
 }
 
 // righe: [{ etichetta, prima, dopo, unita, meglio: 'meno' | 'piu' }]. Ogni riga e' scalata sul suo massimo.
-// La barra "dopo" e' ciano se e' migliorata, altrimenti grigia.
+// La barra "dopo" e' accento se e' migliorata, altrimenti grigia.
 export function barreConfronto(righe) {
   const altezza = Math.max(1, righe.length * ALTEZZA_RIGA);
   const gruppi = righe.map((riga, i) => {

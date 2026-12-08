@@ -3,6 +3,7 @@
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
 import { attesa, FRASI_RETE } from './attesa.js';
+import { conAssistente } from './assistente.js';
 import { el, svg, mostra } from './dom.js';
 import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
@@ -13,6 +14,13 @@ import { mentreOccupato } from './occupato.js';
 export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
 // L'opzione "Internet e' lento o si interrompe" di engine/catalog/domande.json.
 export const SINTOMO_INTERNET = 'internet';
+
+export const AREE_MISURA = [
+  { titolo: 'Sistema e memoria', dettaglio: 'Windows, processore, RAM' },
+  { titolo: 'Dischi', dettaglio: 'Spazio libero e salute' },
+  { titolo: 'Avvio', dettaglio: 'Programmi che partono con Windows' },
+  { titolo: 'Rete', dettaglio: "Velocita' e stabilita' della connessione" },
+];
 
 const DURATA_MISURA_MS = 70000;
 const ATTESA_DOPO_MISURA_MS = 400;
@@ -48,6 +56,13 @@ export function schermata(passo, ctx) {
 // Ogni schermata nuova parte dall'alto.
 function apri(passo, ctx) {
   mostra(schermata(passo, ctx)).scrollTop = 0;
+  dopoApertura(ctx, passo);
+}
+
+// Funzione chiamata a fine apri() (la usa main.js per segnare la voce di menu aperta).
+let dopoApertura = () => {};
+export function registraDopoApertura(f) {
+  dopoApertura = f;
 }
 
 // Guardia dei passi riservati a un livello (la registra la modalita' Tecnico): restituisce il passo da aprire.
@@ -101,12 +116,12 @@ export function riquadroAvvisi(avvisi) {
 
 // Barra di avanzamento in SVG (niente attributi style). Senza valore e' indeterminata.
 export function barraAvanzamento({ indeterminata = false, etichetta = 'Avanzamento' } = {}) {
-  const riempimento = svg('rect', { class: 'barra-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
-  const attributi = { class: indeterminata ? 'barra indeterminata' : 'barra', role: 'progressbar', 'aria-label': etichetta };
+  const riempimento = svg('rect', { class: 'progresso-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
+  const attributi = { class: indeterminata ? 'progresso-barra indeterminata' : 'progresso-barra', role: 'progressbar', 'aria-label': etichetta };
   if (!indeterminata) Object.assign(attributi, { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 });
   const nodo = el('div', attributi,
     svg('svg', { viewBox: '0 0 100 4', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-      svg('rect', { class: 'barra-fondo', x: 0, y: 0, width: 100, height: 4 }), riempimento));
+      svg('rect', { class: 'progresso-fondo', x: 0, y: 0, width: 100, height: 4 }), riempimento));
   function imposta(percento) {
     const p = Math.max(0, Math.min(100, Math.round(percento)));
     riempimento.setAttribute('width', String(p));
@@ -125,17 +140,18 @@ export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'but
 // ---------------------------------------------------------------- benvenuto -------------------------------------
 
 function schermataBenvenuto(ctx) {
+  // Si riparte da zero: il riepilogo dell'assistente non mostra i numeri di un giro precedente.
+  ctx.dati = {};
   return el('section', { class: 'schermata benvenuto' },
-    el('div', { class: 'mike' },
-      el('img', { class: 'avatar', src: 'img/avatar.png', alt: 'Mike', width: 220 }),
-      el('div', { class: 'fumetto' },
-        el('p', {}, 'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.'))),
-    el('div', { class: 'azioni' },
-      bottone('Iniziamo', () => {
-        ctx.dati = {};
-        vaiA(ctx, 'misura');
-      }),
-      bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario piccolo' })));
+    conAssistente(ctx, 'benvenuto',
+      el('h1', {}, 'Benvenuto'),
+      el('p', {}, "Controllo il PC in pochi minuti e ti propongo cosa sistemare. Non tocco i tuoi file e ogni modifica si puo' annullare."),
+      // Lo Storico e' nel menu in alto a ogni livello.
+      el('div', { class: 'azioni' },
+        bottone('Iniziamo', () => {
+          ctx.dati = {};
+          vaiA(ctx, 'misura');
+        }))));
 }
 
 // ---------------------------------------------------------------- misura ----------------------------------------
@@ -144,9 +160,12 @@ function schermataMisura(ctx) {
   const barra = barraAvanzamento({ etichetta: 'Misura del PC' });
   const esito = el('div', { class: 'esito' });
   const sezione = el('section', { class: 'schermata misura' },
-    el('h1', {}, 'Misuro il PC'),
-    attesa('Sto misurando il PC (circa un minuto)...'),
-    barra.nodo, esito);
+    conAssistente(ctx, 'misura',
+      el('p', { class: 'progresso' }, 'Passo 2 di 7'),
+      el('h1', {}, 'Misuro il PC'),
+      el('p', {}, 'Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.'),
+      attesa('Sto misurando il PC...', { grande: true, aree: AREE_MISURA }),
+      barra.nodo, esito));
 
   const inizio = Date.now();
   // Fino al 95% in 70 secondi; il 100% arriva solo con la risposta del motore.
@@ -191,10 +210,21 @@ export function costruisciProfilo(domande, risposte) {
   return { etichette, sintomi };
 }
 
+// I passi del colloquio: i fatti con la spunta, quello attuale evidenziato (attuale parte da 0).
+export function passiNumerati(totale, attuale) {
+  return el('ol', { class: 'passi', 'aria-label': 'Avanzamento delle domande' },
+    Array.from({ length: totale }, (_, i) => {
+      const attr = { class: i < attuale ? 'passo fatto' : i === attuale ? 'passo ora' : 'passo' };
+      if (i === attuale) attr['aria-current'] = 'step';
+      return el('li', attr, i < attuale ? '✓' : String(i + 1));
+    }));
+}
+
 const siNo = (d) => d.tipo === 'si-no' || !(d.opzioni?.length);
 
 function schermataColloquio(ctx) {
   const sezione = el('section', { class: 'schermata colloquio' });
+  const mostraQui = (...figli) => sostituisci(sezione, conAssistente(ctx, 'colloquio', ...figli));
   const d = ctx.dati;
   d.risposte ??= {};
   d.indice ??= 0;
@@ -227,7 +257,7 @@ function schermataColloquio(ctx) {
         onclick: () => rispondi(valore),
       }, testo, suggerita ? nota : null);
     };
-    return [risposta("Si'", true), risposta('No', false)];
+    return [risposta("Sì", true), risposta('No', false)];
   }
 
   function bottoniOpzioni(domanda) {
@@ -235,6 +265,7 @@ function schermataColloquio(ctx) {
     const bottoni = domanda.opzioni.map((o) => el('button', {
       type: 'button',
       class: 'risposta opzione',
+      'data-id': o.id,
       'aria-pressed': scelte.has(o.id) ? 'true' : 'false',
       onclick: (ev) => {
         if (scelte.has(o.id)) scelte.delete(o.id);
@@ -242,29 +273,36 @@ function schermataColloquio(ctx) {
         ev.currentTarget.setAttribute('aria-pressed', scelte.has(o.id) ? 'true' : 'false');
       },
     }, o.testo));
-    // Le risposte nell'ordine delle opzioni.
-    const avanti = bottone('Avanti', () => rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id)));
-    return [el('div', { class: 'opzioni' }, bottoni), avanti];
+    return el('div', { class: 'opzioni' }, bottoni);
   }
 
   function disegna() {
     const domanda = d.domande[d.indice];
-    sostituisci(sezione,
+    const domandaSiNo = siNo(domanda);
+    // Le risposte nell'ordine delle opzioni.
+    const avanti = domandaSiNo ? null : bottone('Avanti', () => {
+      const scelte = new Set(
+        [...sezione.querySelectorAll('button.opzione[aria-pressed="true"]')].map((b) => b.dataset.id));
+      rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id));
+    });
+    const indietro = d.indice > 0
+      ? bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' })
+      : el('span', { class: 'segnaposto' });
+    mostraQui(
+      passiNumerati(d.domande.length, d.indice),
       el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
       el('h1', {}, domanda.testo),
       domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
-      el('div', { class: 'risposte' }, siNo(domanda) ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
-      d.indice > 0
-        ? el('div', { class: 'azioni' }, bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' }))
-        : null);
+      el('div', { class: 'risposte' }, domandaSiNo ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
+      el('div', { class: 'azioni azioni-ai-lati' }, indietro, avanti));
   }
 
   async function carica() {
-    sostituisci(sezione, attesa('Preparo le domande...'));
+    mostraQui(attesa('Preparo le domande...'));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'colloquio')) return;
     if (!r.ok) {
-      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
       return;
     }
     d.domande = Array.isArray(r.dati) ? r.dati : [];
@@ -359,6 +397,8 @@ function schedaRete(ctx) {
 export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ctx, 'applico') } = {}) {
   const d = ctx.dati;
   const sezione = el('section', { class: `schermata piano piano-${modalita}` });
+  // Solo il passo guidato ha l'assistente: il Tecnico resta con la sua scheda unica.
+  const mostraQui = (...figli) => sostituisci(sezione, modalita === 'cliente' ? conAssistente(ctx, 'piano', ...figli) : figli);
 
   function disegna() {
     const piano = d.piano;
@@ -403,7 +443,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
     });
     aggiorna();
     const internet = (d.profilo?.sintomi ?? []).includes(SINTOMO_INTERNET);
-    sostituisci(sezione,
+    mostraQui(
       el('h1', {}, 'Ecco cosa posso sistemare'),
       errore ? riquadroErrore(errore) : null,
       piano.length
@@ -417,12 +457,12 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
   }
 
   async function carica() {
-    sostituisci(sezione, attesa('Preparo il piano...'));
+    mostraQui(attesa('Preparo il piano...'));
     const passo = ctx.flusso.stato.passo;
     const r = await chiedi({ tipo: 'piano', profilo: d.profilo ?? PROFILO_VUOTO });
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
-      sostituisci(sezione, riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
       return;
     }
     const voci = Array.isArray(r.dati) ? r.dati : [];

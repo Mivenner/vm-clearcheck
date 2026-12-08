@@ -680,7 +680,7 @@ describe('schermate tecnico', () => {
     await vi.waitFor(() => expect(bottone('Annulla', schermo())).toBeTruthy());
     for (const b of bottoni(schermo())) expect(b.disabled, b.textContent).toBe(true);
     bottone('Annulla', schermo()).click();
-    expect(bottone("Si'", schermo())).toBeUndefined();
+    expect(bottone("Sì", schermo())).toBeUndefined();
     expect(chiamate('ripristina')).toHaveLength(0);
     concludi(busta(fx('applica')));
     await vi.waitFor(() => expect(bottone('Indietro', schermo()).disabled).toBe(false));

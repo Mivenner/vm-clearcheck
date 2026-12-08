@@ -41,7 +41,8 @@ function tempo(secondi) {
   return `${m} min ${String(s).padStart(2, '0')} s`;
 }
 
-export function attesa(titolo, { frasi = FRASI_PC } = {}) {
+// Con grande: radar da 180px con il tempo al centro; con aree: elenco statico di cosa viene guardato.
+export function attesa(titolo, { frasi = FRASI_PC, aree = null, grande = false } = {}) {
   const radar = svg('svg', { class: 'radar', viewBox: '0 0 48 48', 'aria-hidden': 'true' },
     svg('circle', { class: 'radar-fondo', cx: 24, cy: 24, r: 20 }),
     svg('circle', { class: 'radar-onda', cx: 24, cy: 24, r: 8 }),
@@ -50,11 +51,24 @@ export function attesa(titolo, { frasi = FRASI_PC } = {}) {
   const orologio = el('span', { class: 'attesa-tempo' }, '');
   let indice = frasi.length ? Math.floor(Math.random() * frasi.length) : 0;
   const frase = el('p', { class: 'attesa-frase' }, frasi[indice] ?? '');
-  const nodo = el('div', { class: 'attesa', role: 'status', 'aria-live': 'polite' },
-    radar,
-    el('div', { class: 'attesa-testi' },
-      el('p', { class: 'attesa-titolo' }, titolo, ' ', orologio),
-      frase));
+  const elencoAree = aree?.length
+    ? el('ul', { class: 'aree' }, aree.map((a) => el('li', { class: 'area' },
+      el('span', { class: 'area-punto', 'aria-hidden': 'true' }),
+      el('span', { class: 'area-testo' }, el('strong', {}, a.titolo), el('small', {}, a.dettaglio)))))
+    : null;
+  const nodo = grande
+    ? el('div', { class: 'attesa attesa-grande', role: 'status', 'aria-live': 'polite' },
+      el('div', { class: 'radar-quadro' }, radar, orologio),
+      el('div', { class: 'attesa-testi' },
+        el('p', { class: 'attesa-titolo' }, titolo),
+        frase,
+        elencoAree))
+    : el('div', { class: 'attesa', role: 'status', 'aria-live': 'polite' },
+      radar,
+      el('div', { class: 'attesa-testi' },
+        el('p', { class: 'attesa-titolo' }, titolo, ' ', orologio),
+        frase,
+        elencoAree));
 
   let secondi = 0;
   let visto = false;
@@ -65,7 +79,10 @@ export function attesa(titolo, { frasi = FRASI_PC } = {}) {
       return;
     }
     secondi += 1;
-    if (secondi >= 3) orologio.textContent = `(da ${tempo(secondi)})`;
+    // Sul radar grande il tempo e' pulito con l'etichetta sotto; nella riga del titolo resta tra parentesi.
+    if (secondi >= 3 && grande) {
+      orologio.replaceChildren(el('strong', { class: 'tempo-valore' }, tempo(secondi)), el('small', { class: 'tempo-etichetta' }, 'trascorsi'));
+    } else if (secondi >= 3) orologio.textContent = `(da ${tempo(secondi)})`;
     if (frasi.length > 1 && secondi % FRASE_OGNI_S === 0) {
       indice = (indice + 1) % frasi.length;
       frase.textContent = frasi[indice];

@@ -27,7 +27,7 @@ const INTERVALLO = { min: 10, max: 3600, predefinito: 30 };
 // Funzioni (non costanti) perche' schermate-tecnico-avanzate.js le importa con un ciclo di import.
 export function numerico(v) { return typeof v === 'number' && Number.isFinite(v); }
 export function num(v) { return numerico(v) ? numero(v) : '-'; }
-export function siNo(v) { return v === true ? "Si'" : v === false ? 'No' : '-'; }
+export function siNo(v) { return v === true ? "Sì" : v === false ? 'No' : '-'; }
 export function testo(v) { return v == null || v === '' ? '-' : String(v); }
 export function stato(v) { return el('span', { class: `stato stato-${String(v ?? '').toLowerCase()}` }, testo(v)); }
 

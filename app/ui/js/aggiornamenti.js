@@ -19,12 +19,12 @@ function schermataAggiornamenti(ctx) {
   const esito = el('div', { class: 'esito', 'aria-live': 'polite' });
   const conferma = el('div', { class: 'conferma' });
 
-  // Lo stesso pannello di conferma dello storico: Si' procede, No chiude.
+  // Lo stesso pannello di conferma dello storico: Sì procede, No chiude.
   function chiediConferma(domanda, procedi) {
     sostituisci(conferma, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
       el('p', {}, domanda),
       el('div', { class: 'azioni' },
-        bottone("Si'", () => { sostituisci(conferma); procedi(); }),
+        bottone("Sì", () => { sostituisci(conferma); procedi(); }),
         bottone('No', () => sostituisci(conferma), { class: 'secondario' }))));
   }
 

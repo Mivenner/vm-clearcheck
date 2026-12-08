@@ -3,7 +3,7 @@ import { statoApp } from './api.js';
 import { el } from './dom.js';
 import { creaFlusso } from './flusso.js';
 import { giorno, livello, passoHome, titoloHome } from './formato.js';
-import { vaiA } from './schermate-cliente.js';
+import { vaiA, registraDopoApertura } from './schermate-cliente.js';
 import './storico.js';
 import './schermate-tecnico.js';
 import './sblocca.js';
@@ -19,7 +19,23 @@ function testoBadge(stato) {
   if (livello(stato) === 'tecnico') return `Tecnico: ${nome} (fino al ${giorno(i?.scadenza)})`;
   return livello(stato) === 'casa' ? `Casa: ${nome}` : 'Gratis';
 }
-const pulsante = (testo, onclick) => el('button', { type: 'button', class: 'secondario piccolo', onclick }, testo);
+const pulsante = (testo, onclick, attrs = {}) => el('button', { type: 'button', class: 'secondario piccolo', onclick, ...attrs }, testo);
+
+// A quale voce di menu appartiene un passo.
+const PASSI_PERCORSO = ['benvenuto', 'misura', 'colloquio', 'piano', 'applico', 'prima-dopo', 'report'];
+function sezioneDi(passo) {
+  if (passo === 'tecnico' || passo?.startsWith('tecnico-')) return 'home';
+  if (PASSI_PERCORSO.includes(passo)) return 'percorso';
+  return passo === 'storico' ? 'storico' : null;
+}
+// Segna con aria-current="page" la sola voce di menu della sezione aperta.
+registraDopoApertura((ctx, passo) => {
+  const sezione = sezioneDi(passo);
+  for (const b of document.querySelectorAll('#menu button[data-sezione]')) {
+    if (b.dataset.sezione === sezione) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
+});
 
 export function avviso(testo) {
   const nodo = document.getElementById('avviso-licenza');
@@ -33,16 +49,19 @@ export function disegnaBarra(ctx) {
   const stato = ctx.stato;
   const lv = livello(stato);
   const badge = document.getElementById('modalita');
-  if (badge) badge.textContent = testoBadge(stato);
+  if (badge) {
+    badge.textContent = testoBadge(stato);
+    badge.dataset.livello = lv;
+  }
   document.getElementById('licenza')?.replaceChildren(
     ...(lv === 'tecnico' ? [] : [pulsante("Sblocca di piu'...", () => vaiA(ctx, 'sblocca'))]));
   document.getElementById('menu')?.replaceChildren(...(lv !== 'gratis'
     ? [
-      pulsante(titoloHome(stato), () => vaiA(ctx, 'tecnico')),
-      pulsante('Percorso guidato', () => { ctx.dati = {}; vaiA(ctx, 'benvenuto'); }),
-      pulsante('Storico', () => vaiA(ctx, 'storico')),
+      pulsante(titoloHome(stato), () => vaiA(ctx, 'tecnico'), { 'data-sezione': 'home' }),
+      pulsante('Percorso guidato', () => { ctx.dati = {}; vaiA(ctx, 'benvenuto'); }, { 'data-sezione': 'percorso' }),
+      pulsante('Storico', () => vaiA(ctx, 'storico'), { 'data-sezione': 'storico' }),
     ]
-    : [pulsante('Storico', () => vaiA(ctx, 'storico'))]));
+    : [pulsante('Storico', () => vaiA(ctx, 'storico'), { 'data-sezione': 'storico' })]));
   // Una licenza scaduta o non valida (es. accanto all'exe) si segnala; la sua assenza no.
   const motivo = stato?.motivo_licenza;
   avviso(lv === 'gratis' && motivo && motivo !== NESSUNA_LICENZA ? motivo : null);

@@ -39,4 +39,54 @@ describe('attesa', () => {
     expect(FRASI_RIPARA.length).toBeGreaterThanOrEqual(6);
     expect(FRASI_RIPARA.some((f) => /spegnere|spegni/i.test(f))).toBe(true);
   });
+
+  it('attesa_grande_con_aree', () => {
+    const aree = [1, 2, 3, 4].map((i) => ({ titolo: `T${i}`, dettaglio: `D${i}` }));
+    const n = attesa('Misuro', { frasi: ['uno'], aree, grande: true });
+    expect(n.classList.contains('attesa-grande')).toBe(true);
+    expect(n.querySelectorAll('ul.aree > li.area').length).toBe(4);
+    expect(n.querySelector('li.area').textContent).toContain('T1');
+    expect(n.querySelector('li.area').textContent).toContain('D1');
+    expect(n.querySelector('svg.radar')).toBeTruthy();
+    expect(n.querySelector('.attesa-frase')).toBeTruthy();
+    expect(n.getAttribute('role')).toBe('status');
+  });
+
+  it('attesa_grande_mostra_il_tempo_sul_radar', () => {
+    vi.useFakeTimers();
+    const n = attesa('Misuro', { frasi: [], grande: true });
+    document.body.append(n);
+    vi.advanceTimersByTime(4000);
+    expect(n.querySelector('.radar-quadro .attesa-tempo').textContent).toContain('4 s');
+  });
+
+  it('attesa_grande_tempo_senza_parentesi_con_etichetta', () => {
+    vi.useFakeTimers();
+    const n = attesa('Misuro', { frasi: [], grande: true });
+    document.body.append(n);
+    vi.advanceTimersByTime(2000);
+    expect(n.querySelector('.attesa-tempo').textContent).toBe('');
+    vi.advanceTimersByTime(4000);
+    const tempo = n.querySelector('.radar-quadro .attesa-tempo');
+    expect(tempo.querySelector('.tempo-valore').textContent).toBe('6 s');
+    expect(tempo.querySelector('.tempo-etichetta').textContent).toBe('trascorsi');
+    expect(tempo.textContent).not.toContain('(');
+    vi.advanceTimersByTime(60000);
+    expect(tempo.querySelector('.tempo-valore').textContent).toBe('1 min 06 s');
+  });
+
+  it('attesa_normale_tempo_tra_parentesi', () => {
+    vi.useFakeTimers();
+    const n = attesa('x', { frasi: [] });
+    document.body.append(n);
+    vi.advanceTimersByTime(4000);
+    expect(n.querySelector('.attesa-tempo').textContent).toBe('(da 4 s)');
+    expect(n.querySelector('.tempo-valore')).toBeNull();
+  });
+
+  it('attesa_normale_senza_aree', () => {
+    const n = attesa('x', { frasi: ['uno'] });
+    expect(n.querySelector('.aree')).toBeNull();
+    expect(n.classList.contains('attesa-grande')).toBe(false);
+  });
 });
