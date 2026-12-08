@@ -310,6 +310,17 @@ button.risposta[aria-pressed="true"]::before {
 .attesa-tempo { color: var(--tenue); font-weight: 400; }
 .attesa-frase { margin: 0; color: var(--tenue); font-size: 0.92rem; min-height: 2.4em; }
 .attesa-frase.entra { animation: dissolvenza 0.6s ease-out; }
+/* Variante grande ("Misuro il PC"): radar da 180px con il tempo al centro e l'elenco di cosa si guarda. */
+.attesa-grande { flex-direction: column; text-align: center; padding: 24px 20px; background: var(--scheda); border: 1px solid var(--bordo); }
+.attesa-grande .radar-quadro { position: relative; width: 180px; height: 180px; }
+.attesa-grande .radar { width: 180px; height: 180px; flex: none; }
+.attesa-grande .attesa-tempo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 600; color: var(--testo); }
+.attesa-grande .attesa-testi { width: 100%; }
+.aree { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; text-align: left; }
+.area { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--bordo); border-radius: 10px; background: var(--scheda); }
+.area-punto { flex: 0 0 10px; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--accento); }
+.area-testo { display: flex; flex-direction: column; }
+.area-testo small { color: var(--tenue); }
 @keyframes gira { to { transform: rotate(360deg); } }
 @keyframes onda { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
 @keyframes battito { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }

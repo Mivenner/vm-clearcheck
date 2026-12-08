@@ -15,6 +15,13 @@ export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modif
 // L'opzione "Internet e' lento o si interrompe" di engine/catalog/domande.json.
 export const SINTOMO_INTERNET = 'internet';
 
+export const AREE_MISURA = [
+  { titolo: 'Sistema e memoria', dettaglio: 'Windows, processore, RAM' },
+  { titolo: 'Dischi', dettaglio: 'Spazio libero e salute' },
+  { titolo: 'Avvio', dettaglio: 'Programmi che partono con Windows' },
+  { titolo: 'Rete', dettaglio: "Velocita' e stabilita' della connessione" },
+];
+
 const DURATA_MISURA_MS = 70000;
 const ATTESA_DOPO_MISURA_MS = 400;
 const PROFILO_VUOTO = Object.freeze({ etichette: [], sintomi: [] });
@@ -150,8 +157,10 @@ function schermataMisura(ctx) {
   const esito = el('div', { class: 'esito' });
   const sezione = el('section', { class: 'schermata misura' },
     conAssistente(ctx, 'misura',
+      el('p', { class: 'progresso' }, 'Passo 2 di 7'),
       el('h1', {}, 'Misuro il PC'),
-      attesa('Sto misurando il PC (circa un minuto)...'),
+      el('p', {}, 'Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.'),
+      attesa('Sto misurando il PC (circa un minuto)...', { grande: true, aree: AREE_MISURA }),
       barra.nodo, esito));
 
   const inizio = Date.now();

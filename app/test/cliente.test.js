@@ -88,6 +88,21 @@ describe('benvenuto', () => {
 });
 
 describe('misura', () => {
+  it('misura_mostra_le_aree', () => {
+    risposte.punteggio = () => new Promise(() => {});
+    const ctx = nuovoCtx();
+    vaiA(ctx, 'misura');
+    const aree = [...schermo().querySelectorAll('ul.aree > li.area')].map((l) => l.textContent);
+    expect(aree.length).toBe(4);
+    expect(aree[0]).toContain('Sistema e memoria');
+    expect(aree[3]).toContain('Rete');
+    expect(schermo().querySelector('.attesa-grande')).toBeTruthy();
+    expect(schermo().textContent).toContain('Passo 2 di 7');
+    expect(schermo().querySelector('h1').textContent).toBe('Misuro il PC');
+    expect(schermo().textContent).toContain('Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.');
+    ctx.flusso.vai('benvenuto');
+  });
+
   it('misura_barra_guidata_dal_tempo', async () => {
     vi.useFakeTimers();
     let concludi;
