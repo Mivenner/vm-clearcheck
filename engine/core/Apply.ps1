@@ -188,9 +188,21 @@ function New-CCConsensoLavoro {
         $utenti = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')
         $regola = New-Object System.Security.AccessControl.FileSystemAccessRule($utenti,
             [System.Security.AccessControl.FileSystemRights]::Delete, [System.Security.AccessControl.AccessControlType]::Allow)
-        $acl = Get-Acl -LiteralPath $file
-        $acl.AddAccessRule($regola)
-        Set-Acl -LiteralPath $file -AclObject $acl -ErrorAction Stop
+        # Si legge e si scrive solo la DACL (mai il proprietario): FileInfo in Windows PowerShell 5.1,
+        # FileSystemAclExtensions in PowerShell 7.
+        $info = New-Object System.IO.FileInfo($file)
+        $sezioni = [System.Security.AccessControl.AccessControlSections]::Access
+        $estensioni = 'System.IO.FileSystemAclExtensions' -as [type]
+        if ($null -ne $estensioni) {
+            $acl = $estensioni::GetAccessControl($info, $sezioni)
+            $acl.AddAccessRule($regola)
+            $estensioni::SetAccessControl($info, $acl)
+        }
+        else {
+            $acl = $info.GetAccessControl($sezioni)
+            $acl.AddAccessRule($regola)
+            $info.SetAccessControl($acl)
+        }
         return $true
     }
     catch {

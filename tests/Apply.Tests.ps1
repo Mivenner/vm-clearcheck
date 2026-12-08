@@ -501,6 +501,51 @@ Describe 'Avanzamento e Ferma' {
         Test-CCEsisteVoce -Path (Get-CCFileLavoro -Id $id -Tipo 'continua') | Should -BeFalse
     }
 
+    It 'la protezione della cartella dati lascia la regola Delete del file continua' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $id = [guid]::NewGuid().ToString()
+        try {
+            New-CCConsensoLavoro -Id $id | Should -BeTrue
+            $f = Get-CCFileLavoro -Id $id -Tipo 'continua'
+            # Ogni esecuzione elevata del motore ripassa la cartella dati (Get-CCDataDir -> Protect-CCDataRoot).
+            Protect-CCDataRoot -Path $env:VMCC_DATA
+            Test-CCEsisteVoce -Path $f | Should -BeTrue
+            $proprie = @((Get-Acl -LiteralPath $f).GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))
+            $proprie.Count | Should -Be 1
+            $proprie[0].IdentityReference.Value | Should -Be 'S-1-5-32-545'
+            ([long]$proprie[0].FileSystemRights -band [long][System.Security.AccessControl.FileSystemRights]::Delete) | Should -Not -Be 0
+        }
+        finally { Remove-CCFileLavoro -Id $id }
+    }
+
+    It 'la protezione della cartella dati toglie le altre regole proprie, anche da un file continua' {
+        if (-not (Test-CCAdmin)) { Set-ItResult -Skipped -Because 'serve un amministratore'; return }
+        $utenti = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-545')
+        $id = [guid]::NewGuid().ToString()
+        $altro = Join-Path (Get-CCCartellaUscite) ([guid]::NewGuid().ToString() + '.json')
+        try {
+            # Un file continua con una regola in piu' (Utenti: scrittura).
+            New-CCConsensoLavoro -Id $id | Should -BeTrue
+            $f = Get-CCFileLavoro -Id $id -Tipo 'continua'
+            $acl = Get-Acl -LiteralPath $f
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($utenti, 'Write', 'Allow')))
+            Set-Acl -LiteralPath $f -AclObject $acl
+            # Un file con un altro nome e la stessa regola Delete del file continua.
+            [System.IO.File]::WriteAllText($altro, '{}')
+            $acl = Get-Acl -LiteralPath $altro
+            $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($utenti, 'Delete', 'Allow')))
+            Set-Acl -LiteralPath $altro -AclObject $acl
+            Protect-CCDataRoot -Path $env:VMCC_DATA
+            foreach ($x in $f, $altro) {
+                @((Get-Acl -LiteralPath $x).GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier])).Count | Should -Be 0 -Because $x
+            }
+        }
+        finally {
+            Remove-CCFileLavoro -Id $id
+            Remove-Item -LiteralPath $altro -Force -ErrorAction SilentlyContinue
+        }
+    }
+
     It 'il contenuto del file continua non conta' {
         $id = [guid]::NewGuid().ToString()
         $visti = New-Object System.Collections.ArrayList
@@ -511,6 +556,8 @@ Describe 'Avanzamento e Ferma' {
     }
 
     It 'senza -Lavoro nessun file nuovo in uscite' {
+        # La cartella deve esserci, altrimenti il confronto tra due elenchi vuoti non dice nulla.
+        Test-Path -LiteralPath (Get-CCCartellaUscite) -PathType Container | Should -BeTrue
         $prima = @(Get-TestFileUscite)
         $visti = New-Object System.Collections.ArrayList
         $stati = New-Object System.Collections.ArrayList
