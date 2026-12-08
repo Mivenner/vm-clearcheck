@@ -17,8 +17,9 @@ pub struct DatiLicenza {
     pub id: String,
     /// AAAA-MM-GG
     pub emessa: String,
-    /// AAAA-MM-GG
-    pub scadenza: String,
+    /// AAAA-MM-GG; null = nessuna scadenza (licenze una tantum, es. bundle Casa)
+    #[serde(default)]
+    pub scadenza: Option<String>,
     pub permessi: Vec<String>,
 }
 
@@ -154,9 +155,11 @@ pub fn verifica(
     let dati: DatiLicenza = serde_json::from_slice(&payload)
         .map_err(|_| ErroreLicenza::Formato("dati della licenza non validi".into()))?;
     let emessa = leggi_data(&dati.emessa, "emissione")?;
-    let scadenza = leggi_data(&dati.scadenza, "scadenza")?;
-    if scadenza < oggi {
-        return Err(ErroreLicenza::Scaduta(dati.scadenza));
+    if let Some(scadenza_testo) = &dati.scadenza {
+        let scadenza = leggi_data(scadenza_testo, "scadenza")?;
+        if scadenza < oggi {
+            return Err(ErroreLicenza::Scaduta(scadenza_testo.clone()));
+        }
     }
     // un giorno di tolleranza per i fusi orari
     if emessa > oggi.saturating_add(time::Duration::days(1)) {
@@ -330,9 +333,19 @@ mod tests {
             nome: "Mario Rossi".into(),
             id: "VM-0001".into(),
             emessa: emessa.into(),
-            scadenza: scadenza.into(),
+            scadenza: Some(scadenza.into()),
             permessi: vec!["tecnico".into()],
         }
+    }
+
+    #[test]
+    fn scadenza_null_significa_senza_scadenza() {
+        // Bundle Casa: scadenza null nel payload firmato, la licenza non scade.
+        let mut d = dati("2026-12-08", "2099-12-31");
+        d.scadenza = None;
+        let testo = emetti(&SEME, &d);
+        let out = verifica(testo.as_bytes(), Some(&pubblica(&SEME)), date!(2040 - 01 - 01)).unwrap();
+        assert_eq!(out.scadenza, None);
     }
 
     fn lic(emessa: &str, scadenza: &str) -> String {

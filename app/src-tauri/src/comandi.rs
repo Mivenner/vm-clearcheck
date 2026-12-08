@@ -760,7 +760,7 @@ mod test {
             nome: "Mario Rossi".into(),
             id: "VM-0001".into(),
             emessa: "2026-01-01".into(),
-            scadenza: scadenza.into(),
+            scadenza: Some(scadenza.into()),
             permessi: vec!["tecnico".into()],
         };
         let dir = tempfile::tempdir().unwrap();
@@ -798,7 +798,7 @@ mod test {
                 nome: "Anna Bianchi".into(),
                 id: "VM-0002".into(),
                 emessa: "2026-01-01".into(),
-                scadenza: "2027-01-01".into(),
+                scadenza: Some("2027-01-01".into()),
                 permessi: permessi.into_iter().map(String::from).collect(),
             };
             let f = dir.path().join(format!("{livello}.lic"));
@@ -818,7 +818,7 @@ mod test {
             nome: "Anna Bianchi".into(),
             id: "VM-0002".into(),
             emessa: "2026-01-01".into(),
-            scadenza: scadenza.into(),
+            scadenza: Some(scadenza.into()),
             permessi: permessi.iter().map(|p| p.to_string()).collect(),
         };
         let exe = tempfile::tempdir().unwrap();

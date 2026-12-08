@@ -255,9 +255,9 @@ fn dati_da_opzioni(o: &HashMap<String, String>, oggi: Date) -> Esito<DatiLicenza
         }
     };
     let scadenza = if livello == Some(Livello::Casa) {
-        SCADENZA_CASA.to_string()
+        Some(SCADENZA_CASA.to_string())
     } else {
-        formatta(aggiungi_mesi(oggi, mesi))
+        Some(formatta(aggiungi_mesi(oggi, mesi)))
     };
     Ok(DatiLicenza {
         nome: nome.to_string(),
@@ -290,7 +290,7 @@ fn formatta(d: Date) -> String {
 
 fn stampa_dati(d: &DatiLicenza) {
     println!("Nome:      {}", d.nome);
-    println!("Scadenza:  {}", d.scadenza);
+    println!("Scadenza:  {}", d.scadenza.as_deref().unwrap_or("nessuna"));
     println!("Emessa:    {}", d.emessa);
     println!("Permessi:  {}", d.permessi.join(", "));
     println!("ID:        {}", d.id);
@@ -379,7 +379,7 @@ mod tests {
     fn livello_casa_senza_scadenza_vicina() {
         let d = dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--livello", "casa")]), OGGI).unwrap();
         assert_eq!(d.permessi, vec!["casa"]);
-        assert_eq!(d.scadenza, "2099-12-31");
+        assert_eq!(d.scadenza.as_deref(), Some("2099-12-31"));
         assert_eq!(d.emessa, "2026-12-08");
     }
 
@@ -388,7 +388,7 @@ mod tests {
         let d =
             dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--livello", "tecnico")]), OGGI).unwrap();
         assert_eq!(d.permessi, vec!["tecnico"]);
-        assert_eq!(d.scadenza, "2027-12-08");
+        assert_eq!(d.scadenza.as_deref(), Some("2027-12-08"));
         let d = dati_da_opzioni(
             &opz(&[
                 ("--nome", "Mario"),
@@ -398,7 +398,7 @@ mod tests {
             OGGI,
         )
         .unwrap();
-        assert_eq!(d.scadenza, "2027-06-08");
+        assert_eq!(d.scadenza.as_deref(), Some("2027-06-08"));
     }
 
     #[test]
@@ -442,7 +442,7 @@ mod tests {
         let d =
             dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--permessi", "tecnico")]), OGGI).unwrap();
         assert_eq!(d.permessi, vec!["tecnico"]);
-        assert_eq!(d.scadenza, "2027-12-08");
+        assert_eq!(d.scadenza.as_deref(), Some("2027-12-08"));
     }
 
     #[test]

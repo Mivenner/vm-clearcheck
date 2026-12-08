@@ -70,7 +70,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             let persona = Tecnico {
                 nome: dati.nome,
                 id: dati.id,
-                scadenza: dati.scadenza,
+                scadenza: dati.scadenza.unwrap_or_default(),
             };
             let tecnico = livello == Livello::Tecnico;
             StatoApp {
@@ -158,7 +158,7 @@ mod test {
             nome: "Mario Rossi".into(),
             id: "VM-0001".into(),
             emessa: "2026-01-01".into(),
-            scadenza: "2027-12-31".into(),
+            scadenza: Some("2027-12-31".into()),
             permessi: vec!["tecnico".into()],
         };
         let s = stato_da(EsitoRicerca {
@@ -252,7 +252,7 @@ mod test {
             nome: "Anna Bianchi".into(),
             id: "VM-0002".into(),
             emessa: "2026-01-01".into(),
-            scadenza: "2027-12-31".into(),
+            scadenza: Some("2027-12-31".into()),
             permessi: permessi.iter().map(|p| p.to_string()).collect(),
         };
         EsitoRicerca {
