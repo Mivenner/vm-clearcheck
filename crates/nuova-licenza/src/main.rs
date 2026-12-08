@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use ed25519_dalek::SigningKey;
-use licenza::{chiave_pubblica_incorporata, emetti, verifica, DatiLicenza, FileLicenza};
+use licenza::{chiave_pubblica_incorporata, emetti, verifica, DatiLicenza, FileLicenza, Livello};
 use rand_core::{OsRng, RngCore};
 use time::{Date, Month, OffsetDateTime};
 
@@ -16,7 +16,7 @@ const FILE_PRIVATA: &str = "vmcc-privata.key";
 const FILE_PUBBLICA: &str = "chiave-pubblica.txt";
 const USO: &str = "Uso:
   nuova-licenza genera-chiavi --cartella <DIR>
-  nuova-licenza emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] --uscita <file.lic>
+  nuova-licenza emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
   nuova-licenza mostra --file <file.lic> [--pubblica <file>]";
 
 type Esito<T> = Result<T, String>;
@@ -48,6 +48,7 @@ fn esegui(args: &[String]) -> Esito<u8> {
                     "--id",
                     "--mesi",
                     "--permessi",
+                    "--livello",
                     "--uscita",
                 ],
             )?;
@@ -181,11 +182,29 @@ fn id_casuale() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn comando_emetti(o: &HashMap<String, String>) -> Esito<()> {
+/// Scadenza della licenza Casa: di fatto senza scadenza.
+const SCADENZA_CASA: &str = "2099-12-31";
+
+/// Ricava i dati della licenza dalle opzioni, senza toccare il disco.
+fn dati_da_opzioni(o: &HashMap<String, String>, oggi: Date) -> Esito<DatiLicenza> {
     let nome = richiesta(o, "--nome")?;
     let lunghezza = nome.chars().count();
     if !(1..=80).contains(&lunghezza) || nome.chars().any(char::is_control) {
         return Err("Il nome deve avere da 1 a 80 caratteri, senza caratteri di controllo.".into());
+    }
+    let livello = match o.get("--livello").map(String::as_str) {
+        None => None,
+        Some("casa") => Some(Livello::Casa),
+        Some("tecnico") => Some(Livello::Tecnico),
+        Some(_) => return Err("--livello vuole casa o tecnico.".into()),
+    };
+    if livello.is_some() && o.contains_key("--permessi") {
+        return Err("--livello non si usa insieme a --permessi.".into());
+    }
+    if livello == Some(Livello::Casa) && o.contains_key("--mesi") {
+        return Err(
+            "--livello casa non si usa insieme a --mesi: la licenza Casa non scade.".into(),
+        );
     }
     let mesi: u32 = match o.get("--mesi") {
         None => 12,
@@ -202,16 +221,35 @@ fn comando_emetti(o: &HashMap<String, String>) -> Esito<()> {
         Some(i) => i.clone(),
         None => id_casuale(),
     };
-    let permessi: Vec<String> = o
-        .get("--permessi")
-        .map(|p| {
-            p.split(',')
-                .map(str::trim)
-                .filter(|x| !x.is_empty())
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
+    let permessi: Vec<String> = match livello {
+        Some(l) => vec![l.testo().to_string()],
+        None => o
+            .get("--permessi")
+            .map(|p| {
+                p.split(',')
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    let scadenza = if livello == Some(Livello::Casa) {
+        SCADENZA_CASA.to_string()
+    } else {
+        formatta(aggiungi_mesi(oggi, mesi))
+    };
+    Ok(DatiLicenza {
+        nome: nome.to_string(),
+        id,
+        emessa: formatta(oggi),
+        scadenza,
+        permessi,
+    })
+}
+
+fn comando_emetti(o: &HashMap<String, String>) -> Esito<()> {
+    let dati = dati_da_opzioni(o, oggi())?;
     let uscita = PathBuf::from(richiesta(o, "--uscita")?);
     if uscita.exists() {
         return Err(format!(
@@ -220,14 +258,6 @@ fn comando_emetti(o: &HashMap<String, String>) -> Esito<()> {
         ));
     }
     let chiave = leggi_chiave(Path::new(richiesta(o, "--chiave")?))?;
-    let emessa = oggi();
-    let dati = DatiLicenza {
-        nome: nome.to_string(),
-        id,
-        emessa: formatta(emessa),
-        scadenza: formatta(aggiungi_mesi(emessa, mesi)),
-        permessi,
-    };
     scrivi_nuovo(&uscita, &emetti(&chiave, &dati), false)?;
     println!("Licenza creata: {}", uscita.display());
     stampa_dati(&dati);
@@ -314,5 +344,84 @@ mod tests {
             aggiungi_mesi(date!(2026 - 12 - 31), 36),
             date!(2029 - 12 - 31)
         );
+    }
+
+    fn opz(coppie: &[(&str, &str)]) -> HashMap<String, String> {
+        coppie
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    const OGGI: Date = date!(2026 - 12 - 08);
+
+    #[test]
+    fn livello_casa_senza_scadenza_vicina() {
+        let d = dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--livello", "casa")]), OGGI).unwrap();
+        assert_eq!(d.permessi, vec!["casa"]);
+        assert_eq!(d.scadenza, "2099-12-31");
+        assert_eq!(d.emessa, "2026-12-08");
+    }
+
+    #[test]
+    fn livello_tecnico_dodici_mesi() {
+        let d =
+            dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--livello", "tecnico")]), OGGI).unwrap();
+        assert_eq!(d.permessi, vec!["tecnico"]);
+        assert_eq!(d.scadenza, "2027-12-08");
+        let d = dati_da_opzioni(
+            &opz(&[
+                ("--nome", "Mario"),
+                ("--livello", "tecnico"),
+                ("--mesi", "6"),
+            ]),
+            OGGI,
+        )
+        .unwrap();
+        assert_eq!(d.scadenza, "2027-06-08");
+    }
+
+    #[test]
+    fn livello_e_permessi_insieme_errore() {
+        for livello in ["casa", "tecnico"] {
+            let e = dati_da_opzioni(
+                &opz(&[
+                    ("--nome", "Mario"),
+                    ("--livello", livello),
+                    ("--permessi", "a"),
+                ]),
+                OGGI,
+            )
+            .unwrap_err();
+            assert_eq!(e, "--livello non si usa insieme a --permessi.");
+        }
+    }
+
+    #[test]
+    fn livello_casa_e_mesi_insieme_errore() {
+        let e = dati_da_opzioni(
+            &opz(&[("--nome", "Mario"), ("--livello", "casa"), ("--mesi", "6")]),
+            OGGI,
+        )
+        .unwrap_err();
+        assert_eq!(
+            e,
+            "--livello casa non si usa insieme a --mesi: la licenza Casa non scade."
+        );
+    }
+
+    #[test]
+    fn livello_sconosciuto_errore() {
+        let e = dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--livello", "gratis")]), OGGI)
+            .unwrap_err();
+        assert_eq!(e, "--livello vuole casa o tecnico.");
+    }
+
+    #[test]
+    fn senza_livello_resta_il_comportamento_precedente() {
+        let d =
+            dati_da_opzioni(&opz(&[("--nome", "Mario"), ("--permessi", "a, b")]), OGGI).unwrap();
+        assert_eq!(d.permessi, vec!["a", "b"]);
+        assert_eq!(d.scadenza, "2027-12-08");
     }
 }
