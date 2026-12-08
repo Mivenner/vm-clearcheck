@@ -28,6 +28,11 @@ jobs:
           node scripts/nuova-licenza.mjs emetti --chiave "$d/vmcc-privata.key" --nome "Prova CI" --mesi 12 --permessi tecnico --uscita "$d/prova.lic"
           cargo run -q -p nuova-licenza -- mostra --file "$d/prova.lic" --pubblica "$d/chiave-pubblica.txt" | tee "$d/esito.txt"
           grep -q "licenza valida" "$d/esito.txt"
+          node scripts/nuova-licenza.mjs emetti --chiave "$d/vmcc-privata.key" --nome "Prova CI Casa" --livello casa --uscita "$d/casa.lic"
+          cargo run -q -p nuova-licenza -- mostra --file "$d/casa.lic" --pubblica "$d/chiave-pubblica.txt" | tee "$d/esito-casa.txt"
+          grep -q "licenza valida" "$d/esito-casa.txt"
+          grep -q "2099-12-31" "$d/esito-casa.txt"
+          grep -q "Permessi:  casa" "$d/esito-casa.txt"
           test "$(node scripts/nuova-licenza.mjs chiave-pubblica --chiave "$d/vmcc-privata.key")" = "$(tr -d '\n' < "$d/chiave-pubblica.txt")"
       - name: Test dell'interfaccia
         working-directory: app

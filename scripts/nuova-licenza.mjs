@@ -3,7 +3,7 @@
 // Richiede solo Node.js 18 o successivo, nessun pacchetto.
 //
 //   node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>
-//   node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] --uscita <file.lic>
+//   node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
 //   node scripts/nuova-licenza.mjs chiave-pubblica --chiave <file>
 //
 // Per controllare una licenza con la chiave incorporata nell'app usa `nuova-licenza mostra` (Rust).
@@ -16,7 +16,7 @@ const FILE_PRIVATA = 'vmcc-privata.key';
 const FILE_PUBBLICA = 'chiave-pubblica.txt';
 const USO = `Uso:
   node scripts/nuova-licenza.mjs genera-chiavi --cartella <DIR>
-  node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] --uscita <file.lic>
+  node scripts/nuova-licenza.mjs emetti --chiave <file> --nome <testo> [--id <testo>] [--mesi 12] [--permessi a,b] [--livello casa|tecnico] --uscita <file.lic>
   node scripts/nuova-licenza.mjs chiave-pubblica --chiave <file>`;
 
 // PKCS#8 di una chiave Ed25519: questo prefisso seguito dai 32 byte del seme.
@@ -124,6 +124,9 @@ function aggiungiMesi(d, mesi) {
   return { anno, mese, giorno: Math.min(d.giorno, giorniNelMese(anno, mese)) };
 }
 
+// Scadenza della licenza Casa: di fatto senza scadenza.
+const SCADENZA_CASA = '2099-12-31';
+
 const haControllo = (s) => /[\u0000-\u001f\u007f-\u009f]/.test(s);
 
 function emetti(o) {
@@ -131,6 +134,15 @@ function emetti(o) {
   const lunghezza = [...nome].length;
   if (lunghezza < 1 || lunghezza > 80 || haControllo(nome)) {
     throw new Errore('Il nome deve avere da 1 a 80 caratteri, senza caratteri di controllo.');
+  }
+  let livello = null;
+  if (o.has('--livello')) {
+    livello = o.get('--livello');
+    if (livello !== 'casa' && livello !== 'tecnico') throw new Errore('--livello vuole casa o tecnico.');
+  }
+  if (livello !== null && o.has('--permessi')) throw new Errore('--livello non si usa insieme a --permessi.');
+  if (livello === 'casa' && o.has('--mesi')) {
+    throw new Errore('--livello casa non si usa insieme a --mesi: la licenza Casa non scade.');
   }
   let mesi = 12;
   if (o.has('--mesi')) {
@@ -145,7 +157,9 @@ function emetti(o) {
   } else {
     id = randomBytes(8).toString('hex');
   }
-  const permessi = o.has('--permessi')
+  const permessi = livello !== null
+    ? [livello]
+    : o.has('--permessi')
     ? o.get('--permessi').split(',').map((x) => x.trim()).filter((x) => x !== '')
     : [];
   const uscita = richiesta(o, '--uscita');
@@ -154,7 +168,7 @@ function emetti(o) {
   const adesso = new Date();
   const oggi = { anno: adesso.getFullYear(), mese: adesso.getMonth() + 1, giorno: adesso.getDate() };
   // Stesso ordine dei campi di DatiLicenza in Rust: nome, id, emessa, scadenza, permessi.
-  const dati = { nome, id, emessa: formatta(oggi), scadenza: formatta(aggiungiMesi(oggi, mesi)), permessi };
+  const dati = { nome, id, emessa: formatta(oggi), scadenza: livello === 'casa' ? SCADENZA_CASA : formatta(aggiungiMesi(oggi, mesi)), permessi };
   const payload = Buffer.from(JSON.stringify(dati), 'utf8');
   const firma = sign(null, payload, chiavePrivata(seme));
   const file = { formato: 1, licenza: payload.toString('base64'), firma: firma.toString('base64') };
@@ -177,7 +191,7 @@ function esegui(args) {
     case 'genera-chiavi':
       return generaChiavi(opzioni(resto, ['--cartella']));
     case 'emetti':
-      return emetti(opzioni(resto, ['--chiave', '--nome', '--id', '--mesi', '--permessi', '--uscita']));
+      return emetti(opzioni(resto, ['--chiave', '--nome', '--id', '--mesi', '--permessi', '--livello', '--uscita']));
     case 'chiave-pubblica':
       return stampaPubblica(opzioni(resto, ['--chiave']));
     case undefined:
