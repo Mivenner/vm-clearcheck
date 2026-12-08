@@ -48,6 +48,13 @@ export function schermata(passo, ctx) {
 // Ogni schermata nuova parte dall'alto.
 function apri(passo, ctx) {
   mostra(schermata(passo, ctx)).scrollTop = 0;
+  dopoApertura(ctx, passo);
+}
+
+// Funzione chiamata a fine apri() (la usa main.js per segnare la voce di menu aperta).
+let dopoApertura = () => {};
+export function registraDopoApertura(f) {
+  dopoApertura = f;
 }
 
 // Guardia dei passi riservati a un livello (la registra la modalita' Tecnico): restituisce il passo da aprire.
@@ -101,12 +108,12 @@ export function riquadroAvvisi(avvisi) {
 
 // Barra di avanzamento in SVG (niente attributi style). Senza valore e' indeterminata.
 export function barraAvanzamento({ indeterminata = false, etichetta = 'Avanzamento' } = {}) {
-  const riempimento = svg('rect', { class: 'barra-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
-  const attributi = { class: indeterminata ? 'barra indeterminata' : 'barra', role: 'progressbar', 'aria-label': etichetta };
+  const riempimento = svg('rect', { class: 'progresso-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
+  const attributi = { class: indeterminata ? 'progresso-barra indeterminata' : 'progresso-barra', role: 'progressbar', 'aria-label': etichetta };
   if (!indeterminata) Object.assign(attributi, { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 });
   const nodo = el('div', attributi,
     svg('svg', { viewBox: '0 0 100 4', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-      svg('rect', { class: 'barra-fondo', x: 0, y: 0, width: 100, height: 4 }), riempimento));
+      svg('rect', { class: 'progresso-fondo', x: 0, y: 0, width: 100, height: 4 }), riempimento));
   function imposta(percento) {
     const p = Math.max(0, Math.min(100, Math.round(percento)));
     riempimento.setAttribute('width', String(p));
