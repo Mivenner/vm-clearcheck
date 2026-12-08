@@ -382,10 +382,15 @@ function Test-CCNetSistema {
 function Test-CCNetAdattatori {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = 'Adattatori e gateway'
-    $cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.NetAdapter.Status -eq 'Up' })
+    # Niente $_.NetAdapter: su alcune macchine (schede multiple o virtuali) quella
+    # proprieta' arriva come array e l'accesso lancia "Exception setting NetAdapter".
+    # Si incrociano Get-NetAdapter e Get-NetIPConfiguration per InterfaceIndex.
+    $attive = @{}
+    foreach ($a in @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })) { $attive[[int]$a.InterfaceIndex] = $a }
+    $cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $attive.ContainsKey([int]$_.InterfaceIndex) })
     if (-not $cfg.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Schede di rete' -Stato 'CRIT' -Msg 'nessuna scheda di rete collegata' -Act 'Controllare cavo/Wi-Fi e driver della scheda'; return }
     foreach ($scheda in $cfg) {
-        $ad = $scheda.NetAdapter
+        $ad = $attive[[int]$scheda.InterfaceIndex]
         $ip4 = @($scheda.IPv4Address | ForEach-Object { "$($_.IPAddress)/$($_.PrefixLength)" }) -join ', '
         $gw = @($scheda.IPv4DefaultGateway | ForEach-Object { $_.NextHop }) -join ', '
         $dns = @($scheda.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses }) -join ', '
