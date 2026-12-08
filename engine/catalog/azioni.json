@@ -1060,5 +1060,61 @@
     "bloccata_da": [],
     "sintomi": [],
     "riavvio": false
+  },
+  {
+    "id": "pulizia-componenti",
+    "modulo": "prestazioni",
+    "titolo": "Pulisci i componenti di Windows",
+    "spiegazione": "Elimina le vecchie versioni dei file di sistema che Windows tiene dopo gli aggiornamenti. Di solito libera da qualche centinaio di MB a qualche GB. Richiede 5-15 minuti. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "componenti"
+    },
+    "bloccata_da": [],
+    "sintomi": [
+      "spazio"
+    ],
+    "riavvio": false
+  },
+  {
+    "id": "riparazione-dism",
+    "modulo": "riparazione",
+    "titolo": "Ripara l'immagine di Windows (DISM)",
+    "spiegazione": "Controlla e ripara i file di base di Windows scaricando i pezzi mancanti da Windows Update. Richiede 10-30 minuti e serve Internet. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "ripara-dism"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
+  },
+  {
+    "id": "riparazione-sfc",
+    "modulo": "riparazione",
+    "titolo": "Controlla e ripara i file di Windows (SFC)",
+    "spiegazione": "Verifica i file di sistema e sostituisce quelli danneggiati. Richiede 10-20 minuti. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "manutenzione",
+    "parametri": {
+      "operazione": "ripara-sfc"
+    },
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": true
+  },
+  {
+    "id": "ssd-estendi-c",
+    "modulo": "ssd",
+    "titolo": "Estendi C: allo spazio libero del disco",
+    "spiegazione": "Dopo C: c'e' spazio non usato sul disco: C: viene allargato per usarlo tutto. Non si puo' annullare.",
+    "livello": "avanzata",
+    "tipo": "estendi-partizione",
+    "parametri": {},
+    "bloccata_da": [],
+    "sintomi": [],
+    "riavvio": false
   }
 ]
