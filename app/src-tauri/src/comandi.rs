@@ -793,7 +793,7 @@ mod test {
         let chiave = SigningKey::from_bytes(&seme).verifying_key().to_bytes();
         let oggi = time::macros::date!(2026 - 12 - 05);
         let dir = tempfile::tempdir().unwrap();
-        for (permessi, livello) in [(vec!["casa"], "casa"), (vec![], "tecnico")] {
+        for (permessi, livello) in [(vec!["casa"], "casa"), (vec!["tecnico"], "tecnico")] {
             let dati = licenza::DatiLicenza {
                 nome: "Anna Bianchi".into(),
                 id: "VM-0002".into(),

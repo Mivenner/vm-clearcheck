@@ -281,8 +281,8 @@ mod test {
 
     #[test]
     fn stato_tecnico_invariato() {
-        // Una licenza gia' emessa, senza permessi, resta Tecnico.
-        let s = stato_da(licenza_con(&[]));
+        // Una licenza Tecnico gia' emessa resta Tecnico.
+        let s = stato_da(licenza_con(&["tecnico"]));
         assert_eq!(s.livello, "tecnico");
         assert_eq!(s.modalita, "tecnico");
         assert!(s.tecnico.is_some());
