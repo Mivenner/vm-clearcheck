@@ -46,6 +46,19 @@ describe('schermata sblocca', () => {
     expect(bottone("Ho gia' una licenza")).toBeTruthy();
   });
 
+  it('sblocca_elenca_durata_uso_e_storico_solo_in_gratis', async () => {
+    await apriSblocca(GRATIS);
+    const schede = [...schermo().querySelectorAll('.livello-scheda')];
+    const per = (nome) => schede.find((x) => x.querySelector('h2').textContent === nome).textContent;
+    expect(per('Casa')).toContain('senza scadenza');
+    expect(per('Casa')).toContain('solo sui PC di casa');
+    expect(per('Casa')).not.toContain('Storico');
+    expect(per('Gratis')).toContain('storico');
+    expect(per('Tecnico')).toContain('12 mesi');
+    expect(per('Tecnico')).toContain('PC dei clienti');
+    expect(schermo().textContent).not.toMatch(/€|euro/i);
+  });
+
   it('sblocca_con_negozio_chiama_apri_link', async () => {
     await apriSblocca({ ...GRATIS, negozio: true });
     bottone('Compra Casa').click();

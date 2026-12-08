@@ -10,14 +10,20 @@ import { registraSchermata, vaiA, bottone } from './schermate-cliente.js';
 const LIVELLI = [
   {
     nome: 'Gratis',
-    voci: ['Misura del PC e punteggio.', 'Percorso guidato con il piano di azioni sicure.', 'Report della sessione.'],
+    voci: [
+      'Misura del PC e punteggio.',
+      'Percorso guidato con il piano di azioni sicure.',
+      'Report della sessione e storico delle modifiche.',
+    ],
   },
   {
     nome: 'Casa',
     voci: [
       'Tutto il Gratis.',
       "Avvio, programmi, pulizia, prestazioni, salute dei dischi, ripara Windows e passaggio a SSD.",
-      'Storico delle modifiche e aggiornamenti.',
+      'Aggiornamenti dell\'app.',
+      'Durata: senza scadenza.',
+      'Uso: solo sui PC di casa, la licenza e\' personale.',
     ],
   },
   {
@@ -26,6 +32,8 @@ const LIVELLI = [
       'Tutto il Casa.',
       'Registro, rete, consigli e report per i clienti.',
       'Piano completo con le azioni di ogni livello.',
+      'Durata: 12 mesi.',
+      'Uso: anche sui PC dei clienti, senza limite.',
     ],
   },
 ];
