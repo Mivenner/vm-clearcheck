@@ -105,7 +105,8 @@ build normale dell'app non li crea (`bundle.createUpdaterArtifacts` e' `false` i
   misura il PC, fa qualche domanda, propone solo azioni sicure e le applica dopo una conferma (una seconda conferma per
   quelle che non si possono annullare). Alla fine mostra prima/dopo con i numeri e prepara il report.
 - **Tecnico** (solo con una licenza valida): una home con un riquadro per ogni modulo (misura e punteggio, piano completo
-  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico). I dati sono in
+  con tutti i livelli, avvio, programmi, pulizia, rete con monitoraggio, consigli, report, storico), piu' quattro riquadri
+  della 0.4.0: **Prestazioni**, **Salute dischi**, **Ripara Windows** e **Passaggio a SSD** (vedi [Passaggio a SSD](#passaggio-a-ssd)). I dati sono in
   tabelle: un clic sull'intestazione ordina, un secondo clic inverte. Nel report il nome del tecnico viene dalla
   licenza e non si puo' scrivere a mano; si scrive solo il nome del cliente (massimo 80 caratteri). Resta disponibile
   anche il percorso guidato.
@@ -200,6 +201,8 @@ La busta JSON ha sempre questa forma: `strumento`, `versione`, `comando`, `ok`, 
 | `misura` | misura del PC (`-Secondi 30`); salvata in `misure\` solo da amministratore (`salvata: true`) | no |
 | `misura-dopo` | misura dopo il riavvio, salvata in tutte le sessioni in attesa (o in quella di `-Sessione`); la lancia da sola l'attivita' programmata | no |
 | `punteggio` | misura e punteggio da 0 a 100 con le penalita' | no |
+| `salute` | stato dei dischi (usura, temperatura, errori) e integrita' di Windows | si' |
+| `migrazione` | assistente per il passaggio a SSD: `-Fase prima` (controlli prima della copia) o `-Fase dopo` (controlli dopo) | si' |
 | `consigli` | consigli per PC vecchi (disco lento, poca memoria, batteria) | no |
 | `avvio` | programmi e attivita' che partono con il PC | no |
 | `programmi` | programmi installati e app di Windows rimovibili | no |
@@ -247,6 +250,17 @@ leggono soltanto) e a ogni scrittura si cancellano i file piu' vecchi di un'ora.
 
 Gli avvisi del motore (per esempio una misura non salvata, una fonte del piano non disponibile) non finiscono mai su
 stdout fuori dal JSON: sono nel campo `avvisi` della busta.
+
+## Passaggio a SSD
+
+Nella modalita' Tecnico il riquadro **Passaggio a SSD** (comando `migrazione`) accompagna la sostituzione del disco.
+
+- **Prima** controlla il disco di partenza (stato e spazio usato), se Windows e' pronto per essere copiato, lo stato di BitLocker e il tipo di avvio (UEFI o BIOS).
+- **Dopo** controlla che il nuovo SSD sia quello da cui parte Windows, che l'allineamento e il TRIM siano a posto e che l'avvio sia integro.
+- La copia del disco si fa con **Rescuezilla** da una chiavetta USB di avvio, fuori da Windows: l'app guida i passi ma non copia nulla.
+- L'app non mostra mai la chiave di ripristino di BitLocker e non scarica nulla: Rescuezilla si prepara a parte.
+
+Le licenze delle librerie usate sono elencate in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Le garanzie
 

@@ -1,6 +1,6 @@
 [package]
 name = "vm-clearcheck"
-version = "0.3.3"
+version = "0.4.0"
 edition = "2021"
 description = "VM ClearCheck: controllo e pulizia del PC"
 
