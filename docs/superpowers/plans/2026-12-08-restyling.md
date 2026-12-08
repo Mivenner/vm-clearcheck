@@ -33,8 +33,8 @@
   | `--bordo` | `rgba(15,40,80,.10)` | `rgba(120,200,255,.14)` |
   | `--testo` | `#14233a` | `#e8f0fb` |
   | `--tenue` | `#5a6b82` | `#9fb0c7` |
-  | `--accento` | `#0b8fbf` | `#38d6ff` |
-  | `--accento-tenue` | `rgba(11,143,191,.10)` | `rgba(56,214,255,.12)` |
+  | `--accento` | `#07759c` (scurito per il contrasto AA) | `#38d6ff` |
+  | `--accento-tenue` | `rgba(7,117,156,.10)` | `rgba(56,214,255,.12)` |
   | `--sul-accento` | `#ffffff` | `#06202c` |
   | `--ok` | `#1f9d55` | `#3ddc84` |
   | `--errore` | `#c0392b` | `#ff6b6b` |

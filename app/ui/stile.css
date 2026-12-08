@@ -7,17 +7,19 @@
   --bordo: rgba(15, 40, 80, 0.10);
   --testo: #14233a;
   --tenue: #5a6b82;
-  --accento: #0b8fbf;
-  --accento-tenue: rgba(11, 143, 191, 0.10);
+  --accento: #07759c;
+  --accento-tenue: rgba(7, 117, 156, 0.10);
   --sul-accento: #ffffff;
   --ok: #1f9d55;
+  /* Verde pieno delle pillole di stato: nel chiaro piu' scuro, per il testo bianco sopra. */
+  --ok-forte: #18803f;
   --errore: #c0392b;
   --ambra: #b7791f;
   --errore-tenue: rgba(192, 57, 43, 0.08);
   --ambra-tenue: rgba(183, 121, 31, 0.10);
   /* Ambra per il testo: nel chiaro piu' scuro, cosi' i titoli arrivano almeno a 4.5:1 anche sullo sfondo ambra. */
   --ambra-testo: #8a5a12;
-  /* Grigio medio dei grafici ("dopo" senza miglioramento): diverso da --tenue in tutti e due i temi. */
+  /* Grigio dei grafici ("dopo" senza miglioramento): diverso da --tenue in tutti e due i temi. */
   --grigio: #8792a2;
   --ombra: 0 8px 28px rgba(20, 40, 80, 0.10);
   color-scheme: light dark;
@@ -35,12 +37,13 @@
     --accento-tenue: rgba(56, 214, 255, 0.12);
     --sul-accento: #06202c;
     --ok: #3ddc84;
+    --ok-forte: #3ddc84;
     --errore: #ff6b6b;
     --ambra: #f5b942;
     --errore-tenue: rgba(255, 107, 107, 0.10);
     --ambra-tenue: rgba(245, 185, 66, 0.10);
     --ambra-testo: #f5b942;
-    --grigio: #8792a2;
+    --grigio: #6b7686;
     --ombra: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
 }
@@ -257,8 +260,8 @@ button.risposta[aria-pressed="true"]::before {
 .scheda h2 { margin-top: 0; }
 .risultati-rete { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .stato { display: inline-block; min-width: 56px; margin-right: 10px; padding: 0 8px; border-radius: 4px; font-size: 0.85rem; font-weight: 700; text-align: center; color: var(--sul-accento); background: var(--tenue); }
-.stato-ok { background: var(--ok); }
-.stato-warn { background: var(--ambra); }
+.stato-ok { background: var(--ok-forte); }
+.stato-warn { background: var(--ambra-testo); }
 .stato-crit { background: var(--errore); }
 
 .pannello-conferma { margin-top: 16px; padding: 16px 20px; border: 2px solid var(--ambra); border-radius: 12px; background: var(--ambra-tenue); }
@@ -292,7 +295,7 @@ button.risposta[aria-pressed="true"]::before {
 .menu button { min-height: 36px; padding: 5px 16px; font-size: 0.9rem; font-weight: 500; color: var(--tenue); background: transparent; border: 0; border-radius: 7px; }
 .menu button[aria-current="page"] { color: var(--sul-accento); background: var(--accento); font-weight: 600; }
 .menu:empty { display: none; }
-.avviso-licenza { margin: 0; padding: 8px 24px; color: var(--sul-accento); background: var(--ambra); font-size: 0.95rem; }
+.avviso-licenza { margin: 0; padding: 8px 24px; color: var(--sul-accento); background: var(--ambra-testo); font-size: 0.95rem; }
 .schermata.tecnico { max-width: 1200px; }
 .tessere { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .tessera {

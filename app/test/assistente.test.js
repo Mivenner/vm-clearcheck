@@ -58,6 +58,16 @@ describe('pannello assistente', () => {
     expect(document.querySelector('.mike')).toBeNull();
   });
 
+  it('benvenuto_riparte_senza_i_numeri_della_volta_prima', () => {
+    const p = fx('punteggio');
+    const c = ctx({ punteggioPrima: p, misuraPrima: p.misura });
+    vaiA(c, 'benvenuto');
+    const valori = [...document.querySelectorAll('aside.assistente dl.riepilogo dd')].map((d) => d.textContent);
+    expect(valori.length).toBe(4);
+    expect(valori.every((v) => v === 'da misurare')).toBe(true);
+    expect(c.dati).toEqual({});
+  });
+
   it('punteggio_nel_riepilogo', () => {
     const n = conAssistente({ dati: { punteggioPrima: { punteggio: 48 } } }, 'piano');
     expect(n.querySelector('dl.riepilogo').textContent).toContain('48/100');

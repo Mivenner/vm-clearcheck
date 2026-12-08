@@ -10,7 +10,7 @@ inventati.
 ## Decisioni
 - **Tema che segue Windows** (`prefers-color-scheme`): chiaro e scuro, stesso accento ciano. Lo scuro e' un
   blu-grigio piu' leggero di oggi (#111a2b / schede #1a2539), il chiaro e' grigio-azzurro (#eef3f8 / schede bianche,
-  accento #0b8fbf per il contrasto). Tutti i colori passano da variabili CSS.
+  accento #07759c, scurito per il contrasto AA). Tutti i colori passano da variabili CSS.
 - **Barra in alto** semitrasparente (blur), icona in un riquadro arrotondato, titolo con sottotitolo
   "Controllo e ottimizzazione del PC", a destra la pillola della licenza con pallino di stato.
 - **Menu a pulsanti uniti** (segmented control); la voce della sezione aperta ha `aria-current="page"` e sfondo accento.

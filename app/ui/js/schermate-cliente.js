@@ -140,6 +140,8 @@ export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'but
 // ---------------------------------------------------------------- benvenuto -------------------------------------
 
 function schermataBenvenuto(ctx) {
+  // Si riparte da zero: il riepilogo dell'assistente non mostra i numeri di un giro precedente.
+  ctx.dati = {};
   return el('section', { class: 'schermata benvenuto' },
     conAssistente(ctx, 'benvenuto',
       el('h1', {}, 'Benvenuto'),
@@ -276,9 +278,9 @@ function schermataColloquio(ctx) {
 
   function disegna() {
     const domanda = d.domande[d.indice];
-    const èSiNo = siNo(domanda);
+    const domandaSiNo = siNo(domanda);
     // Le risposte nell'ordine delle opzioni.
-    const avanti = èSiNo ? null : bottone('Avanti', () => {
+    const avanti = domandaSiNo ? null : bottone('Avanti', () => {
       const scelte = new Set(
         [...sezione.querySelectorAll('button.opzione[aria-pressed="true"]')].map((b) => b.dataset.id));
       rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id));
@@ -291,7 +293,7 @@ function schermataColloquio(ctx) {
       el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
       el('h1', {}, domanda.testo),
       domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
-      el('div', { class: 'risposte' }, èSiNo ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
+      el('div', { class: 'risposte' }, domandaSiNo ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
       el('div', { class: 'azioni azioni-ai-lati' }, indietro, avanti));
   }
 
