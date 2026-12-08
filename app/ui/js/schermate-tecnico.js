@@ -444,7 +444,7 @@ function schermataPianoTecnico(ctx) {
   const modulo = el('div', {});
   const piano = el('div', {});
   const mostraPiano = () => sostituisci(piano,
-    schermataPiano(ctx, { modalita: 'tecnico', dopo: () => vaiA(ctx, 'tecnico-applico') }));
+    schermataPiano(ctx, { modalita: 'tecnico', guidato: false, dopo: () => vaiA(ctx, 'tecnico-applico') }));
 
   // Il profilo dalle stesse domande del colloquio: un'etichetta per ogni domanda si-no, un sintomo per opzione.
   function disegnaModulo(domande) {

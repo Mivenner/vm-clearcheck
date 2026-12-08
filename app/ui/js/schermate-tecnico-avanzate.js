@@ -7,7 +7,7 @@ import { tabella } from './tabella.js';
 import { apriLink } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import {
-  registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
+  registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu, etichettaLunga,
 } from './schermate-cliente.js';
 import {
   sezioneTecnico, schermataModulo, schermataModuloApplicabile, applicatore, applicaIn, pannelloConferma, caselle,
@@ -46,6 +46,7 @@ function disegnaPrestazioni(_, piano) {
         { titolo: 'Livello', campo: 'livello' },
         { titolo: 'Annullabile', campo: (v) => siNo(v.annullabile) },
         { titolo: 'Riavvio', campo: (v) => siNo(v.riavvio === true) },
+        { titolo: 'Durata', campo: (v) => (v.lunga === true ? 'lunga' : null), testo: (_, v) => etichettaLunga(v) ?? '-' },
         { titolo: 'Spiegazione', campo: 'spiegazione' },
       ], righe)] : [],
     };
@@ -156,7 +157,7 @@ function schermataRipara(ctx) {
   return sezioneTecnico(ctx, passo, 'Ripara Windows',
     el('p', {}, 'DISM ripara l\'immagine di Windows (scarica i file buoni da Windows Update), poi SFC controlla i file di sistema.'),
     controllo,
-    el('div', { class: 'azioni' }, avvia),
+    el('div', { class: 'azioni' }, avvia, etichettaLunga({ lunga: true })),
     esito);
 }
 

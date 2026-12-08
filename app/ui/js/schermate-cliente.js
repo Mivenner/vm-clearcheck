@@ -338,6 +338,11 @@ export function pannelloNonAnnullabili(voci, { procedi, annulla }) {
       bottone('Torna alle scelte', annulla, { class: 'secondario' })));
 }
 
+// Il segno delle azioni che possono durare fino a un'ora: solo nel Tecnico, mai nel percorso guidato.
+export function etichettaLunga(voce) {
+  return voce?.lunga === true ? el('span', { class: 'etichetta-lunga' }, 'Lunga: fino a un\'ora') : null;
+}
+
 function rigaPiano(voce, scelte, modalita, cambia) {
   const id = `voce-${voce.id}`;
   const dettagli = [];
@@ -353,6 +358,7 @@ function rigaPiano(voce, scelte, modalita, cambia) {
     }),
     el('label', { for: id },
       el('span', { class: 'voce-titolo' }, voce.titolo),
+      etichettaLunga(voce),
       el('span', { class: 'voce-spiegazione' }, voce.spiegazione),
       dettagli.length ? el('span', { class: 'voce-dettagli' }, dettagli.join(' - ')) : null),
     modalita === 'tecnico' ? el('span', { class: 'livello' }, voce.livello) : null);
@@ -393,8 +399,9 @@ function schedaRete(ctx) {
 }
 
 // La schermata del piano, anche per la modalita' Tecnico (colonna livello): Task 8 passa { modalita }.
+// guidato: e' il passo `piano` del percorso, a ogni livello: lascia fuori le azioni lunghe (si fanno dal Tecnico).
 // Riusa ctx.dati.piano e ctx.dati.scelte se ci sono (es. dopo un UAC rifiutato).
-export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ctx, 'applico') } = {}) {
+export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo = () => vaiA(ctx, 'applico') } = {}) {
   const d = ctx.dati;
   const sezione = el('section', { class: `schermata piano piano-${modalita}` });
   // Solo il passo guidato ha l'assistente: il Tecnico resta con la sua scheda unica.
@@ -467,7 +474,8 @@ export function schermataPiano(ctx, { modalita = 'cliente', dopo = () => vaiA(ct
     }
     const voci = Array.isArray(r.dati) ? r.dati : [];
     // Sotto Tecnico il percorso guidato mostra solo le azioni sicure: le avanzate si raggiungono dalle tessere.
-    d.piano = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
+    const perLivello = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
+    d.piano = guidato ? perLivello.filter((v) => v.lunga !== true) : perLivello;
     d.avvisiPiano = r.avvisi;
     d.scelte = new Set(d.piano.map((v) => v.id));
     disegna();

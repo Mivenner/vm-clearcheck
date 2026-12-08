@@ -6,11 +6,13 @@ import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import {
   vaiA, costruisciProfilo, scelteNonAnnullabili, applicaScelte, righeConfronto,
-  schermataPiano, SINTOMO_INTERNET, MESSAGGIO_UAC, passiNumerati,
+  schermataPiano, etichettaLunga, SINTOMO_INTERNET, MESSAGGIO_UAC, passiNumerati,
 } from '../ui/js/schermate-cliente.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fx = (nome) => JSON.parse(readFileSync(join(CARTELLA, `${nome}.json`), 'utf8'));
+// Il piano come lo vede il percorso guidato: senza le azioni lunghe.
+const fxGuidato = () => fx('piano').filter((v) => v.lunga !== true);
 const busta = (dati, extra = {}) => ({
   strumento: 'VM ClearCheck', versione: '0.2.0', comando: 'x', ok: true, dati, errori: [], avvisi: [], ...extra,
 });
@@ -272,7 +274,9 @@ describe('piano', () => {
   describe('livello delle voci nel percorso guidato', () => {
     const MISTO = [
       { id: 'pulizia-temp-utente', modulo: 'pulizia', titolo: 'Svuota i file temporanei', spiegazione: 'a', livello: 'sicura', tipo: 'pulizia', annullabile: false },
-      { id: 'riparazione-sfc', modulo: 'riparazione', titolo: 'Ripara i file di Windows', spiegazione: 'b', livello: 'avanzata', tipo: 'riparazione', annullabile: false },
+      { id: 'riparazione-sfc', modulo: 'riparazione', titolo: 'Ripara i file di Windows', spiegazione: 'b', livello: 'avanzata', tipo: 'riparazione', annullabile: false, lunga: true },
+      { id: 'riparazione-dism', modulo: 'riparazione', titolo: 'Ripara l\'immagine di Windows', spiegazione: 'c', livello: 'avanzata', tipo: 'manutenzione', annullabile: false, lunga: true },
+      { id: 'prestazioni-x', modulo: 'prestazioni', titolo: 'Regola le prestazioni', spiegazione: 'd', livello: 'avanzata', tipo: 'registro', annullabile: true, lunga: false },
     ];
     async function apriConLivello(livelloLicenza) {
       risposte.piano = busta(MISTO);
@@ -292,16 +296,40 @@ describe('piano', () => {
       expect([...ctx.dati.scelte]).toEqual(['pulizia-temp-utente']);
     });
 
-    it('tecnico: tutte le voci', async () => {
-      await apriConLivello('tecnico');
+    it('tecnico: tutte le voci tranne le lunghe', async () => {
+      const ctx = await apriConLivello('tecnico');
       expect(interruttori()).toHaveLength(2);
-      expect(schermo().textContent).toContain('Ripara i file di Windows');
+      expect(schermo().textContent).toContain('Svuota i file temporanei');
+      expect(schermo().textContent).toContain('Regola le prestazioni');
+      expect(schermo().textContent).not.toContain('Ripara i file di Windows');
+      expect(schermo().textContent).not.toContain('Ripara l\'immagine di Windows');
+      expect([...ctx.dati.scelte].sort()).toEqual(['prestazioni-x', 'pulizia-temp-utente']);
     });
+
+    it('guidato: false mostra anche le lunghe', async () => {
+      risposte.piano = busta(MISTO);
+      const ctx = nuovoCtx({ profilo: { etichette: [], sintomi: [] } });
+      ctx.stato = { livello: 'tecnico', modalita: 'tecnico' };
+      ctx.flusso.vai('piano');
+      document.getElementById('schermo').replaceChildren(schermataPiano(ctx, { modalita: 'tecnico', guidato: false }));
+      await vi.waitFor(() => expect(bottone('Applica le modifiche scelte')).toBeTruthy());
+      expect(interruttori()).toHaveLength(4);
+      expect(schermo().querySelectorAll('.etichetta-lunga')).toHaveLength(2);
+    });
+  });
+
+  it('etichettaLunga: solo per lunga === true', () => {
+    const e = etichettaLunga({ lunga: true });
+    expect(e.className).toBe('etichetta-lunga');
+    expect(e.textContent).toBe('Lunga: fino a un\'ora');
+    expect(etichettaLunga({ lunga: false })).toBeNull();
+    expect(etichettaLunga({})).toBeNull();
+    expect(etichettaLunga(undefined)).toBeNull();
   });
 
   it('piano_mostra_voci_e_pulizia', async () => {
     await apriPiano();
-    const piano = fx('piano');
+    const piano = fxGuidato();
     expect(interruttori()).toHaveLength(piano.length);
     expect(interruttori().every((i) => i.checked)).toBe(true);
     expect(schermo().textContent).toContain(piano[0].spiegazione);
@@ -314,17 +342,17 @@ describe('piano', () => {
 
   it('piano_tecnico_mostra_livello', async () => {
     await apriPiano({}, { modalita: 'tecnico' });
-    expect(schermo().querySelectorAll('.livello')).toHaveLength(fx('piano').length);
+    expect(schermo().querySelectorAll('.livello')).toHaveLength(fxGuidato().length);
     expect(schermo().textContent).toContain('sicura');
   });
 
   it('piano_toggle_cambia_conteggio', async () => {
     const ctx = await apriPiano();
-    const n = fx('piano').length;
+    const n = fxGuidato().length;
     expect(bottone('Applica le modifiche scelte').textContent).toBe(`Applica le modifiche scelte (${n})`);
     interruttori()[2].click();
     expect(bottone('Applica le modifiche scelte').textContent).toBe(`Applica le modifiche scelte (${n - 1})`);
-    expect(ctx.dati.scelte.has(fx('piano')[2].id)).toBe(false);
+    expect(ctx.dati.scelte.has(fxGuidato()[2].id)).toBe(false);
     for (const i of interruttori()) if (i.checked) i.click();
     expect(bottone('Applica le modifiche scelte').textContent).toBe('Applica le modifiche scelte (0)');
     expect(bottone('Applica le modifiche scelte').disabled).toBe(true);
@@ -341,7 +369,7 @@ describe('piano', () => {
     bottone('Ho capito, procedi').click();
     expect(ctx.flusso.stato.passo).toBe('applico');
     await vi.waitFor(() => expect(chiamate('applica')).toHaveLength(1));
-    expect(chiamate('applica')[0].azioni).toEqual(fx('piano').map((v) => v.id));
+    expect(chiamate('applica')[0].azioni).toEqual(fxGuidato().map((v) => v.id));
     expect(chiamate('applica')[0].profilo).toEqual({ etichette: [], sintomi: [] });
   });
 
@@ -364,7 +392,7 @@ describe('piano', () => {
     await vi.waitFor(() => expect(allarme()).toBeTruthy());
     expect(allarme().textContent).toContain('Serve il permesso di amministratore: nessuna modifica fatta.');
     expect(interruttori()[2].checked).toBe(false);
-    expect(interruttori().filter((i) => i.checked)).toHaveLength(fx('piano').length - 1);
+    expect(interruttori().filter((i) => i.checked)).toHaveLength(fxGuidato().length - 1);
     expect(chiamate('piano')).toHaveLength(1);
   });
 
@@ -448,7 +476,7 @@ describe('piano', () => {
   });
 
   it('scelteNonAnnullabili_solo_le_scelte', () => {
-    const piano = fx('piano');
+    const piano = fxGuidato();
     expect(scelteNonAnnullabili(piano, new Set(piano.map((v) => v.id))).map((v) => v.id))
       .toEqual(['pulizia-temp-utente', 'pulizia-cestino']);
     expect(scelteNonAnnullabili(piano, new Set(['pulizia-cestino', 'rete-flush-dns'])).map((v) => v.id))
@@ -459,7 +487,7 @@ describe('piano', () => {
 
 describe('applico', () => {
   it('applicaScelte_salva_sessione_e_punteggio_dopo', async () => {
-    const piano = fx('piano');
+    const piano = fxGuidato();
     const ctx = nuovoCtx({ piano, scelte: new Set(['rete-flush-dns', 'pulizia-cestino']), profilo: { etichette: ['stampa'], sintomi: [] } });
     const esito = await applicaScelte(ctx);
     expect(esito.ok).toBe(true);

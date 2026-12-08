@@ -560,6 +560,23 @@ describe('schermate tecnico', () => {
     expect(schermo().textContent).toContain('sicura');
   });
 
+  it("piano tecnico mostra le lunghe con l'etichetta", async () => {
+    risposte.piano = busta([
+      voce('prestazioni-widget', 'prestazioni', 'sicura'),
+      voce('riparazione-dism', 'riparazione', 'avanzata', { annullabile: false, lunga: true }),
+    ]);
+    vaiA(nuovoCtx(), 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    bottone('Prepara il piano', schermo()).click();
+    await vi.waitFor(() => expect(schermo().querySelector('.elenco-piano')).toBeTruthy());
+    const righe = [...schermo().querySelectorAll('.elenco-piano li')];
+    expect(righe).toHaveLength(2);
+    expect(righe[0].querySelector('.etichetta-lunga')).toBeNull();
+    const et = righe[1].querySelector('.etichetta-lunga');
+    expect(et).toBeTruthy();
+    expect(et.textContent).toBe("Lunga: fino a un'ora");
+  });
+
   it('piano_tecnico_applica_e_mostra_esiti', async () => {
     const ctx = nuovoCtx();
     vaiA(ctx, 'tecnico-piano');
@@ -877,6 +894,22 @@ describe('schermate nuove', () => {
     await vi.waitFor(() => expect(schermo().textContent).toContain('Nessuna azione di prestazioni'));
   });
 
+  it("prestazioni: la pulizia dei componenti ha l'etichetta Lunga", async () => {
+    risposte.piano = busta(PIANO_PRESTAZIONI.map((v) => (v.id === 'pulizia-componenti' ? { ...v, lunga: true } : v)));
+    vaiA(nuovoCtx(), 'tecnico-prestazioni');
+    await vi.waitFor(() => expect(bottone('Applica il profilo prestazioni', schermo())).toBeTruthy());
+    const tab = [...schermo().querySelectorAll('table')].find((t) => t.textContent.includes('Titolo pulizia-componenti'));
+    const intest = [...tab.querySelectorAll('thead th')].map((th) => th.textContent);
+    const i = intest.indexOf('Durata');
+    expect(i).toBeGreaterThan(-1);
+    const riga = [...tab.querySelectorAll('tbody tr')].find((r) => r.textContent.includes('Titolo pulizia-componenti'));
+    expect(riga.children[i].querySelector('.etichetta-lunga').textContent).toBe("Lunga: fino a un'ora");
+    // Le altre voci non sono lunghe: trattino.
+    const altra = [...schermo().querySelectorAll('tbody tr')].find((r) => r.textContent.includes('Titolo prestazioni-widget'));
+    expect(altra.children[i].querySelector('.etichetta-lunga')).toBeNull();
+    expect(altra.children[i].textContent).toBe('-');
+  });
+
   it('salute_dischi_tabella_e_risultati', async () => {
     vaiA(nuovoCtx(), 'tecnico-dischi');
     await vi.waitFor(() => expect(schermo().querySelectorAll('table')).toHaveLength(2));
@@ -894,6 +927,15 @@ describe('schermate nuove', () => {
     vaiA(nuovoCtx(), 'tecnico-dischi');
     await vi.waitFor(() => expect(allarme()).toBeTruthy());
     expect(bottone('Riprova', schermo())).toBeTruthy();
+  });
+
+  it("ripara: il bottone ha accanto l'etichetta Lunga", async () => {
+    vaiA(nuovoCtx(), 'tecnico-ripara');
+    await vi.waitFor(() => expect(bottone('Ripara Windows (di solito 20-50 minuti)', schermo())).toBeTruthy());
+    const b = bottone('Ripara Windows (di solito 20-50 minuti)', schermo());
+    const et = b.parentElement.querySelector('.etichetta-lunga');
+    expect(et).toBeTruthy();
+    expect(et.textContent).toBe("Lunga: fino a un'ora");
   });
 
   it('ripara_windows_dism_poi_sfc', async () => {

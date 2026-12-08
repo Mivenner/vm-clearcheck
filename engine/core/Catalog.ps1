@@ -35,6 +35,7 @@ function Assert-CCAzione {
     if ([string]::IsNullOrWhiteSpace($id)) { throw 'Azione senza id nel catalogo.' }
     if ($script:CCLivelliValidi -notcontains [string]$Azione.livello) { throw "Azione ${id}: livello non valido '$($Azione.livello)'." }
     if ($script:CCModuliValidi -notcontains [string]$Azione.modulo) { throw "Azione ${id}: modulo non valido '$($Azione.modulo)'." }
+    if ($Azione.PSObject.Properties['lunga'] -and $Azione.lunga -isnot [bool]) { throw "Azione ${id}: 'lunga' deve essere vero o falso." }
     $par = $Azione.parametri
     if ([string]$Azione.tipo -eq 'servizio' -and $null -ne $par -and $par.PSObject.Properties['nome']) {
         if ($script:CCServiziProtetti -contains [string]$par.nome) { throw "Azione ${id}: il servizio '$($par.nome)' e' protetto e non si puo' toccare." }
@@ -167,6 +168,8 @@ function Get-CCPlan {
         $evidenza = (@(ConvertTo-CCList $a.sintomi | Where-Object { $sintomi -contains $_ }).Count -gt 0)
         $riavvio = $false
         if ($a.PSObject.Properties['riavvio']) { $riavvio = [bool]$a.riavvio }
+        $lunga = $false
+        if ($a.PSObject.Properties['lunga']) { $lunga = [bool]$a.lunga }
         $null = $voci.Add([pscustomobject]@{
                 id          = [string]$a.id
                 modulo      = [string]$a.modulo
@@ -174,6 +177,7 @@ function Get-CCPlan {
                 spiegazione = [string]$a.spiegazione
                 livello     = [string]$a.livello
                 riavvio     = $riavvio
+                lunga       = $lunga
                 in_evidenza = $evidenza
                 tipo        = [string]$a.tipo
                 hkcu        = [bool](Test-CCAzioneHkcu -Azione $a)
@@ -188,7 +192,7 @@ function Get-CCPlan {
     foreach ($v in $ordinate) {
         $voce = [pscustomobject][ordered]@{
             id = $v.id; modulo = $v.modulo; titolo = $v.titolo; spiegazione = $v.spiegazione
-            livello = $v.livello; riavvio = $v.riavvio; in_evidenza = $v.in_evidenza
+            livello = $v.livello; riavvio = $v.riavvio; lunga = $v.lunga; in_evidenza = $v.in_evidenza
             tipo = $v.tipo; hkcu = $v.hkcu; annullabile = $v.annullabile
         }
         # "Mostrato prima, confermato": per la pulizia il piano dice quanti file e quanto spazio.

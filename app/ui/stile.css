@@ -255,6 +255,7 @@ button.risposta[aria-pressed="true"]::before {
 .voce-spiegazione { color: var(--tenue); font-size: 0.95rem; }
 .voce-dettagli { color: var(--accento); font-size: 0.9rem; }
 .livello { padding: 2px 10px; border: 1px solid var(--tenue); border-radius: 999px; font-size: 0.85rem; color: var(--tenue); }
+.etichetta-lunga { display: inline-block; padding: 2px 10px; border: 1px solid var(--ambra); border-radius: 999px; font-size: 0.85rem; font-weight: 600; color: var(--ambra-testo); background: var(--ambra-tenue); }
 
 .scheda { margin: 20px 0; padding: 16px 20px; background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px; }
 .scheda h2 { margin-top: 0; }

@@ -69,6 +69,39 @@ Describe 'Catalogo' {
     }
 }
 
+Describe 'Azioni lunghe' {
+    It 'le azioni lunghe del catalogo hanno lunga' {
+        $c = @(Get-CCCatalog)
+        foreach ($id in @('pulizia-componenti', 'riparazione-dism', 'riparazione-sfc')) {
+            $a = @($c | Where-Object { $_.id -eq $id })[0]
+            $a | Should -Not -BeNullOrEmpty -Because $id
+            $a.lunga | Should -Be $true -Because $id
+        }
+    }
+    It "ogni azione che richiede 5 minuti o piu' e' lunga" {
+        foreach ($a in @(Get-CCCatalog)) {
+            if ([string]$a.spiegazione -match 'Richiede (\d+)') {
+                if ([int]$Matches[1] -ge 5) { $a.lunga | Should -Be $true -Because $a.id }
+            }
+        }
+    }
+    It 'lunga non booleano viene rifiutato' {
+        $x = New-TestCatAzione -Id 'l1'
+        $x | Add-Member -NotePropertyName lunga -NotePropertyValue 'si'
+        { Test-CCCatalogoAzioni -Azioni @($x) } | Should -Throw '*lunga*'
+    }
+    It 'il piano riporta lunga' {
+        $l = New-TestCatAzione -Id 'l2'
+        $l | Add-Member -NotePropertyName lunga -NotePropertyValue $true
+        $n = New-TestCatAzione -Id 'l3'
+        $p = Write-TestCatalogo @($l, $n)
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $piano = @(Get-CCPlan -Profilo $profilo -Modalita tecnico -Percorso $p)
+        @($piano | Where-Object { $_.id -eq 'l2' })[0].lunga | Should -Be $true
+        @($piano | Where-Object { $_.id -eq 'l3' })[0].lunga | Should -Be $false
+    }
+}
+
 Describe 'Piano' {
     It "un'etichetta del profilo blocca l'azione" {
         $p = Write-TestCatalogo @((New-TestCatAzione -Id 'b1' -Bloccata @('stampa')))
