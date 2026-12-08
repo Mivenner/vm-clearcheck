@@ -80,7 +80,13 @@ describe('benvenuto', () => {
       'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.',
     );
     expect(bottone('Iniziamo')).toBeTruthy();
-    expect(bottone('Storico')).toBeTruthy();
+    // Lo Storico e' gia' nel menu in alto a ogni livello: nella scheda non si ripete.
+    expect(bottone('Storico')).toBeUndefined();
+    const principale = schermo().querySelector('.scheda-principale');
+    expect(principale.querySelector('h1').textContent).toBe('Benvenuto');
+    expect(principale.textContent).toContain(
+      "Controllo il PC in pochi minuti e ti propongo cosa sistemare. Non tocco i tuoi file e ogni modifica si puo' annullare.",
+    );
     bottone('Iniziamo').click();
     expect(ctx.flusso.stato.passo).toBe('misura');
     ctx.flusso.vai('benvenuto'); // ferma la barra della misura

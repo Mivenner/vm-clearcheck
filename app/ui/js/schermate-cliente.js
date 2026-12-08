@@ -142,12 +142,14 @@ export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'but
 function schermataBenvenuto(ctx) {
   return el('section', { class: 'schermata benvenuto' },
     conAssistente(ctx, 'benvenuto',
+      el('h1', {}, 'Benvenuto'),
+      el('p', {}, "Controllo il PC in pochi minuti e ti propongo cosa sistemare. Non tocco i tuoi file e ogni modifica si puo' annullare."),
+      // Lo Storico e' nel menu in alto a ogni livello.
       el('div', { class: 'azioni' },
         bottone('Iniziamo', () => {
           ctx.dati = {};
           vaiA(ctx, 'misura');
-        }),
-        bottone('Storico', () => vaiA(ctx, 'storico'), { class: 'secondario piccolo' }))));
+        }))));
 }
 
 // ---------------------------------------------------------------- misura ----------------------------------------

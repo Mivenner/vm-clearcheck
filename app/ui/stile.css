@@ -15,6 +15,8 @@
   --ambra: #b7791f;
   --errore-tenue: rgba(192, 57, 43, 0.08);
   --ambra-tenue: rgba(183, 121, 31, 0.10);
+  /* Ambra per il testo: nel chiaro piu' scuro, cosi' i titoli arrivano almeno a 4.5:1 anche sullo sfondo ambra. */
+  --ambra-testo: #8a5a12;
   /* Grigio medio dei grafici ("dopo" senza miglioramento): diverso da --tenue in tutti e due i temi. */
   --grigio: #8792a2;
   --ombra: 0 8px 28px rgba(20, 40, 80, 0.10);
@@ -37,6 +39,7 @@
     --ambra: #f5b942;
     --errore-tenue: rgba(255, 107, 107, 0.10);
     --ambra-tenue: rgba(245, 185, 66, 0.10);
+    --ambra-testo: #f5b942;
     --grigio: #8792a2;
     --ombra: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
@@ -202,8 +205,9 @@ button.risposta::before {
 button.risposta.opzione::before { border-radius: 5px; }
 button.risposta:hover { transform: translateY(-1px); }
 /* Suggerita (rilevata in automatico): bordo tratteggiato ambra, cosi' non si confonde con la risposta scelta. */
-button.risposta.suggerita { border: 2px dashed var(--ambra); }
-button.risposta.suggerita .nota { color: var(--ambra); font-weight: 600; }
+/* Bordo da 1px come le altre risposte: nessuno spostamento rispetto alle vicine. */
+button.risposta.suggerita { border-style: dashed; border-color: var(--ambra); background: var(--ambra-tenue); }
+button.risposta.suggerita .nota { color: var(--ambra-testo); font-weight: 600; }
 button.risposta[aria-pressed="true"] { border-color: var(--accento); background: var(--accento-tenue); }
 button.risposta[aria-pressed="true"]::before {
   background: var(--accento); border-color: var(--accento); box-shadow: inset 0 0 0 3px var(--scheda);
@@ -258,7 +262,7 @@ button.risposta[aria-pressed="true"]::before {
 .stato-crit { background: var(--errore); }
 
 .pannello-conferma { margin-top: 16px; padding: 16px 20px; border: 2px solid var(--ambra); border-radius: 12px; background: var(--ambra-tenue); }
-.titolo-conferma { margin-top: 0; font-weight: 700; color: var(--ambra); }
+.titolo-conferma { margin-top: 0; font-weight: 700; color: var(--ambra-testo); }
 
 .punteggi { display: flex; align-items: center; gap: 24px; margin: 12px 0; }
 .punteggio { display: flex; flex-direction: column; align-items: center; }
@@ -279,7 +283,7 @@ button.risposta[aria-pressed="true"]::before {
 .barra-dopo.grigio { fill: var(--grigio); }
 
 .fallite { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--ambra); border-radius: 10px; background: var(--ambra-tenue); color: var(--testo); }
-.fallite p { margin-top: 0; font-weight: 600; color: var(--ambra); }
+.fallite p { margin-top: 0; font-weight: 600; color: var(--ambra-testo); }
 .nota-riavvio { color: var(--accento); }
 .percorso { font-family: Consolas, monospace; font-size: 0.85rem; color: var(--tenue); word-break: break-all; }
 
@@ -341,7 +345,9 @@ button.risposta[aria-pressed="true"]::before {
 .attesa-grande { flex-direction: column; text-align: center; padding: 24px 20px; background: var(--scheda); border: 1px solid var(--bordo); }
 .attesa-grande .radar-quadro { position: relative; width: 180px; height: 180px; }
 .attesa-grande .radar { width: 180px; height: 180px; flex: none; }
-.attesa-grande .attesa-tempo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 600; color: var(--testo); }
+.attesa-grande .attesa-tempo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--testo); line-height: 1.1; }
+.tempo-valore { font-size: 1.9rem; font-weight: 700; }
+.tempo-etichetta { margin-top: 4px; font-size: 0.8rem; color: var(--tenue); }
 .attesa-grande .attesa-testi { width: 100%; }
 .attesa-grande .radar-centro { display: none; }
 .attesa-grande .radar-onda { opacity: 0.35; }

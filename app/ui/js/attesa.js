@@ -79,7 +79,10 @@ export function attesa(titolo, { frasi = FRASI_PC, aree = null, grande = false }
       return;
     }
     secondi += 1;
-    if (secondi >= 3) orologio.textContent = `(da ${tempo(secondi)})`;
+    // Sul radar grande il tempo e' pulito con l'etichetta sotto; nella riga del titolo resta tra parentesi.
+    if (secondi >= 3 && grande) {
+      orologio.replaceChildren(el('strong', { class: 'tempo-valore' }, tempo(secondi)), el('small', { class: 'tempo-etichetta' }, 'trascorsi'));
+    } else if (secondi >= 3) orologio.textContent = `(da ${tempo(secondi)})`;
     if (frasi.length > 1 && secondi % FRASE_OGNI_S === 0) {
       indice = (indice + 1) % frasi.length;
       frase.textContent = frasi[indice];
