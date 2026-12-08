@@ -188,7 +188,43 @@ pub fn verifica_file(
     leggi_limitato(percorso).and_then(|b| verifica(&b, chiave, oggi))
 }
 
-/// Cerca `tecnico.lic` accanto all'eseguibile, poi in `<cartella_dati>/licenze`.
+/// Livello di una licenza: Tecnico include tutto cio' che offre Casa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Livello {
+    Casa,
+    Tecnico,
+}
+
+impl Livello {
+    pub fn testo(self) -> &'static str {
+        match self {
+            Livello::Casa => "casa",
+            Livello::Tecnico => "tecnico",
+        }
+    }
+
+    pub fn nome_file(self) -> &'static str {
+        match self {
+            Livello::Casa => "casa.lic",
+            Livello::Tecnico => "tecnico.lic",
+        }
+    }
+}
+
+/// Livello dai soli `permessi`: "casa" senza "tecnico" e' Casa, ogni altro caso e' Tecnico.
+pub fn livello_di(d: &DatiLicenza) -> Livello {
+    let ha = |p: &str| d.permessi.iter().any(|x| x == p);
+    if ha("casa") && !ha("tecnico") {
+        Livello::Casa
+    } else {
+        Livello::Tecnico
+    }
+}
+
+/// Cerca `tecnico.lic` e `casa.lic` accanto all'eseguibile e in
+/// `<cartella_dati>/licenze` e restituisce la licenza valida di livello piu' alto
+/// (a parita', la prima trovata; il livello viene dai permessi, non dal nome del file).
+/// Senza licenze valide, il motivo e' quello del primo errore incontrato.
 pub fn cerca(
     cartella_exe: &Path,
     cartella_dati: &Path,
@@ -196,9 +232,16 @@ pub fn cerca(
     oggi: Date,
 ) -> EsitoRicerca {
     let candidati = [
-        cartella_exe.join("tecnico.lic"),
-        cartella_dati.join("licenze").join("tecnico.lic"),
+        cartella_exe.join(Livello::Tecnico.nome_file()),
+        cartella_dati
+            .join("licenze")
+            .join(Livello::Tecnico.nome_file()),
+        cartella_exe.join(Livello::Casa.nome_file()),
+        cartella_dati
+            .join("licenze")
+            .join(Livello::Casa.nome_file()),
     ];
+    let mut migliore: Option<(DatiLicenza, PathBuf)> = None;
     let mut primo_errore: Option<ErroreLicenza> = None;
     for percorso in candidati {
         if !percorso.is_file() {
@@ -206,15 +249,23 @@ pub fn cerca(
         }
         match verifica_file(&percorso, chiave, oggi) {
             Ok(dati) => {
-                return EsitoRicerca {
-                    licenza: Some((dati, percorso)),
-                    motivo: None,
+                let meglio = migliore
+                    .as_ref()
+                    .is_none_or(|(m, _)| livello_di(&dati) > livello_di(m));
+                if meglio {
+                    migliore = Some((dati, percorso));
                 }
             }
             Err(e) => {
                 primo_errore.get_or_insert(e);
             }
         }
+    }
+    if migliore.is_some() {
+        return EsitoRicerca {
+            licenza: migliore,
+            motivo: None,
+        };
     }
     EsitoRicerca {
         licenza: None,
@@ -471,7 +522,9 @@ mod tests {
         let vecchia = dir.path().join("vecchia.lic");
         scrivi(&vecchia, &lic("2024-01-01", "2025-01-01"));
         assert_eq!(
-            verifica_file(&vecchia, Some(&k), OGGI).unwrap_err().to_string(),
+            verifica_file(&vecchia, Some(&k), OGGI)
+                .unwrap_err()
+                .to_string(),
             "Licenza scaduta il 01/01/2025."
         );
         let grande = dir.path().join("grande.lic");
@@ -497,5 +550,76 @@ mod tests {
             e.motivo.as_deref(),
             Some("Nessuna licenza tecnico trovata.")
         );
+    }
+
+    fn con_permessi(permessi: &[&str]) -> DatiLicenza {
+        let mut d = dati("2026-01-01", "2027-01-01");
+        d.permessi = permessi.iter().map(|p| p.to_string()).collect();
+        d
+    }
+
+    #[test]
+    fn livello_da_permessi() {
+        assert_eq!(livello_di(&con_permessi(&[])), Livello::Tecnico);
+        assert_eq!(livello_di(&con_permessi(&["tecnico"])), Livello::Tecnico);
+        assert_eq!(livello_di(&con_permessi(&["casa"])), Livello::Casa);
+        assert_eq!(
+            livello_di(&con_permessi(&["casa", "tecnico"])),
+            Livello::Tecnico
+        );
+        assert_eq!(livello_di(&con_permessi(&["altro"])), Livello::Tecnico);
+        assert!(Livello::Tecnico > Livello::Casa);
+        assert_eq!(Livello::Casa.testo(), "casa");
+        assert_eq!(Livello::Tecnico.testo(), "tecnico");
+        assert_eq!(Livello::Casa.nome_file(), "casa.lic");
+        assert_eq!(Livello::Tecnico.nome_file(), "tecnico.lic");
+    }
+
+    #[test]
+    fn cerca_preferisce_tecnico_a_casa() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        scrivi(
+            &exe.path().join("casa.lic"),
+            &emetti(&SEME, &con_permessi(&["casa"])),
+        );
+        let tec = dat.path().join("licenze").join("tecnico.lic");
+        scrivi(&tec, &lic("2026-01-01", "2027-01-01"));
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        let (d, p) = e.licenza.unwrap();
+        assert_eq!(livello_di(&d), Livello::Tecnico);
+        assert_eq!(p, tec);
+    }
+
+    #[test]
+    fn cerca_tecnico_scaduta_ripiega_su_casa() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        scrivi(
+            &exe.path().join("tecnico.lic"),
+            &lic("2024-01-01", "2025-01-01"),
+        );
+        let casa = dat.path().join("licenze").join("casa.lic");
+        scrivi(&casa, &emetti(&SEME, &con_permessi(&["casa"])));
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        let (d, p) = e.licenza.unwrap();
+        assert_eq!(livello_di(&d), Livello::Casa);
+        assert_eq!(p, casa);
+        assert_eq!(e.motivo, None);
+    }
+
+    #[test]
+    fn cerca_casa_salvata_come_tecnico_lic() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        scrivi(
+            &exe.path().join("tecnico.lic"),
+            &emetti(&SEME, &con_permessi(&["casa"])),
+        );
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert_eq!(livello_di(&e.licenza.unwrap().0), Livello::Casa);
     }
 }
