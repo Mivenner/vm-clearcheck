@@ -122,6 +122,11 @@ mod test {
             blocco["packages"][""]["version"], VERSIONE,
             "package-lock.json"
         );
+        let psd1 = include_str!("../../../engine/VMClearCheck.psd1");
+        assert!(
+            psd1.contains(&format!("ModuleVersion     = '{VERSIONE}'")),
+            "VMClearCheck.psd1"
+        );
     }
 
     #[test]
