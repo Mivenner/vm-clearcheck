@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
-import { vaiA } from '../ui/js/schermate-cliente.js';
+import { vaiA, schermataPiano } from '../ui/js/schermate-cliente.js';
 import { riepilogoPc, conAssistente, FRASI_ASSISTENTE } from '../ui/js/assistente.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -61,5 +61,15 @@ describe('pannello assistente', () => {
   it('punteggio_nel_riepilogo', () => {
     const n = conAssistente({ dati: { punteggioPrima: { punteggio: 48 } } }, 'piano');
     expect(n.querySelector('dl.riepilogo').textContent).toContain('48/100');
+  });
+
+  it('piano_cliente_con_assistente_piano_tecnico_senza', () => {
+    const piano = fx('piano');
+    const c = ctx({ piano, scelte: new Set(piano.map((v) => v.id)) });
+    const cliente = schermataPiano(c);
+    expect(cliente.querySelector('.con-assistente')).toBeTruthy();
+    const tecnico = schermataPiano(ctx({ piano, scelte: new Set() }), { modalita: 'tecnico' });
+    expect(tecnico.querySelector('.con-assistente')).toBeNull();
+    expect(tecnico.querySelector('h1').textContent).toBe('Ecco cosa posso sistemare');
   });
 });

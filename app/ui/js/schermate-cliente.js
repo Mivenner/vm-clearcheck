@@ -160,7 +160,7 @@ function schermataMisura(ctx) {
       el('p', { class: 'progresso' }, 'Passo 2 di 7'),
       el('h1', {}, 'Misuro il PC'),
       el('p', {}, 'Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.'),
-      attesa('Sto misurando il PC (circa un minuto)...', { grande: true, aree: AREE_MISURA }),
+      attesa('Sto misurando il PC...', { grande: true, aree: AREE_MISURA }),
       barra.nodo, esito));
 
   const inizio = Date.now();

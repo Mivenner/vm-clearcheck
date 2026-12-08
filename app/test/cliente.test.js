@@ -109,7 +109,8 @@ describe('misura', () => {
     risposte.punteggio = () => new Promise((r) => { concludi = r; });
     const ctx = nuovoCtx();
     vaiA(ctx, 'misura');
-    expect(schermo().textContent).toContain('Sto misurando il PC (circa un minuto)...');
+    expect(schermo().querySelector('.attesa-titolo').textContent).toContain('Sto misurando il PC...');
+    expect(schermo().textContent).not.toContain('(circa un minuto)');
     const barra = () => schermo().querySelector('[role="progressbar"]');
     const valore = () => Number(barra().getAttribute('aria-valuenow'));
     expect(valore()).toBe(0);
