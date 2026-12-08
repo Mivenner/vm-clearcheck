@@ -82,6 +82,18 @@ function Invoke-CCDism {
     Get-CCDismMessaggio -Codice $codice
 }
 
+# L'esito di SFC vale solo se il CBS.log ha righe [SR] nuove: senza, SFC non e'
+# partito davvero (per esempio con un riavvio in attesa) e la voce deve fallire,
+# non risultare fatta con un "esito non letto".
+function Resolve-CCSfcEsito {
+    [CmdletBinding()]
+    param($Esito, [int]$Codice)
+    if (-not $Esito.letto) {
+        throw "SFC non ha lasciato un esito leggibile (codice $Codice): riavvia il PC e riprova, oppure apri %windir%\Logs\CBS\CBS.log."
+    }
+    [string]$Esito.testo
+}
+
 Register-CCExecutor -Tipo 'manutenzione' -Reversibile $false `
     -GetState {
         param($Azione)
@@ -96,12 +108,13 @@ Register-CCExecutor -Tipo 'manutenzione' -Reversibile $false `
             'ripara-sfc' {
                 $inizio = Get-Date
                 $null = & sfc.exe /scannow 2>&1
+                $codice = [int]$LASTEXITCODE
                 try {
                     $righe = @(Get-Content -LiteralPath (Join-Path $env:windir 'Logs\CBS\CBS.log') -Tail 20000 -ErrorAction Stop)
                     $esito = Get-CCSfcEsito -Righe $righe -Dopo $inizio
                 }
                 catch { $esito = Get-CCSfcEsito -Righe @() -Dopo $inizio }
-                return $esito.testo
+                return (Resolve-CCSfcEsito -Esito $esito -Codice $codice)
             }
             default { throw 'operazione non ammessa' }
         }
@@ -125,7 +138,16 @@ Register-CCExecutor -Tipo 'estendi-partizione' -Reversibile $false `
     } `
     -Apply {
         param($Azione)
+        # Ricontrollo al momento dell'applicazione: lo spazio dopo C: potrebbe
+        # essere cambiato dopo la preparazione del piano.
+        if ((Get-CCSpazioDopoCSistema) -lt 1GB) {
+            throw 'Dopo C: non c''e'' piu'' spazio libero da usare: nessuna modifica fatta.'
+        }
+        $partizione = @(Get-Partition -DriveLetter C -ErrorAction Stop)[0]
         $max = (Get-PartitionSupportedSize -DriveLetter C -ErrorAction Stop).SizeMax
+        if ([int64]$max -le [int64]$partizione.Size) {
+            throw 'C: non si puo'' allargare (dimensione massima uguale a quella attuale): nessuna modifica fatta.'
+        }
         Resize-Partition -DriveLetter C -Size $max -ErrorAction Stop
         'C: ora usa tutto il disco'
     } `

@@ -365,7 +365,8 @@ function New-CCAppsAzioni {
             }
         }
         elseif ([string]$app.tipo -eq 'desktop') {
-            if ($Modalita -eq 'cliente') { continue }
+            # Disinstallare un programma desktop e' una decisione da tecnico.
+            if ($Modalita -ne 'tecnico') { continue }
             if (-not ($app.disinstalla -or $app.disinstalla_silenziosa)) { continue }
             $motivi = @()
             if ($segnali -contains 'da-evitare') { $motivi += "e' un programma di quelli che promettono di velocizzare il computer ma di solito lo rallentano o lo danneggiano" }

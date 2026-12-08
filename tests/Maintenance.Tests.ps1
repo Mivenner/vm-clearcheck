@@ -53,6 +53,19 @@ Describe 'Manutenzione: esito di SFC dal CBS.log' {
         $e.letto | Should -BeTrue
         $e.riparati | Should -Be 1
     }
+    It 'senza righe [SR] nuove la voce fallisce, non risulta fatta' {
+        InModuleScope VMClearCheck {
+            $e = Get-CCSfcEsito -Righe @() -Dopo ([datetime]'2026-12-08 10:00:00')
+            { Resolve-CCSfcEsito -Esito $e -Codice 1 } | Should -Throw '*non ha lasciato un esito leggibile (codice 1)*'
+        }
+    }
+    It 'con righe [SR] nuove restituisce il testo dell''esito' {
+        InModuleScope VMClearCheck {
+            $righe = @('2026-12-08 10:00:05, Info                  CSI    00000001 [SR] Repairing corrupted file \??\C:\Windows\System32\x.dll')
+            $e = Get-CCSfcEsito -Righe $righe -Dopo ([datetime]'2026-12-08 10:00:00')
+            Resolve-CCSfcEsito -Esito $e -Codice 0 | Should -Match '1 file di Windows riparati'
+        }
+    }
 }
 
 Describe 'Manutenzione: messaggi DISM' {

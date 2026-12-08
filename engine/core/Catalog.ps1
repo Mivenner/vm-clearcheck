@@ -2,8 +2,11 @@ $script:CCPlanSources = @{}
 $script:CCServiziProtetti = @('WinDefend', 'wscsvc', 'mpssvc', 'BFE', 'wuauserv', 'UsoSvc', 'Audiosrv', 'AudioEndpointBuilder',
     'Dhcp', 'Dnscache', 'NlaSvc', 'nsi', 'LanmanWorkstation', 'Wcmsvc', 'WlanSvc', 'CryptSvc', 'EventLog', 'RpcSs', 'Schedule', 'Winmgmt')
 $script:CCModuliValidi = @('servizi', 'avvio', 'programmi', 'pulizia', 'rete', 'impostazioni', 'registro', 'prestazioni', 'riparazione', 'ssd')
-# Moduli le cui azioni avanzate sono ammesse anche in Casa.
-$script:CCModuliCasa = @('prestazioni', 'riparazione', 'ssd', 'avvio', 'pulizia', 'programmi')
+# Moduli le cui azioni avanzate sono ammesse anche in Casa. I programmi restano
+# fuori: disinstallare un programma non predisposto e' una decisione da tecnico;
+# in Casa la schermata Programmi e' di consultazione (le app predisposte sicure
+# restano nel piano guidato come per Gratis).
+$script:CCModuliCasa = @('prestazioni', 'riparazione', 'ssd', 'avvio')
 $script:CCLivelliValidi = @('sicura', 'avanzata')
 # Azioni non reversibili ammesse come 'sicura': si mostrano e si confermano prima (app dello Store, pulizia file).
 $script:CCTipiSicuriConferma = @('appx', 'pulizia')
