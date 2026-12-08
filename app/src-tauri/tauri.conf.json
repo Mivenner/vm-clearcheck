@@ -39,6 +39,7 @@
       "nsis"
     ],
     "publisher": "vm technology",
+    "copyright": "Copyright (c) 2026 vm technology - Mike Venneri",
     "shortDescription": "Controllo e ottimizzazione del PC",
     "windows": {
       "webviewInstallMode": {
