@@ -498,11 +498,23 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
 // Una sola applicazione per conferma: d.applicazione tiene la promessa (in corso o gia' riuscita) e una
 // seconda chiamata la restituisce senza richiamare il motore. Se fallisce si toglie, cosi' dal piano si riprova;
 // la conferma nel piano la toglie prima di un'applicazione nuova.
-export function applicaScelte(ctx, opzioni = {}) {
+// onApplicata() parte appena il motore ha risposto all'applica riuscita, prima della misura "dopo": anche per chi
+// si riaggancia a un'applicazione gia' in corso (se il motore ha gia' finito, subito).
+export function applicaScelte(ctx, { onApplicata, ...opzioni } = {}) {
   const d = ctx.dati;
-  if (d.applicazione) return d.applicazione.promessa;
-  const stato = { inCorso: true };
-  stato.promessa = mentreOccupato(eseguiApplica(ctx, opzioni)).then((esito) => {
+  if (d.applicazione) {
+    if (onApplicata) {
+      if (d.applicazione.applicata) onApplicata();
+      else d.applicazione.ascolta.push(onApplicata);
+    }
+    return d.applicazione.promessa;
+  }
+  const stato = { inCorso: true, applicata: false, ascolta: onApplicata ? [onApplicata] : [] };
+  const applicata = () => {
+    stato.applicata = true;
+    for (const f of stato.ascolta.splice(0)) f();
+  };
+  stato.promessa = mentreOccupato(eseguiApplica(ctx, { ...opzioni, applicata })).then((esito) => {
     stato.inCorso = false;
     if (!esito.ok && d.applicazione === stato) delete d.applicazione;
     return esito;
@@ -511,7 +523,7 @@ export function applicaScelte(ctx, opzioni = {}) {
   return stato.promessa;
 }
 
-async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
+async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true, applicata = () => {} }) {
   const d = ctx.dati;
   const richiesta = {
     tipo: 'applica',
@@ -526,6 +538,7 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true }) {
   if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
   d.sessione = r.dati;
   d.avvisiApplica = r.avvisi;
+  applicata();
   if (punteggioDopo) {
     const p = await chiedi({ tipo: 'punteggio' });
     if (p.ok) d.punteggioDopo = p.dati;
@@ -541,7 +554,8 @@ function schermataApplico(ctx) {
     el('h1', {}, 'Ci siamo quasi'),
     pannello.nodo,
     barra.nodo);
-  applicaScelte(ctx).finally(pannello.chiudi).then((esito) => {
+  // Il motore ha finito: durante la misura "dopo" niente piu' Ferma ne' fase vecchia. chiudi() resta come rete.
+  applicaScelte(ctx, { onApplicata: () => pannello.finito() }).finally(pannello.chiudi).then((esito) => {
     if (!ancoraSu(ctx, 'applico')) return;
     if (esito.ok) {
       vaiA(ctx, 'prima-dopo');

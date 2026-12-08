@@ -28,9 +28,14 @@ export function testoDisinstalla(a) {
 }
 
 const ATTESA_FERMA = 'Mi fermo appena finisce la modifica in corso...';
+const GIA_FINITE = "Le modifiche sono gia' finite.";
+const MISURA_DOPO = 'Misuro di nuovo il PC per il confronto...';
+// Se il pannello non arriva mai sullo schermo, dopo questi giri smette comunque di leggere (come attesa.js).
+const GIRI_SENZA_SCHERMO = 5;
 
 // L'attesa dell'applicazione con la fase, Ferma e l'avviso di rimozione. chiudi() smette di leggere; la lettura
-// si ferma da sola anche quando il pannello sparisce dallo schermo (come in attesa.js).
+// si ferma da sola anche quando il pannello sparisce dallo schermo (come in attesa.js). finito(testo) dice che il
+// motore ha finito: smette di leggere, toglie Ferma e l'avviso e mette il testo al posto della fase.
 export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi, ogniMs = 1000 } = {}) {
   const fase = el('p', { class: 'fase-applica', 'aria-live': 'polite' }, 'Preparo le modifiche...');
   const postoNota = el('div', { class: 'posto-nota' });
@@ -46,8 +51,10 @@ export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi,
     bottoneFerma.disabled = true;
     statoFerma.textContent = ATTESA_FERMA;
     try {
-      await fermaApplica();
+      const fermato = await fermaApplica();
+      if (!chiuso && fermato === false) statoFerma.textContent = GIA_FINITE;
     } catch (e) {
+      if (chiuso) return;
       statoFerma.textContent = e?.message ?? String(e);
       bottoneFerma.disabled = false;
     }
@@ -75,7 +82,7 @@ export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi,
   let giri = 0;
   const timer = setInterval(() => {
     if (nodo.isConnected) visto = true;
-    else if (visto || giri > 5) {
+    else if (visto || giri > GIRI_SENZA_SCHERMO) {
       chiudi();
       return;
     }
@@ -90,5 +97,13 @@ export function pannelloApplica({ titolo = 'Applico le modifiche scelte', frasi,
     clearInterval(timer);
   }
 
-  return { nodo, chiudi };
+  function finito(testo = MISURA_DOPO) {
+    chiudi();
+    postoFerma.replaceChildren();
+    postoNota.replaceChildren();
+    statoFerma.textContent = '';
+    fase.textContent = testo;
+  }
+
+  return { nodo, chiudi, finito };
 }

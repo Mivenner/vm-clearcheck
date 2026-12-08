@@ -605,6 +605,52 @@ describe('prima-dopo', () => {
     expect(schermo().textContent).not.toContain('Il tempo di avvio si confronta dopo il prossimo riavvio.');
   });
 
+  it('applico_dopo_il_motore_misura_senza_Ferma', async () => {
+    vi.useFakeTimers();
+    let concludiPunteggio;
+    risposte.punteggio = () => new Promise((r) => { concludiPunteggio = r; });
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    risposte.avanzamento_applica = { fase: 'modifica', indice: 1, totale: 1, titolo: 'Svuota la memoria dei nomi di siti (DNS)', tipo: 'rete' };
+    const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] }, punteggioPrima: fx('punteggio') });
+    ctx.flusso.vai('piano');
+    vaiA(ctx, 'applico');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(bottone('Ferma')).toBeTruthy();
+    concludi(busta(fx('applica')));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(chiamate('punteggio')).toHaveLength(1);
+    expect(ctx.flusso.stato.passo).toBe('applico');
+    expect(schermo().querySelector('.fase-applica').textContent).toBe('Misuro di nuovo il PC per il confronto...');
+    expect(bottone('Ferma')).toBeUndefined();
+    const letture = invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica').length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(invoke.mock.calls.filter(([c]) => c === 'avanzamento_applica')).toHaveLength(letture);
+    expect(bottone('Ferma')).toBeUndefined();
+    concludiPunteggio(busta(fx('punteggio')));
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('prima-dopo'));
+  });
+
+  it('applico_rientrando_durante_la_misura_dice_la_misura', async () => {
+    vi.useFakeTimers();
+    let concludiPunteggio;
+    risposte.punteggio = () => new Promise((r) => { concludiPunteggio = r; });
+    let concludi;
+    risposte.applica = () => new Promise((r) => { concludi = r; });
+    const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] }, punteggioPrima: fx('punteggio') });
+    ctx.flusso.vai('piano');
+    vaiA(ctx, 'applico');
+    // Si va altrove e si torna: il pannello nuovo deve sapere che il motore ha finito.
+    vaiA(ctx, 'storico');
+    concludi(busta(fx('applica')));
+    await vi.advanceTimersByTimeAsync(0);
+    vaiA(ctx, 'applico');
+    expect(schermo().querySelector('.fase-applica').textContent).toBe('Misuro di nuovo il PC per il confronto...');
+    expect(chiamate('applica')).toHaveLength(1);
+    concludiPunteggio(busta(fx('punteggio')));
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('prima-dopo'));
+  });
+
   it('prima_dopo_separa_le_modifiche_fermate', () => {
     const s = fx('applica');
     s.voci = [

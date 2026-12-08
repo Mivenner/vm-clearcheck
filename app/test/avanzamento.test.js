@@ -161,6 +161,52 @@ describe('pannelloApplica', () => {
     expect(ferma(nodo).disabled).toBe(false);
   });
 
+  it("Ferma senza niente da fermare dice che le modifiche sono finite", async () => {
+    risposte.avanzamento_applica = modifica(2, 2, 'Ultima');
+    risposte.ferma_applica = false;
+    const { nodo } = monta();
+    await vi.advanceTimersByTimeAsync(1000);
+    ferma(nodo).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(nodo.querySelector('.stato-ferma').textContent).toBe("Le modifiche sono gia' finite.");
+    expect(ferma(nodo).disabled).toBe(true);
+  });
+
+  it('finito() toglie Ferma e l\'avviso, smette di leggere e dice la misura', async () => {
+    risposte.avanzamento_applica = modifica(2, 2, 'Disinstalla Foo', 'disinstalla');
+    const p = monta();
+    await vi.advanceTimersByTimeAsync(1000);
+    ferma(p.nodo).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ferma(p.nodo)).toBeTruthy();
+    expect(p.nodo.querySelector('.nota-disinstalla')).toBeTruthy();
+    p.finito();
+    expect(fase(p.nodo)).toBe('Misuro di nuovo il PC per il confronto...');
+    expect(ferma(p.nodo)).toBeUndefined();
+    expect(p.nodo.querySelector('.nota-disinstalla')).toBeNull();
+    expect(p.nodo.querySelector('.stato-ferma').textContent).toBe('');
+    const letture = chiamate('avanzamento_applica').length;
+    risposte.avanzamento_applica = modifica(1, 2, 'Altro');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(chiamate('avanzamento_applica')).toHaveLength(letture);
+    expect(fase(p.nodo)).toBe('Misuro di nuovo il PC per il confronto...');
+    expect(ferma(p.nodo)).toBeUndefined();
+    p.finito('Altro testo');
+    expect(fase(p.nodo)).toBe('Altro testo');
+  });
+
+  it('una lettura in volo prima di finito() non rimette Ferma', async () => {
+    let rispondiLettura;
+    risposte.avanzamento_applica = () => new Promise((r) => { rispondiLettura = r; });
+    const p = monta();
+    await vi.advanceTimersByTimeAsync(1000);
+    p.finito();
+    rispondiLettura(modifica(1, 2, 'Prima'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ferma(p.nodo)).toBeUndefined();
+    expect(fase(p.nodo)).toBe('Misuro di nuovo il PC per il confronto...');
+  });
+
   it("null dopo un avanzamento valido tiene l'ultimo testo", async () => {
     risposte.avanzamento_applica = modifica(2, 5, 'Seconda');
     const { nodo } = monta();
