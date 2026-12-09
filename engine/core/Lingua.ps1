@@ -68,12 +68,16 @@ function ConvertTo-CCValoreTesto {
 # Il testo di una chiave nella lingua attiva (ripiego: italiano, poi la chiave stessa).
 # -Valori: hashtable dei segnaposto {nome}; un segnaposto senza valore diventa testo vuoto.
 # -N: il numero per i plurali { uno, altro } (uno solo con n = 1); riempie anche {n}.
+# -Grezzo: restituisce il testo senza sostituire i segnaposto (per i modelli string.Format di
+# InfoFile, che i segnaposto li riempie il C#): i {nome} restano nel testo. Con un plurale
+# restituisce la forma 'altro' (o 'uno' se manca), sempre senza sostituzioni.
 function Get-CCTesto {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$Chiave,
         [System.Collections.IDictionary]$Valori = $null,
-        $N = $null
+        $N = $null,
+        [switch]$Grezzo
     )
     try {
         if ([string]::IsNullOrEmpty($Chiave)) { return $Chiave }
@@ -97,11 +101,18 @@ function Get-CCTesto {
                 if ($null -ne $voce.PSObject.Properties['uno']) { $uno = $voce.uno }
                 if ($null -ne $voce.PSObject.Properties['altro']) { $altro = $voce.altro }
             }
+            if ($Grezzo) {
+                if ($null -ne $altro) { return [string]$altro }
+                if ($null -ne $uno) { return [string]$uno }
+                return $Chiave
+            }
             if ($null -ne $n -and [double]$n -eq 1 -and $null -ne $uno) { $testo = [string]$uno }
             elseif ($null -ne $altro) { $testo = [string]$altro }
             elseif ($null -ne $uno) { $testo = [string]$uno }
             else { return $Chiave }
         }
+
+        if ($Grezzo) { return $testo }
 
         $sb = New-Object System.Text.StringBuilder
         $da = 0

@@ -427,22 +427,27 @@ namespace VMClearCheck
 
 # I testi di InfoFile (eccezioni C# che finiscono nei messaggi del motore) si prendono dalla lingua
 # attiva al momento della compilazione, come modelli string.Format: {codice} diventa {0}, {percorso} {1}.
+# Si recuperano GREZZI (-Grezzo): senza, Get-CCTesto svuoterebbe i segnaposto senza valore prima della
+# conversione e string.Format riceverebbe un modello gia' mutilato (errore e percorso vuoti).
+# Un segnaposto con nome rimasto dopo la conversione viene raddoppiato ({{nome}}): string.Format lo
+# stampa letterale invece di lanciare FormatException.
 # Il tipo si compila una volta per processo: la CLI imposta la lingua prima di eseguire i comandi.
 function Initialize-CCInfoFile {
     if ('VMClearCheck.InfoFile' -as [type]) { return }
     $modelli = @{
-        __APERTURA__       = (Get-CCTesto -Chiave 'store.infofile.aperturaNonRiuscita')
-        __LETTURA__        = (Get-CCTesto -Chiave 'store.infofile.letturaNonRiuscita')
-        __PERCORSO_REALE__ = (Get-CCTesto -Chiave 'store.infofile.percorsoRealeNonLeggibile')
-        __SICUREZZA__      = (Get-CCTesto -Chiave 'store.infofile.sicurezzaNonLetta')
-        __ATTRIBUTI__      = (Get-CCTesto -Chiave 'store.infofile.attributiNonLetti')
-        __PROPRIETARIO__   = (Get-CCTesto -Chiave 'store.infofile.proprietarioNonLetto')
-        __SID__            = (Get-CCTesto -Chiave 'store.infofile.sidIlleggibile')
-        __CREAZIONE__      = (Get-CCTesto -Chiave 'store.infofile.creazioneNonRiuscita')
+        __APERTURA__       = (Get-CCTesto -Chiave 'store.infofile.aperturaNonRiuscita' -Grezzo)
+        __LETTURA__        = (Get-CCTesto -Chiave 'store.infofile.letturaNonRiuscita' -Grezzo)
+        __PERCORSO_REALE__ = (Get-CCTesto -Chiave 'store.infofile.percorsoRealeNonLeggibile' -Grezzo)
+        __SICUREZZA__      = (Get-CCTesto -Chiave 'store.infofile.sicurezzaNonLetta' -Grezzo)
+        __ATTRIBUTI__      = (Get-CCTesto -Chiave 'store.infofile.attributiNonLetti' -Grezzo)
+        __PROPRIETARIO__   = (Get-CCTesto -Chiave 'store.infofile.proprietarioNonLetto' -Grezzo)
+        __SID__            = (Get-CCTesto -Chiave 'store.infofile.sidIlleggibile' -Grezzo)
+        __CREAZIONE__      = (Get-CCTesto -Chiave 'store.infofile.creazioneNonRiuscita' -Grezzo)
     }
     $sorgente = $script:CCSorgenteInfoFile
     foreach ($nome in $modelli.Keys) {
         $formato = ([string]$modelli[$nome]).Replace('{codice}', '{0}').Replace('{percorso}', '{1}')
+        $formato = [regex]::Replace($formato, '\{([A-Za-z_]\w*)\}', '{{$1}}')
         $formato = $formato.Replace('\', '\\').Replace('"', '\"')
         $sorgente = $sorgente.Replace($nome, '"' + $formato + '"')
     }

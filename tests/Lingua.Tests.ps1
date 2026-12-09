@@ -3,8 +3,24 @@ BeforeAll {
     $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
     Import-Module $script:Psm -Force -DisableNameChecking
     $script:Engine = Join-Path $script:Root 'engine'
-    $script:TabellaIt = Get-Content -LiteralPath (Join-Path $script:Engine 'lingue\it.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-    $script:TestiIt = Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\testi.it.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    # ConvertFrom-Json -AsHashtable esiste solo in PowerShell 7+: il job Windows PowerShell 5.1
+    # usa questa conversione ricorsiva da PSCustomObject a hashtable (stessa semantica per i test).
+    function ConvertTo-TestHashtable {
+        param($Valore)
+        if ($null -eq $Valore) { return $null }
+        if ($Valore -is [System.Management.Automation.PSCustomObject]) {
+            $h = @{}
+            foreach ($p in $Valore.PSObject.Properties) { $h[$p.Name] = ConvertTo-TestHashtable $p.Value }
+            return $h
+        }
+        if ($Valore -is [System.Collections.IEnumerable] -and $Valore -isnot [string]) {
+            return @($Valore | ForEach-Object { ConvertTo-TestHashtable $_ })
+        }
+        $Valore
+    }
+
+    $script:TabellaIt = ConvertTo-TestHashtable (Get-Content -LiteralPath (Join-Path $script:Engine 'lingue\it.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $script:TestiIt = ConvertTo-TestHashtable (Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\testi.it.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
     $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-lingua-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Cartella -Force
     $null = Set-CCLingua -Codice 'it'
@@ -89,12 +105,12 @@ Describe 'Parita del catalogo' {
     It 'se esistono i file en, hanno le stesse chiavi di it' {
         $enLingua = Join-Path $script:Engine 'lingue\en.json'
         if (Test-Path -LiteralPath $enLingua) {
-            $en = Get-Content -LiteralPath $enLingua -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+            $en = ConvertTo-TestHashtable (Get-Content -LiteralPath $enLingua -Raw -Encoding UTF8 | ConvertFrom-Json)
             @($en.Keys | Sort-Object) | Should -Be @($script:TabellaIt.Keys | Sort-Object)
         }
         $enTesti = Join-Path $script:Engine 'catalog\testi.en.json'
         if (Test-Path -LiteralPath $enTesti) {
-            $en = Get-Content -LiteralPath $enTesti -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+            $en = ConvertTo-TestHashtable (Get-Content -LiteralPath $enTesti -Raw -Encoding UTF8 | ConvertFrom-Json)
             foreach ($sezione in 'azioni', 'domande', 'avvio') {
                 @($en[$sezione].Keys | Sort-Object) | Should -Be @($script:TestiIt[$sezione].Keys | Sort-Object) -Because $sezione
             }
@@ -138,6 +154,40 @@ Describe 'Get-CCTesto e Set-CCLingua' {
             $null = Set-CCLingua -Codice 'it'
             Remove-Item -LiteralPath $fileZz -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+Describe 'Modelli InfoFile grezzi (string.Format C#)' {
+    It '-Grezzo lascia i segnaposto nel testo, senza sostituirli' {
+        $grezzo = Get-CCTesto -Chiave 'store.infofile.creazioneNonRiuscita' -Grezzo
+        $grezzo | Should -BeLike '*{codice}*'
+        $grezzo | Should -BeLike '*{percorso}*'
+        # Senza -Grezzo e senza valori i segnaposto si svuotano: e' il comportamento normale
+        # dei testi utente, ed e' per questo che i modelli C# devono passare da -Grezzo.
+        Get-CCTesto -Chiave 'store.infofile.creazioneNonRiuscita' | Should -Be 'creazione non riuscita (errore ): '
+    }
+
+    It 'ogni modello store.infofile.* convertito riempie codice e percorso come string.Format' {
+        $chiavi = @($script:TabellaIt.Keys | Where-Object { $_ -like 'store.infofile.*' } | Sort-Object)
+        $chiavi.Count | Should -Be 8
+        foreach ($k in $chiavi) {
+            $grezzo = Get-CCTesto -Chiave $k -Grezzo
+            $grezzo | Should -BeLike '*{codice}*' -Because $k
+            $formato = $grezzo.Replace('{codice}', '{0}').Replace('{percorso}', '{1}')
+            $formato = [regex]::Replace($formato, '\{([A-Za-z_]\w*)\}', '{{$1}}')
+            $formato | Should -Not -BeLike '*{codice}*' -Because $k
+            $formato | Should -Not -BeLike '*{percorso}*' -Because $k
+            $messaggio = [string]::Format($formato, 183, 'C:\prova\cartella')
+            $messaggio | Should -BeLike '*errore 183*' -Because $k
+            if ($grezzo -like '*{percorso}*') { $messaggio | Should -BeLike '*C:\prova\cartella*' -Because $k }
+        }
+    }
+
+    It 'Initialize-CCInfoFile recupera tutti i modelli con -Grezzo' {
+        $store = Get-Content -LiteralPath (Join-Path $script:Engine 'core\Store.ps1') -Raw -Encoding UTF8
+        $chiamate = [regex]::Matches($store, "Get-CCTesto\s+-Chiave\s+'store\.infofile\.[A-Za-z]+'[^)]*\)")
+        $chiamate.Count | Should -Be 8
+        foreach ($c in $chiamate) { $c.Value | Should -BeLike '*-Grezzo*' -Because $c.Value }
     }
 }
 
