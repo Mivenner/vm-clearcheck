@@ -4,6 +4,8 @@
 # nell'AfterAll. Senza diritti di amministratore basta la cartella temporanea.
 
 function Test-SupportoAdmin {
+    # Su Linux (prove locali del motore) non c'e' un principale Windows: mai amministratore.
+    if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) { return $false }
     $id = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     (New-Object System.Security.Principal.WindowsPrincipal($id)).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 }

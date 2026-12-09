@@ -321,8 +321,16 @@ button.risposta[aria-pressed="true"]::before {
 .tabella th button.ordina { min-height: 0; padding: 0; border: 0; background: none; color: var(--accento); font: inherit; font-weight: 700; text-align: left; }
 .tabella th[aria-sort="ascending"] button.ordina::after { content: " \25B2"; }
 .tabella th[aria-sort="descending"] button.ordina::after { content: " \25BC"; }
-.modulo { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; align-items: center; max-width: 640px; }
+/* minmax(0, 1fr) e min-width: 0: senza, un select con opzioni lunghe allarga
+   la colonna oltre la scheda e compare lo scorrimento orizzontale. */
+.modulo { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; align-items: center; width: 100%; max-width: 640px; }
+.modulo > * { min-width: 0; }
 .modulo input, .modulo select, .scheda input { font: inherit; padding: 6px 10px; color: var(--testo); background: var(--scheda); border: 1px solid var(--tenue); border-radius: 8px; }
+.modulo input, .modulo select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.modulo select { text-overflow: ellipsis; }
+.dettaglio-sessione { max-width: 640px; margin-top: 12px; }
+.dettaglio-sessione summary { cursor: pointer; color: var(--accento); }
+.titoli-sessione { margin: 8px 0 0; padding-left: 20px; overflow-wrap: break-word; }
 .modulo input:focus-visible, .modulo select:focus-visible, .scheda input:focus-visible { border-color: var(--accento); }
 .modulo input[readonly] { color: var(--tenue); }
 .scheda input[type="number"] { width: 7em; }

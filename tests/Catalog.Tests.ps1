@@ -225,8 +225,21 @@ Describe 'Piano' {
             $v.PSObject.Properties.Name | Should -Contain 'hkcu'
             $v.hkcu | Should -BeOfType [bool]
             $v.annullabile | Should -BeOfType [bool]
-            $v.annullabile | Should -Be ([bool](Get-CCExecutor -Tipo $v.tipo).Reversibile)
+            # I reset di rete nel piano restano non annullabili (il reset non
+            # si annulla; da Storico si riapplica solo la configurazione salvata).
+            $atteso = ([bool](Get-CCExecutor -Tipo $v.tipo).Reversibile -and $v.tipo -ne 'rete-reset')
+            $v.annullabile | Should -Be $atteso
         }
+    }
+    It 'i reset di rete nel piano tecnico sono non annullabili ma con esecutore reversibile' {
+        $profilo = [pscustomobject]@{ etichette = @(); sintomi = @() }
+        $piano = @(Get-CCPlan -Profilo $profilo -Modalita tecnico)
+        foreach ($id in 'rete-reset-ip', 'rete-reset-winsock', 'rete-reset-winhttp') {
+            $v = @($piano | Where-Object { $_.id -eq $id })[0]
+            $v | Should -Not -BeNullOrEmpty
+            $v.annullabile | Should -BeFalse
+        }
+        (Get-CCExecutor -Tipo 'rete-reset').Reversibile | Should -BeTrue
     }
 }
 
