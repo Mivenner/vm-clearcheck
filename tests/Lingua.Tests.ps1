@@ -48,9 +48,14 @@ Describe 'Parita delle chiavi dei messaggi' {
             }
         }
         $usate.Count | Should -BeGreaterThan 100
-        $mancanti = @($usate.Keys | Where-Object { -not $script:TabellaIt.ContainsKey($_) } | Sort-Object)
+        # Le chiavi si materializzano con @(...) prima della pipeline: in Windows PowerShell 5.1
+        # la KeyCollection di un hashtable restituito da una funzione non viene enumerata dalla
+        # pipeline come in PowerShell 7 (Sort-Object la riceve come oggetto singolo, lunghezza 1).
+        # @($x.Keys) la trasforma in Object[] di stringhe, enumerato elemento per elemento in
+        # entrambe le versioni: il confronto di parita resta identico in sostanza.
+        $mancanti = @(@($usate.Keys) | Where-Object { -not $script:TabellaIt.ContainsKey($_) } | Sort-Object)
         $mancanti | Should -BeNullOrEmpty -Because ('chiavi usate senza testo: ' + ($mancanti -join ', '))
-        $inutili = @($script:TabellaIt.Keys | Where-Object { -not $usate.ContainsKey($_) } | Sort-Object)
+        $inutili = @(@($script:TabellaIt.Keys) | Where-Object { -not $usate.ContainsKey($_) } | Sort-Object)
         $inutili | Should -BeNullOrEmpty -Because ('testi mai usati: ' + ($inutili -join ', '))
     }
 
@@ -70,7 +75,7 @@ Describe 'Parita del catalogo' {
     It 'azioni: id di azioni.json e testi.it.json coincidono, con titolo e spiegazione' {
         $azioni = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\azioni.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
         $testi = $script:TestiIt.azioni
-        @($azioni | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        @($azioni | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($a in $azioni) {
             $a.PSObject.Properties.Name | Should -Not -Contain 'titolo' -Because $a.id
             $a.PSObject.Properties.Name | Should -Not -Contain 'spiegazione' -Because $a.id
@@ -82,7 +87,7 @@ Describe 'Parita del catalogo' {
     It 'domande: id di domande.json e testi.it.json coincidono, con testo e aiuto' {
         $domande = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\domande.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
         $testi = $script:TestiIt.domande
-        @($domande | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        @($domande | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($d in $domande) {
             $d.PSObject.Properties.Name | Should -Not -Contain 'testo' -Because $d.id
             $d.PSObject.Properties.Name | Should -Not -Contain 'aiuto' -Because $d.id
@@ -94,7 +99,7 @@ Describe 'Parita del catalogo' {
     It 'avvio: id di avvio-noti.json e testi.it.json coincidono, con la nota' {
         $noti = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\avvio-noti.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
         $testi = $script:TestiIt.avvio
-        @($noti | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        @($noti | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($n in $noti) {
             [string]$n.id | Should -Not -BeNullOrEmpty
             $n.PSObject.Properties.Name | Should -Not -Contain 'nota' -Because $n.id
@@ -106,13 +111,13 @@ Describe 'Parita del catalogo' {
         $enLingua = Join-Path $script:Engine 'lingue\en.json'
         if (Test-Path -LiteralPath $enLingua) {
             $en = ConvertTo-TestHashtable (Get-Content -LiteralPath $enLingua -Raw -Encoding UTF8 | ConvertFrom-Json)
-            @($en.Keys | Sort-Object) | Should -Be @($script:TabellaIt.Keys | Sort-Object)
+            @(@($en.Keys) | Sort-Object) | Should -Be @(@($script:TabellaIt.Keys) | Sort-Object)
         }
         $enTesti = Join-Path $script:Engine 'catalog\testi.en.json'
         if (Test-Path -LiteralPath $enTesti) {
             $en = ConvertTo-TestHashtable (Get-Content -LiteralPath $enTesti -Raw -Encoding UTF8 | ConvertFrom-Json)
             foreach ($sezione in 'azioni', 'domande', 'avvio') {
-                @($en[$sezione].Keys | Sort-Object) | Should -Be @($script:TestiIt[$sezione].Keys | Sort-Object) -Because $sezione
+                @(@($en[$sezione].Keys) | Sort-Object) | Should -Be @(@($script:TestiIt[$sezione].Keys) | Sort-Object) -Because $sezione
             }
         }
     }
@@ -168,7 +173,7 @@ Describe 'Modelli InfoFile grezzi (string.Format C#)' {
     }
 
     It 'ogni modello store.infofile.* convertito riempie codice e percorso come string.Format' {
-        $chiavi = @($script:TabellaIt.Keys | Where-Object { $_ -like 'store.infofile.*' } | Sort-Object)
+        $chiavi = @(@($script:TabellaIt.Keys) | Where-Object { $_ -like 'store.infofile.*' } | Sort-Object)
         $chiavi.Count | Should -Be 8
         foreach ($k in $chiavi) {
             $grezzo = Get-CCTesto -Chiave $k -Grezzo
@@ -286,9 +291,19 @@ Describe 'CLI -Lingua' {
     It 'Domande con -Lingua vuota risponde in italiano senza errori' {
         $pwsh = (Get-Process -Id $PID).Path
         $cli = Join-Path $script:Engine 'clearcheck.ps1'
-        $out = & $pwsh -NoProfile -File $cli -Comando Domande -Lingua ''
+        # Niente "-Lingua ''" come argomento nativo: Windows PowerShell 5.1 (e la modalita legacy
+        # di passaggio argomenti) scarta la stringa vuota dalla riga di comando del processo
+        # figlio, che riceve -Lingua senza valore ("Missing an argument for parameter 'Lingua'").
+        # Con -Command il figlio analizza '' come letterale stringa vuota e lo lega al parametro
+        # in modo identico in 5.1 e 7: e' il ripiego a italiano che il test deve verificare.
+        # Il motore accetta gia' la stringa vuota (Set-CCLingua la mappa a 'it'): nessuna
+        # modifica lato motore necessaria.
+        $cliQ = $cli -replace "'", "''"
+        $out = & $pwsh -NoProfile -Command "& '$cliQ' -Comando Domande -Lingua ''"
         $LASTEXITCODE | Should -Be 0
         $busta = ($out -join "`n") | ConvertFrom-Json
         $busta.ok | Should -BeTrue
+        @($busta.dati).Count | Should -Be $script:TestiIt.domande.Count
+        $busta.dati[0].testo | Should -Be ([string]$script:TestiIt.domande[[string]$busta.dati[0].id].testo)
     }
 }
