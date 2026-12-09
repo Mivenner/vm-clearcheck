@@ -1,9 +1,10 @@
 // Ponte verso i comandi Rust. Ogni rifiuto di invoke (stringa italiana) diventa un Error.
+import { t } from './lingua.js';
 
 function tauri() {
-  const t = window.__TAURI__;
-  if (!t) throw new Error("Interfaccia Tauri non disponibile: avvia l'applicazione VM ClearCheck.");
-  return t;
+  const globale = window.__TAURI__;
+  if (!globale) throw new Error(t('errori.tauriNonDisponibile'));
+  return globale;
 }
 
 async function esegui(operazione) {

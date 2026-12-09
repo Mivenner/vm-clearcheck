@@ -396,3 +396,6 @@ button.risposta[aria-pressed="true"]::before {
 .livello-scheda li { margin: 4px 0; }
 .livello-scheda li::marker { color: var(--accento); }
 .livello-scheda .azioni { margin-top: auto; }
+
+.lingua-scelta { margin-left: 1rem; }
+.lingua-scelta select { font: inherit; }

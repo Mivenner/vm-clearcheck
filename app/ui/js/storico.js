@@ -9,15 +9,16 @@ import {
   registraSchermata, chiedi, riquadroErrore, riquadroAvvisi, righeConfronto, sostituisci, bottone, ancoraSu, torna,
 } from './schermate-cliente.js';
 import { mentreOccupato } from './occupato.js';
+import { t } from './lingua.js';
 
 // Gli esiti di Invoke-CCRestore (engine/core/Apply.ps1) in parole semplici.
-const ESITI = {
-  ripristinata: 'annullata',
-  'gia-ripristinata': "gia' annullata",
-  'non-annullabile': 'non annullabile',
-  'non-applicata': 'non applicata',
-  errore: 'errore',
-};
+const ESITI = () => ({
+  ripristinata: t('storico.esiti.ripristinata'),
+  'gia-ripristinata': t('storico.esiti.giaRipristinata'),
+  'non-annullabile': t('storico.esiti.nonAnnullabile'),
+  'non-applicata': t('storico.esiti.nonApplicata'),
+  errore: t('storico.esiti.errore'),
+});
 
 // Dalla piu' recente: creata e' ISO 8601, quindi l'ordine del testo e' quello del tempo.
 export function sessioniDallaPiuRecente(sessioni) {
@@ -36,22 +37,22 @@ function schermataStorico(ctx) {
   const elenco = el('div', { class: 'elenco-storico' });
   const esiti = el('div', { class: 'esiti', 'aria-live': 'polite' });
   const sezione = el('section', { class: 'schermata storico' },
-    el('h1', {}, 'Storico delle modifiche'),
+    el('h1', {}, t('storico.titolo')),
     esiti,
     elenco,
-    el('div', { class: 'azioni' }, bottone('Indietro', () => torna(ctx), { class: 'secondario' })));
+    el('div', { class: 'azioni' }, bottone(t('comune.indietro'), () => torna(ctx), { class: 'secondario' })));
   let sessioni = [];
 
   function conferma(contenitore, domanda, procedi) {
-    sostituisci(contenitore, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
-      el('p', {}, `${domanda} Il PC torna come prima per queste voci.`),
+    sostituisci(contenitore, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': t('comune.conferma') },
+      el('p', {}, t('storico.confermaTesto', { domanda })),
       el('div', { class: 'azioni' },
-        bottone("Sì", () => { sostituisci(contenitore); procedi(); }),
-        bottone('No', () => sostituisci(contenitore), { class: 'secondario' }))));
+        bottone(t('comune.si'), () => { sostituisci(contenitore); procedi(); }),
+        bottone(t('comune.no'), () => sostituisci(contenitore), { class: 'secondario' }))));
   }
 
   async function ripristina(richiesta) {
-    sostituisci(esiti, attesa('Annullo le modifiche...'));
+    sostituisci(esiti, attesa(t('storico.annullo')));
     // Un ripristino alla volta: i bottoni dello storico restano spenti finche' il motore lavora.
     for (const b of elenco.querySelectorAll('button')) b.disabled = true;
     const r = await mentreOccupato(chiedi(richiesta));
@@ -61,7 +62,7 @@ function schermataStorico(ctx) {
       const voci = Array.isArray(r.dati) ? r.dati : [];
       sostituisci(esiti,
         el('ul', { class: 'esiti-ripristino' }, voci.map((v) => el('li', {},
-          el('strong', {}, v.titolo ?? v.id_azione ?? ''), `: ${ESITI[v.esito] ?? v.esito ?? ''}`,
+          el('strong', {}, v.titolo ?? v.id_azione ?? ''), `: ${ESITI()[v.esito] ?? v.esito ?? ''}`,
           v.errore ? ` (${v.errore})` : ''))),
         riquadroAvvisi(r.avvisi));
     }
@@ -70,15 +71,15 @@ function schermataStorico(ctx) {
 
   function rigaVoce(s, v) {
     const domanda = el('div', {});
-    const stato = v.annullabile === false ? 'non annullabile' : (v.ripristinata ? 'annullata' : null);
+    const stato = v.annullabile === false ? t('storico.statoNonAnnullabile') : (v.ripristinata ? t('storico.statoAnnullata') : null);
     return el('li', { class: 'voce-storico' },
       el('span', { class: 'voce-titolo' }, v.titolo ?? v.id_azione ?? ''),
       stato ? el('span', { class: 'livello' }, stato) : null,
       !applicata(v)
-        ? el('span', { class: 'nota' }, `${v.esito === 'saltato' ? ' saltata' : ' non applicata'}${v.errore ? `: ${v.errore}` : ''}`)
+        ? el('span', { class: 'nota' }, `${v.esito === 'saltato' ? t('storico.saltata') : t('storico.nonApplicataNota')}${v.errore ? `: ${v.errore}` : ''}`)
         : null,
       annullabile(v) && applicata(v)
-        ? bottone('Annulla', () => conferma(domanda, `Vuoi annullare "${v.titolo ?? v.id_azione}"?`,
+        ? bottone(t('comune.annulla'), () => conferma(domanda, t('storico.vuoiAnnullare', { titolo: v.titolo ?? v.id_azione }),
           () => ripristina({ tipo: 'ripristina', sessione: s.id, voce: v.id_azione })), { class: 'secondario piccolo' })
         : null,
       domanda);
@@ -87,9 +88,9 @@ function schermataStorico(ctx) {
   function confronto(s) {
     const righe = righeConfronto(s.misura_prima_valori, s.misura_dopo_valori);
     sostituisci(elenco,
-      el('h2', {}, `Prima e dopo il riavvio: sessione del ${data(s.creata)}`),
-      righe.length ? barreConfronto(righe) : el('p', {}, 'I numeri del confronto non sono disponibili.'),
-      el('div', { class: 'azioni' }, bottone('Torna allo storico', disegna, { class: 'secondario' })));
+      el('h2', {}, t('storico.confrontoTitolo', { data: data(s.creata) })),
+      righe.length ? barreConfronto(righe) : el('p', {}, t('primadopo.nonDisponibili')),
+      el('div', { class: 'azioni' }, bottone(t('storico.torna'), disegna, { class: 'secondario' })));
   }
 
   function schedaSessione(s) {
@@ -98,14 +99,14 @@ function schermataStorico(ctx) {
     return el('article', { class: 'sessione scheda' },
       el('h2', {}, data(s.creata)),
       el('p', {}, s.descrizione ?? ''),
-      el('p', { class: 'nota' }, `${voci.length} voci`),
+      el('p', { class: 'nota' }, t('storico.voci', { n: voci.length })),
       s.misura_dopo_riavvio === true
-        ? bottone('Confronto dopo il riavvio disponibile', () => confronto(s), { class: 'secondario piccolo' })
+        ? bottone(t('storico.confrontoDisponibile'), () => confronto(s), { class: 'secondario piccolo' })
         : null,
       el('ul', { class: 'voci-storico' }, voci.map((v) => rigaVoce(s, v))),
       voci.some(annullabile)
-        ? el('div', { class: 'azioni' }, bottone('Annulla tutta la sessione', () => conferma(domanda,
-          `Vuoi annullare tutta la sessione del ${data(s.creata)}?`,
+        ? el('div', { class: 'azioni' }, bottone(t('storico.annullaSessione'), () => conferma(domanda,
+          t('storico.vuoiAnnullareSessione', { data: data(s.creata) }),
           () => ripristina({ tipo: 'ripristina', sessione: s.id }))))
         : null,
       domanda);
@@ -114,14 +115,14 @@ function schermataStorico(ctx) {
   function disegna() {
     sostituisci(elenco, sessioni.length
       ? sessioni.map(schedaSessione)
-      : el('p', {}, 'Nessuna modifica fatta finora.'));
+      : el('p', {}, t('storico.nessuna')));
   }
 
   async function carica() {
     const r = await chiedi({ tipo: 'sessioni' });
     if (!ancoraSu(ctx, 'storico')) return;
     if (!r.ok) {
-      sostituisci(elenco, riquadroErrore(r.errori), bottone('Riprova', carica));
+      sostituisci(elenco, riquadroErrore(r.errori), bottone(t('comune.riprova'), carica));
       return;
     }
     sessioni = sessioniDallaPiuRecente(r.dati?.sessioni);
@@ -129,7 +130,7 @@ function schermataStorico(ctx) {
     if (r.avvisi.length) elenco.prepend(riquadroAvvisi(r.avvisi));
   }
 
-  sostituisci(elenco, attesa('Leggo lo storico...'));
+  sostituisci(elenco, attesa(t('storico.leggo')));
   carica();
   return sezione;
 }

@@ -1,14 +1,18 @@
 // Il pannello di Mike accanto al contenuto delle schermate guidate (benvenuto, misura, colloquio, piano).
 import { el } from './dom.js';
+import { t } from './lingua.js';
 
-export const FRASI_ASSISTENTE = {
-  benvenuto: 'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.',
-  misura: 'Sto guardando com\'e\' messo il computer. Non cambio nulla: guardo soltanto.',
-  colloquio: 'Dimmi cosa ti da\' piu\' fastidio: cosi\' scelgo le modifiche giuste per te.',
-  piano: 'Ecco cosa ti propongo. Ogni voce si puo\' togliere, e tutto si puo\' annullare dallo Storico.',
-};
+export function frasiAssistente() {
+  return {
+    benvenuto: t('assistente.benvenuto'),
+    misura: t('assistente.misura'),
+    colloquio: t('assistente.colloquio'),
+    piano: t('assistente.piano'),
+  };
+}
+export const FRASI_ASSISTENTE = frasiAssistente();
 
-const DA_MISURARE = 'da misurare';
+const DA_MISURARE = () => t('assistente.daMisurare');
 const numerico = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // Le voci del riepilogo del PC; "Punteggio" lo riempie conAssistente.
@@ -16,13 +20,13 @@ export function riepilogoPc(misura) {
   const m = misura && typeof misura === 'object' ? misura : {};
   return [
     {
-      voce: 'Memoria',
+      voce: t('assistente.memoria'),
       valore: numerico(m.ram_totale_gb) && numerico(m.ram_usata_pct)
-        ? `${m.ram_totale_gb} GB (usata ${Math.round(m.ram_usata_pct)}%)` : DA_MISURARE,
+        ? t('assistente.memoriaValore', { gb: m.ram_totale_gb, pct: Math.round(m.ram_usata_pct) }) : DA_MISURARE(),
     },
-    { voce: 'Disco libero', valore: numerico(m.spazio_libero_gb) ? `${m.spazio_libero_gb} GB` : DA_MISURARE },
-    { voce: 'Avvio', valore: numerico(m.avvio_s) ? `${Math.round(m.avvio_s)} s` : DA_MISURARE },
-    { voce: 'Punteggio', valore: DA_MISURARE },
+    { voce: t('assistente.discoLibero'), valore: numerico(m.spazio_libero_gb) ? t('assistente.discoValore', { gb: m.spazio_libero_gb }) : DA_MISURARE() },
+    { voce: t('assistente.avvio'), valore: numerico(m.avvio_s) ? t('assistente.avvioValore', { s: Math.round(m.avvio_s) }) : DA_MISURARE() },
+    { voce: t('assistente.punteggio'), valore: DA_MISURARE() },
   ];
 }
 
@@ -32,8 +36,8 @@ export function conAssistente(ctx, passo, ...contenuto) {
   if (numerico(punteggio)) righe[righe.length - 1].valore = `${punteggio}/100`;
   const pannello = el('aside', { class: 'assistente' },
     el('img', { class: 'avatar', src: 'img/avatar.png', alt: 'Mike' }),
-    el('p', { class: 'assistente-etichetta' }, 'ASSISTENTE VIRTUALE', el('br'), el('strong', {}, 'Mike')),
-    el('div', { class: 'fumetto' }, FRASI_ASSISTENTE[passo]),
+    el('p', { class: 'assistente-etichetta' }, t('assistente.etichetta'), el('br'), el('strong', {}, 'Mike')),
+    el('div', { class: 'fumetto' }, frasiAssistente()[passo]),
     el('dl', { class: 'riepilogo' }, righe.map((r) => el('div', {}, el('dt', {}, r.voce), el('dd', {}, r.valore)))));
   return el('div', { class: 'con-assistente' }, pannello, el('div', { class: 'scheda-principale' }, ...contenuto));
 }

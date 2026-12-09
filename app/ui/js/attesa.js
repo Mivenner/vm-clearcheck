@@ -2,34 +2,23 @@
 // secondo (consigli brevi sul PC o sulla rete). Solo classi CSS (la CSP non ammette style) e niente animazioni
 // con prefers-reduced-motion. Il timer si ferma da solo quando l'attesa sparisce dallo schermo.
 import { el, svg } from './dom.js';
+import { t } from './lingua.js';
 
-export const FRASI_PC = [
-  "Lo sapevi? Ogni programma che parte all'accensione allunga l'avvio di qualche secondo.",
-  "Lo sapevi? Un disco quasi pieno rallenta tutto il PC, anche gli aggiornamenti.",
-  'Consiglio: riavviare il PC una volta alla settimana libera la memoria.',
-  "Lo sapevi? Passare da un disco meccanico a un SSD e' il miglioramento piu' grande per un PC vecchio.",
-  'Consiglio: un solo antivirus basta. Due insieme si rallentano a vicenda.',
-  "Prima di ogni modifica creo un punto di ripristino: si puo' sempre tornare indietro.",
-];
+export function frasiPc() {
+  return Array.from({ length: 6 }, (_, i) => t('attesa.frasiPc.' + (i + 1)));
+}
+export const FRASI_PC = frasiPc();
 
-export const FRASI_RETE = [
-  "Lo sapevi? Il Wi-Fi perde forza attraverso muri e pavimenti: vicino al router va meglio.",
-  'Consiglio: per il lavoro e le videochiamate il cavo di rete e\' piu\' stabile del Wi-Fi.',
-  "Lo sapevi? Se i problemi spariscono con \"Riavvia\" ma non con \"Arresta\", c'entra l'avvio rapido.",
-  'Consiglio: spegnere e riaccendere il router una volta al mese aiuta.',
-  'Sto provando il router, i server dei nomi (DNS) e Internet uno alla volta.',
-];
+export function frasiRete() {
+  return Array.from({ length: 5 }, (_, i) => t('attesa.frasiRete.' + (i + 1)));
+}
+export const FRASI_RETE = frasiRete();
 
 // Per le riparazioni lunghe (DISM, SFC): durano molto e non vanno interrotte.
-export const FRASI_RIPARA = [
-  "La riparazione di Windows e' lenta: di solito servono tra 10 e 30 minuti, a volte di piu'.",
-  'Non spegnere il PC e non chiudere il coperchio: la riparazione va lasciata finire.',
-  "Se la percentuale sembra ferma non e' bloccato: certe fasi sono lunghe.",
-  "Lo sapevi? DISM scarica da Windows Update i file buoni: serve Internet.",
-  'Se e\' un portatile, tienilo collegato alla corrente fino alla fine.',
-  'Lo sapevi? SFC controlla uno per uno i file di sistema e rimette a posto quelli danneggiati.',
-  'Alla fine conviene riavviare il PC: alcune riparazioni valgono dal prossimo avvio.',
-];
+export function frasiRipara() {
+  return Array.from({ length: 7 }, (_, i) => t('attesa.frasiRipara.' + (i + 1)));
+}
+export const FRASI_RIPARA = frasiRipara();
 
 const OGNI_MS = 1000;
 const FRASE_OGNI_S = 5;
@@ -42,7 +31,8 @@ function tempo(secondi) {
 }
 
 // Con grande: radar da 180px con il tempo al centro; con aree: elenco statico di cosa viene guardato.
-export function attesa(titolo, { frasi = FRASI_PC, aree = null, grande = false } = {}) {
+export function attesa(titolo, { frasi = null, aree = null, grande = false } = {}) {
+  frasi ??= frasiPc();
   const radar = svg('svg', { class: 'radar', viewBox: '0 0 48 48', 'aria-hidden': 'true' },
     svg('circle', { class: 'radar-fondo', cx: 24, cy: 24, r: 20 }),
     svg('circle', { class: 'radar-onda', cx: 24, cy: 24, r: 8 }),
@@ -83,8 +73,8 @@ export function attesa(titolo, { frasi = FRASI_PC, aree = null, grande = false }
     secondi += 1;
     // Sul radar grande il tempo e' pulito con l'etichetta sotto; nella riga del titolo resta tra parentesi.
     if (secondi >= 3 && grande) {
-      orologio.replaceChildren(el('strong', { class: 'tempo-valore' }, tempo(secondi)), el('small', { class: 'tempo-etichetta' }, 'trascorsi'));
-    } else if (secondi >= 3) orologio.textContent = `(da ${tempo(secondi)})`;
+      orologio.replaceChildren(el('strong', { class: 'tempo-valore' }, tempo(secondi)), el('small', { class: 'tempo-etichetta' }, t('attesa.trascorsi')));
+    } else if (secondi >= 3) orologio.textContent = t('attesa.daTempo', { tempo: tempo(secondi) });
     if (frasi.length > 1 && secondi % FRASE_OGNI_S === 0) {
       indice = (indice + 1) % frasi.length;
       frase.textContent = frasi[indice];

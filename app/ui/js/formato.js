@@ -1,4 +1,5 @@
-// Formattazione in italiano per numeri, durate e date.
+// Formattazione per numeri, durate e date (le etichette di livello vengono da lingua.js).
+import { t } from './lingua.js';
 
 const UNITA = ['B', 'KB', 'MB', 'GB'];
 
@@ -43,4 +44,4 @@ const ORDINE = ['gratis', 'casa', 'tecnico'];
 export const almeno = (stato, minimo) => ORDINE.indexOf(livello(stato)) >= ORDINE.indexOf(minimo);
 // La home: Gratis ha il percorso guidato, Casa e Tecnico le tessere (il passo si chiama sempre 'tecnico').
 export const passoHome = (stato) => (almeno(stato, 'casa') ? 'tecnico' : 'benvenuto');
-export const titoloHome = (stato) => (livello(stato) === 'casa' ? 'Strumenti' : 'Home tecnico');
+export const titoloHome = (stato) => t(livello(stato) === 'casa' ? 'home.strumenti' : 'home.tecnico');

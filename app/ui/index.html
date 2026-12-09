@@ -11,15 +11,15 @@
     <span class="barra-icona"><img src="img/icona.png" alt="" width="36" height="36"></span>
     <span class="barra-nome">
       <span class="barra-titolo">VM ClearCheck</span>
-      <span class="barra-sottotitolo">Controllo e ottimizzazione del PC</span>
+      <span class="barra-sottotitolo" data-t="barra.sottotitolo"></span>
     </span>
-    <span id="modalita" class="badge">Cliente</span>
+    <span id="modalita" class="badge" data-t="barra.cliente"></span>
     <span id="licenza"></span>
   </header>
-  <nav id="menu" class="menu" aria-label="Menu"></nav>
+  <nav id="menu" class="menu" data-t-attr="aria-label:menu.aria"></nav>
   <p id="avviso-licenza" class="avviso-licenza" role="status" hidden></p>
   <main id="schermo" data-avvio="auto"></main>
-  <footer class="piede">vm technology</footer>
+  <footer class="piede"><span>vm technology</span> <label class="lingua-scelta"><span data-t="piede.lingua"></span> <select id="lingua"></select></label></footer>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

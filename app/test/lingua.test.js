@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { t, applicaTesti, impostaLingua, linguaCorrente, chiaviLingua } from '../ui/js/lingua.js';
+
+const UI = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui');
+const leggi = (percorso) => readFileSync(join(UI, percorso), 'utf8');
+const itJson = JSON.parse(leggi('lingue/it.json'));
+
+describe('lingua', () => {
+  it('t_sostituisce_i_segnaposto', () => {
+    expect(t('badge.casa', { nome: 'Mario' })).toBe('Casa: Mario');
+    expect(t('piano.applica', { n: 3 })).toBe('Applica le modifiche scelte (3)');
+  });
+
+  it('t_sceglie_il_plurale', () => {
+    expect(t('avvio.conferma', { n: 1 })).toContain('1 voce');
+    expect(t('avvio.conferma', { n: 4 })).toContain('4 voci');
+  });
+
+  it('chiave_mancante_restituisce_la_chiave', () => {
+    expect(t('chiave.che.non.esiste')).toBe('chiave.che.non.esiste');
+  });
+
+  it('lingua_senza_file_non_si_sceglie', () => {
+    expect(impostaLingua('en')).toBe(false);
+    expect(linguaCorrente()).toBe('it');
+    expect(impostaLingua('it')).toBe(true);
+  });
+
+  it('applicaTesti_riempie_testo_e_attributi', () => {
+    document.body.innerHTML = '<p data-t="benvenuto.titolo"></p><nav data-t-attr="aria-label:menu.aria"></nav>';
+    applicaTesti();
+    expect(document.querySelector('p').textContent).toBe('Benvenuto');
+    expect(document.querySelector('nav').getAttribute('aria-label')).toBe('Menu');
+  });
+});
+
+// Le chiavi usate nel codice: letterali t('...'), modelli t(`prefisso.${x}.suffisso`),
+// concatenazioni 'prefisso.' + x e gli attributi data-t / data-t-attr dell'HTML.
+function chiaviUsate() {
+  const letterali = new Set();
+  const modelli = [];
+  const sorgenti = [
+    ...readdirSync(join(UI, 'js')).filter((n) => n.endsWith('.js') && n !== 'lingua.js').map((n) => leggi(`js/${n}`)),
+    leggi('index.html'),
+  ];
+  for (const sorgente of sorgenti) {
+    for (const m of sorgente.matchAll(/\bt\(\s*'([^']+)'/g)) letterali.add(m[1]);
+    for (const m of sorgente.matchAll(/\bt\(\s*"([^"]+)"/g)) letterali.add(m[1]);
+    // Chiavi passate come dati (ternari, campi `chiave:`): ogni stringa a forma di chiave conta come usata.
+    for (const m of sorgente.matchAll(/'([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)'/g)) letterali.add(m[1]);
+    for (const m of sorgente.matchAll(/\bt\(\s*`([^`]+)`/g)) {
+      if (m[1].includes('${')) modelli.push(m[1]);
+      else letterali.add(m[1]);
+    }
+    for (const m of sorgente.matchAll(/\bt\(\s*'([^']+)'\s*\+/g)) {
+      letterali.delete(m[1]); // e' un prefisso da concatenare, non una chiave intera
+      modelli.push(`${m[1]}\${}`);
+    }
+    for (const m of sorgente.matchAll(/data-t="([^"]+)"/g)) letterali.add(m[1]);
+    for (const m of sorgente.matchAll(/data-t-attr="([^"]+)"/g)) {
+      for (const parte of m[1].split(';')) letterali.add(parte.split(':')[1]?.trim());
+    }
+  }
+  return { letterali, modelli };
+}
+
+const aRegex = (modello) => new RegExp(`^${modello.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\$\\\{[^}]*\\\}/g, '.+')}$`);
+
+describe('parita delle chiavi', () => {
+  it('ogni_chiave_usata_esiste_in_it', () => {
+    const { letterali, modelli } = chiaviUsate();
+    const chiavi = new Set(Object.keys(itJson));
+    const mancanti = [...letterali].filter((c) => c && !chiavi.has(c));
+    expect(mancanti).toEqual([]);
+    for (const modello of modelli) {
+      expect([...chiavi].some((c) => aRegex(modello).test(c)), modello).toBe(true);
+    }
+  });
+
+  it('nessuna_chiave_inutilizzata_in_it', () => {
+    const { letterali, modelli } = chiaviUsate();
+    const regex = modelli.map(aRegex);
+    const inutilizzate = Object.keys(itJson)
+      .filter((c) => !letterali.has(c) && !regex.some((r) => r.test(c)));
+    expect(inutilizzate).toEqual([]);
+  });
+
+  it('it_ed_en_hanno_le_stesse_chiavi', () => {
+    const percorsoEn = join(UI, 'lingue/en.json');
+    if (!existsSync(percorsoEn)) return; // l'inglese arriva nella fase 4
+    const enJson = JSON.parse(readFileSync(percorsoEn, 'utf8'));
+    expect(Object.keys(enJson).sort()).toEqual(Object.keys(itJson).sort());
+  });
+
+  it('chiaviLingua_elenca_le_chiavi_di_it', () => {
+    expect(chiaviLingua('it').sort()).toEqual(Object.keys(itJson).sort());
+  });
+});
