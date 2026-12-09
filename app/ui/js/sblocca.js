@@ -3,7 +3,7 @@
 import { apriLink, importaLicenza, scegliFile } from './api.js';
 import { el } from './dom.js';
 import { almeno, passoHome } from './formato.js';
-import { avviso, disegnaBarra } from './main.js';
+import { avviso, disegnaBarra, testoMotivoLicenza } from './main.js';
 import { mentreOccupato } from './occupato.js';
 import { registraSchermata, vaiA, bottone } from './schermate-cliente.js';
 import { t } from './lingua.js';
@@ -25,13 +25,13 @@ export async function importaDaFile(ctx) {
     if (!stato) return;
     ctx.stato = stato;
   } catch (e) {
-    avviso(e.message);
+    avviso(e.codice === 'uac_rifiutato' ? t('errori.uacRifiutato') : e.message);
     return;
   }
   disegnaBarra(ctx);
   // Con un livello sopra Gratis si va alla home di quel livello; altrimenti si spiega perche' non e' valida.
   if (almeno(ctx.stato, 'casa')) vaiA(ctx, passoHome(ctx.stato));
-  else avviso(ctx.stato?.motivo_licenza || t('sblocca.licenzaNonValida'));
+  else avviso(testoMotivoLicenza(ctx.stato?.motivo_licenza) || t('sblocca.licenzaNonValida'));
 }
 
 function schermataSblocca(ctx) {

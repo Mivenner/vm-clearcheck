@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { byte, durata, data, giorno } from '../ui/js/formato.js';
+import { byte, durata, data, giorno, dataItaliana } from '../ui/js/formato.js';
 
 describe('formato', () => {
   it('byte', () => {
@@ -32,6 +32,16 @@ describe('formato', () => {
   it('data_non_valida', () => {
     expect(data('boh')).toBe('-');
     expect(data(null)).toBe('-');
+  });
+
+  it('dataItaliana_come_in_rust', () => {
+    // Stesso output di data_italiana in Rust: solo AAAA-MM-GG esatto si converte.
+    expect(dataItaliana('2026-12-04')).toBe('04/12/2026');
+    expect(dataItaliana('domani')).toBe('domani');
+    expect(dataItaliana('2026-1-4')).toBe('2026-1-4');
+    expect(dataItaliana('2026-12-04T10:00:00')).toBe('2026-12-04T10:00:00');
+    expect(dataItaliana(null)).toBe('');
+    expect(dataItaliana(undefined)).toBe('');
   });
 });
 

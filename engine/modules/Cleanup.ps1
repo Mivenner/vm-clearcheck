@@ -33,33 +33,33 @@ function Get-CCCleanupDef {
     $titolo = ''
     switch ($Id) {
         'temp-utente' {
-            $titolo = "File temporanei dell'utente"
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.tempUtente'
             if ($env:TEMP) { $null = $radici.Add([pscustomobject]@{ Percorso = [string]$env:TEMP; Filtro = '*'; Eta = 24 }) }
         }
         'temp-sistema' {
-            $titolo = 'File temporanei di Windows'
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.tempSistema'
             $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $win 'Temp'); Filtro = '*'; Eta = 24 })
         }
         'wu-cache' {
-            $titolo = 'Aggiornamenti di Windows gia'' scaricati'
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.wuCache'
             $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $win 'SoftwareDistribution\Download'); Filtro = '*'; Eta = 0 })
         }
         'do-cache' {
-            $titolo = 'Cache di Ottimizzazione recapito'
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.doCache'
             $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $win 'ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache'); Filtro = '*'; Eta = 0 })
         }
         'dump' {
-            $titolo = 'Rapporti di errore di Windows (dump)'
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.dump'
             $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $win 'Minidump'); Filtro = '*'; Eta = 0 })
             $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $win 'MEMORY.DMP'); Filtro = '*'; Eta = 0 })
             if ($local) { $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $local 'CrashDumps'); Filtro = '*'; Eta = 0 }) }
         }
         'miniature' {
-            $titolo = 'Cache delle miniature'
+            $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.miniature'
             if ($local) { $null = $radici.Add([pscustomobject]@{ Percorso = (Join-Path $local 'Microsoft\Windows\Explorer'); Filtro = 'thumbcache_*.db'; Eta = 0; Ricorsivo = $false }) }
         }
-        'cestino' { $titolo = 'Cestino' }
-        default { throw "Bersaglio di pulizia sconosciuto: '$Id'" }
+        'cestino' { $titolo = Get-CCTesto -Chiave 'pulizia.bersaglio.cestino' }
+        default { throw (Get-CCTesto -Chiave 'pulizia.bersaglioSconosciuto' -Valori @{ id = $Id }) }
     }
     foreach ($r in $radici) {
         $r | Add-Member -NotePropertyName Rifiutata -NotePropertyValue (-not (Test-CCRadicePulizia -Percorso ([string]$r.Percorso) -Bersaglio $Id)) -Force
@@ -166,7 +166,7 @@ function Get-CCCleanupTargets {
     foreach ($id in $script:CCBersagli) {
         $def = Get-CCCleanupDef -Id $id
         $stato = Get-CCCleanupState -Id $id
-        $percorso = 'Cestino'
+        $percorso = Get-CCTesto -Chiave 'pulizia.bersaglio.cestino'
         if ($id -ne 'cestino') { $percorso = (@($def.Radici | ForEach-Object { $_.Percorso }) -join '; ') }
         [pscustomobject][ordered]@{
             id       = $id
@@ -237,9 +237,9 @@ function Remove-CCCleanupItems {
 
 function Invoke-CCCleanupApply {
     param([Parameter(Mandatory)][string]$Id)
-    if ($script:CCBersagli -notcontains $Id) { throw "Bersaglio di pulizia sconosciuto: '$Id'" }
+    if ($script:CCBersagli -notcontains $Id) { throw (Get-CCTesto -Chiave 'pulizia.bersaglioSconosciuto' -Valori @{ id = $Id }) }
     $rifiutate = @((Get-CCCleanupDef -Id $Id).Radici | Where-Object { $_.Rifiutata } | ForEach-Object { [string]$_.Percorso })
-    if ($rifiutate.Count -gt 0) { throw ("Cartella non ammessa per la pulizia (disco intero, profilo o cartella dell'utente): " + ($rifiutate -join '; ')) }
+    if ($rifiutate.Count -gt 0) { throw (Get-CCTesto -Chiave 'pulizia.cartellaNonAmmessa' -Valori @{ percorsi = ($rifiutate -join '; ') }) }
 
     if ($Id -eq 'cestino') {
         $prima = Get-CCRecycleBinState
@@ -275,7 +275,7 @@ function Invoke-CCCleanupApply {
                 try { Start-Service -Name $nome -ErrorAction Stop }
                 catch { $null = $nonRiavviati.Add($nome) }
             }
-            if ($nonRiavviati.Count -gt 0) { throw ('Servizi non riavviati: ' + (@($nonRiavviati) -join ', ')) }
+            if ($nonRiavviati.Count -gt 0) { throw (Get-CCTesto -Chiave 'pulizia.serviziNonRiavviati' -Valori @{ servizi = (@($nonRiavviati) -join ', ') }) }
         }
         return $risultato
     }

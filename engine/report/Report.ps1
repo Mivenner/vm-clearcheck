@@ -16,35 +16,42 @@ function Get-CCProprieta {
     $p.Value
 }
 
+# Separatore decimale del report: virgola in italiano, punto nelle altre lingue.
+function Get-CCSeparatoreDecimale {
+    if ((Get-CCLingua) -eq 'it') { return ',' }
+    '.'
+}
+
 function Format-CCByte {
     [CmdletBinding()]
     param([double]$Byte)
     $ci = [System.Globalization.CultureInfo]::InvariantCulture
-    if ($Byte -ge 1GB) { return (([math]::Round($Byte / 1GB, 1)).ToString($ci) -replace '\.', ',') + ' GB' }
-    if ($Byte -ge 1MB) { return (([math]::Round($Byte / 1MB, 1)).ToString($ci) -replace '\.', ',') + ' MB' }
-    if ($Byte -ge 1KB) { return (([math]::Round($Byte / 1KB, 1)).ToString($ci) -replace '\.', ',') + ' KB' }
-    ([math]::Round($Byte, 0)).ToString($ci) + ' byte'
+    $sep = Get-CCSeparatoreDecimale
+    if ($Byte -ge 1GB) { return (([math]::Round($Byte / 1GB, 1)).ToString($ci) -replace '\.', $sep) + ' ' + (Get-CCTesto -Chiave 'report.gb') }
+    if ($Byte -ge 1MB) { return (([math]::Round($Byte / 1MB, 1)).ToString($ci) -replace '\.', $sep) + ' ' + (Get-CCTesto -Chiave 'report.mb') }
+    if ($Byte -ge 1KB) { return (([math]::Round($Byte / 1KB, 1)).ToString($ci) -replace '\.', $sep) + ' ' + (Get-CCTesto -Chiave 'report.kb') }
+    ([math]::Round($Byte, 0)).ToString($ci) + ' ' + (Get-CCTesto -Chiave 'report.byte')
 }
 
 function Format-CCNumero {
     param($Valore)
     if ($null -eq $Valore) { return '-' }
-    (([double]$Valore).ToString([System.Globalization.CultureInfo]::InvariantCulture)) -replace '\.', ','
+    (([double]$Valore).ToString([System.Globalization.CultureInfo]::InvariantCulture)) -replace '\.', (Get-CCSeparatoreDecimale)
 }
 
 function Get-CCEtichettaMisura {
     param([string]$Voce)
     switch ($Voce) {
-        'avvio_s' { 'Tempo di avvio del PC (secondi)' }
-        'avvio_principale_s' { 'Avvio fino al desktop (secondi)' }
-        'ram_usata_pct' { 'Memoria (RAM) usata (%)' }
-        'processi' { 'Programmi in funzione' }
-        'avvio_attivi' { 'Programmi che partono con il PC' }
-        'servizi_automatici_attivi' { 'Servizi di Windows attivi all avvio' }
-        'spazio_libero_gb' { 'Spazio libero sul disco (GB)' }
-        'spazio_libero_pct' { 'Spazio libero sul disco (%)' }
-        'rete_critici' { 'Problemi gravi di rete' }
-        'rete_avvisi' { 'Avvisi di rete' }
+        'avvio_s' { Get-CCTesto -Chiave 'report.misura.avvio_s' }
+        'avvio_principale_s' { Get-CCTesto -Chiave 'report.misura.avvio_principale_s' }
+        'ram_usata_pct' { Get-CCTesto -Chiave 'report.misura.ram_usata_pct' }
+        'processi' { Get-CCTesto -Chiave 'report.misura.processi' }
+        'avvio_attivi' { Get-CCTesto -Chiave 'report.misura.avvio_attivi' }
+        'servizi_automatici_attivi' { Get-CCTesto -Chiave 'report.misura.servizi_automatici_attivi' }
+        'spazio_libero_gb' { Get-CCTesto -Chiave 'report.misura.spazio_libero_gb' }
+        'spazio_libero_pct' { Get-CCTesto -Chiave 'report.misura.spazio_libero_pct' }
+        'rete_critici' { Get-CCTesto -Chiave 'report.misura.rete_critici' }
+        'rete_avvisi' { Get-CCTesto -Chiave 'report.misura.rete_avvisi' }
         default { $Voce }
     }
 }
@@ -58,11 +65,11 @@ function Get-CCIconaBase64 {
 function Get-CCVoceEtichetta {
     param($Voce)
     $esito = [string](Get-CCProprieta $Voce 'esito')
-    if ($esito -eq 'saltato') { return 'saltata' }
-    if ($esito -ne 'fatto' -and $esito -ne 'in-corso') { return 'non applicata' }
-    if (-not [bool](Get-CCProprieta $Voce 'reversibile')) { return 'non annullabile' }
-    if ([bool](Get-CCProprieta $Voce 'ripristinata')) { return 'annullata' }
-    'annullabile'
+    if ($esito -eq 'saltato') { return (Get-CCTesto -Chiave 'report.etichetta.saltata') }
+    if ($esito -ne 'fatto' -and $esito -ne 'in-corso') { return (Get-CCTesto -Chiave 'report.etichetta.nonApplicata') }
+    if (-not [bool](Get-CCProprieta $Voce 'reversibile')) { return (Get-CCTesto -Chiave 'report.etichetta.nonAnnullabile') }
+    if ([bool](Get-CCProprieta $Voce 'ripristinata')) { return (Get-CCTesto -Chiave 'report.etichetta.annullata') }
+    Get-CCTesto -Chiave 'report.etichetta.annullabile'
 }
 
 function Get-CCVoceByte {
@@ -139,11 +146,11 @@ function Get-CCStorico {
 function New-CCReportRiga {
     param([string]$Stato, [string]$Titolo, [string]$Messaggio, [string]$Dettagli = '', [string]$Azione = '')
     $col, $lab = switch ($Stato) {
-        'OK' { '#2ecc71', 'OK' }
-        'WARN' { '#f1c40f', 'Attenzione' }
-        'CRIT' { '#e74c3c', 'Critico' }
-        'INFO' { '#38d6ff', 'Info' }
-        default { '#8fa3c7', 'N/D' }
+        'OK' { '#2ecc71', (Get-CCTesto -Chiave 'report.badge.ok') }
+        'WARN' { '#f1c40f', (Get-CCTesto -Chiave 'report.badge.attenzione') }
+        'CRIT' { '#e74c3c', (Get-CCTesto -Chiave 'report.badge.critico') }
+        'INFO' { '#38d6ff', (Get-CCTesto -Chiave 'report.badge.info') }
+        default { '#8fa3c7', (Get-CCTesto -Chiave 'report.badge.nd') }
     }
     $h = "<div class='row'><div><span class='badge' style='background:$col'>$lab</span></div><div><div class='t'>$(ConvertTo-CCHtml $Titolo)</div><div class='m'>$(ConvertTo-CCHtml $Messaggio)</div>"
     if ($Dettagli) { $h += "<div class='d'>$(ConvertTo-CCHtml $Dettagli)</div>" }
@@ -181,7 +188,7 @@ function New-CCReport {
     )
     Assert-CCSessionId -Id $Sessione
     $s = Get-CCSession -Id $Sessione
-    if ($null -eq $s) { throw "Sessione non trovata: $Sessione" }
+    if ($null -eq $s) { throw (Get-CCTesto -Chiave 'comune.sessioneNonTrovata' -Valori @{ id = $Sessione }) }
 
     $prima = Get-CCProprieta $s 'misura_prima'
     $dopo = Get-CCProprieta $s 'misura_dopo'
@@ -210,9 +217,14 @@ function New-CCReport {
     elseif ($nWarn -gt 0 -or ($null -ne $punt -and $punt -lt 80)) { $sem = 'GIALLO' }
     $semcol = switch ($sem) { 'VERDE' { '#2ecc71' } 'GIALLO' { '#f1c40f' } default { '#e74c3c' } }
     $semTxt = switch ($sem) {
-        'VERDE' { "Il PC e' in buona forma." }
-        'GIALLO' { 'Ci sono ancora cose da migliorare.' }
-        default { 'Il PC ha problemi importanti da risolvere.' }
+        'VERDE' { Get-CCTesto -Chiave 'report.semaforo.testoVerde' }
+        'GIALLO' { Get-CCTesto -Chiave 'report.semaforo.testoGiallo' }
+        default { Get-CCTesto -Chiave 'report.semaforo.testoRosso' }
+    }
+    $semVisibile = switch ($sem) {
+        'VERDE' { Get-CCTesto -Chiave 'report.semaforo.verde' }
+        'GIALLO' { Get-CCTesto -Chiave 'report.semaforo.giallo' }
+        default { Get-CCTesto -Chiave 'report.semaforo.rosso' }
     }
 
     $computer = $env:COMPUTERNAME
@@ -225,9 +237,9 @@ function New-CCReport {
     $sub = (ConvertTo-CCHtml $computer)
     if ($os) { $sub += ' - ' + (ConvertTo-CCHtml $os) }
     $sub += ' - ' + $quando.ToString('yyyy-MM-dd HH:mm:ss')
-    if ($Cliente) { $sub += ' - Cliente: ' + (ConvertTo-CCHtml $Cliente) }
-    if ($Tecnico) { $sub += ' - Tecnico: ' + (ConvertTo-CCHtml $Tecnico) }
-    if (-not $Semplice) { $sub += ' - sessione ' + (ConvertTo-CCHtml $s.id) }
+    if ($Cliente) { $sub += ' - ' + (ConvertTo-CCHtml (Get-CCTesto -Chiave 'report.cliente' -Valori @{ nome = $Cliente })) }
+    if ($Tecnico) { $sub += ' - ' + (ConvertTo-CCHtml (Get-CCTesto -Chiave 'report.tecnico' -Valori @{ nome = $Tecnico })) }
+    if (-not $Semplice) { $sub += ' - ' + (ConvertTo-CCHtml (Get-CCTesto -Chiave 'report.sessione' -Valori @{ id = [string]$s.id })) }
 
     $icona = Get-CCIconaBase64
     $imgTag = ''
@@ -236,18 +248,18 @@ function New-CCReport {
     $txtDopo = '-'; if ($null -ne $pDopo) { $txtDopo = [string]$pDopo }
 
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>VM ClearCheck - ' + (ConvertTo-CCHtml $computer) + '</title><style>' + "`n")
+    [void]$sb.Append('<!DOCTYPE html><html lang="' + (Get-CCLingua) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + (ConvertTo-CCHtml (Get-CCTesto -Chiave 'report.titoloPagina' -Valori @{ computer = [string]$computer })) + '</title><style>' + "`n")
     [void]$sb.Append((Get-CCReportStyle))
     [void]$sb.Append("`n</style></head><body>`n")
     [void]$sb.Append('<div class="hdr">' + $imgTag + '<h1>VM ClearCheck</h1><small>' + $sub + '</small></div>' + "`n")
-    [void]$sb.Append('<div class="wrap"><div class="sem"><div class="dot" style="background:' + $semcol + '"></div><div><div style="font-size:18px;font-weight:700">Stato generale: ' + $sem + '</div><div class="m">' + (ConvertTo-CCHtml $semTxt) + '</div></div>' + "`n")
-    [void]$sb.Append('<div class="kpi"><div><b>' + $txtPrima + '</b>punteggio prima</div><div><b>' + $txtDopo + '</b>punteggio dopo</div>')
-    [void]$sb.Append('<div><b style="color:#27ae60">' + $riep.fatte + '</b>azioni fatte</div><div><b style="color:#e74c3c">' + $riep.errori + '</b>errori</div></div></div>' + "`n")
+    [void]$sb.Append('<div class="wrap"><div class="sem"><div class="dot" style="background:' + $semcol + '"></div><div><div style="font-size:18px;font-weight:700">' + (Get-CCTesto -Chiave 'report.statoGenerale' -Valori @{ stato = $semVisibile }) + '</div><div class="m">' + (ConvertTo-CCHtml $semTxt) + '</div></div>' + "`n")
+    [void]$sb.Append('<div class="kpi"><div><b>' + $txtPrima + '</b>' + (Get-CCTesto -Chiave 'report.kpi.punteggioPrima') + '</div><div><b>' + $txtDopo + '</b>' + (Get-CCTesto -Chiave 'report.kpi.punteggioDopo') + '</div>')
+    [void]$sb.Append('<div><b style="color:#27ae60">' + $riep.fatte + '</b>' + (Get-CCTesto -Chiave 'report.kpi.azioniFatte') + '</div><div><b style="color:#e74c3c">' + $riep.errori + '</b>' + (Get-CCTesto -Chiave 'report.kpi.errori') + '</div></div></div>' + "`n")
 
     # Misure prima e dopo
-    [void]$sb.Append('<h2>Misure prima e dopo</h2>' + "`n")
+    [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.misureTitolo') + '</h2>' + "`n")
     if ($confronto.Count -gt 0) {
-        [void]$sb.Append("<div class='tblwrap'><table><tr><th>Misura</th><th>Prima</th><th>Dopo</th><th>Differenza</th></tr>")
+        [void]$sb.Append("<div class='tblwrap'><table><tr><th>$(Get-CCTesto -Chiave 'report.tabella.misura')</th><th>$(Get-CCTesto -Chiave 'report.tabella.prima')</th><th>$(Get-CCTesto -Chiave 'report.tabella.dopo')</th><th>$(Get-CCTesto -Chiave 'report.tabella.differenza')</th></tr>")
         foreach ($c in $confronto) {
             $cls = ''
             if ($c.migliorato) { $cls = " class='new'" } elseif ($c.differenza -ne 0) { $cls = " class='chg'" }
@@ -258,47 +270,48 @@ function New-CCReport {
     elseif ($null -ne $prima) {
         # Il testo dice quello che e' stato davvero programmato.
         if ([bool](Get-CCProprieta $s 'misura_dopo_attesa')) {
-            $msgDopo = "La misura dopo non e' ancora disponibile: viene presa da sola al prossimo accesso, dopo il riavvio del PC."
+            $msgDopo = Get-CCTesto -Chiave 'report.misuraDopo.attesa'
         }
-        else { $msgDopo = "La misura dopo non e' disponibile per questa sessione." }
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Misura dopo' -Messaggio $msgDopo))
+        else { $msgDopo = Get-CCTesto -Chiave 'report.misuraDopo.assente' }
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.misuraDopo.titolo') -Messaggio $msgDopo))
     }
     else {
-        [void]$sb.Append((New-CCReportRiga -Stato 'NA' -Titolo 'Misure' -Messaggio 'Nessuna misura salvata per questa sessione.'))
+        [void]$sb.Append((New-CCReportRiga -Stato 'NA' -Titolo (Get-CCTesto -Chiave 'report.misure.titolo') -Messaggio (Get-CCTesto -Chiave 'report.misure.nessuna')))
     }
 
     # Azioni fatte
-    [void]$sb.Append('<h2>Cosa e'' stato fatto</h2>' + "`n")
+    [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.fattoTitolo') + '</h2>' + "`n")
     if ($riep.voci.Count -eq 0) {
-        [void]$sb.Append((New-CCReportRiga -Stato 'NA' -Titolo 'Azioni' -Messaggio 'Nessuna azione in questa sessione.'))
+        [void]$sb.Append((New-CCReportRiga -Stato 'NA' -Titolo (Get-CCTesto -Chiave 'report.azioni.titolo') -Messaggio (Get-CCTesto -Chiave 'report.azioni.nessuna')))
     }
     foreach ($v in $riep.voci) {
         $stato = 'WARN'; $msg = ''
-        if ($v.esito -eq 'fatto') { $stato = 'OK'; $msg = 'Fatto.' }
-        elseif ($v.esito -eq 'errore') { $stato = 'CRIT'; $msg = "Non e' stato possibile completare questa operazione." }
-        else { $msg = 'Non applicata.' }
+        if ($v.esito -eq 'fatto') { $stato = 'OK'; $msg = Get-CCTesto -Chiave 'report.voce.fatto' }
+        elseif ($v.esito -eq 'errore') { $stato = 'CRIT'; $msg = Get-CCTesto -Chiave 'report.voce.nonCompletata' }
+        else { $msg = Get-CCTesto -Chiave 'report.voce.nonApplicata' }
         if ($v.esito -eq 'fatto') {
-            if ($v.etichetta -eq 'non annullabile') { $msg += " Operazione non annullabile (non si puo' tornare indietro)." }
-            elseif ($v.etichetta -eq 'annullata') { $msg += ' Poi annullata.' }
-            else { $msg += " Si puo' annullare." }
-            if ($v.liberati_byte -gt 0) { $msg += ' Spazio liberato: ' + (Format-CCByte $v.liberati_byte) + '.' }
+            # Si decide sui campi booleani del riepilogo, non sul testo dell'etichetta (che cambia con la lingua).
+            if (-not $v.annullabile) { $msg += (Get-CCTesto -Chiave 'report.voce.nonAnnullabile') }
+            elseif ($v.ripristinata) { $msg += (Get-CCTesto -Chiave 'report.voce.annullata') }
+            else { $msg += (Get-CCTesto -Chiave 'report.voce.annullabile') }
+            if ($v.liberati_byte -gt 0) { $msg += (Get-CCTesto -Chiave 'report.voce.spazioLiberato' -Valori @{ spazio = (Format-CCByte $v.liberati_byte) }) }
         }
         $det = ''
         if (-not $Semplice) {
-            $det = 'azione: ' + $v.id_azione + ' (' + $v.tipo + ')'
-            if ($v.errore) { $det += "`nerrore: " + [string]$v.errore }
+            $det = Get-CCTesto -Chiave 'report.azioneDettaglio' -Valori @{ id = [string]$v.id_azione; tipo = [string]$v.tipo }
+            if ($v.errore) { $det += "`n" + (Get-CCTesto -Chiave 'report.erroreDettaglio' -Valori @{ errore = [string]$v.errore }) }
         }
         [void]$sb.Append((New-CCReportRiga -Stato $stato -Titolo $v.titolo -Messaggio $msg -Dettagli $det))
     }
     if ($riep.liberati_byte -gt 0) {
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Spazio liberato in totale' -Messaggio (Format-CCByte $riep.liberati_byte)))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.spazioTotale') -Messaggio (Format-CCByte $riep.liberati_byte)))
     }
     $pr = [bool](Get-CCProprieta $s 'punto_ripristino')
-    if ($pr) { [void]$sb.Append((New-CCReportRiga -Stato 'OK' -Titolo 'Punto di ripristino di Windows' -Messaggio 'Creato prima delle modifiche.')) }
+    if ($pr) { [void]$sb.Append((New-CCReportRiga -Stato 'OK' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio (Get-CCTesto -Chiave 'report.puntoRipristino.creato'))) }
     else {
         $mot = ''
         if (-not $Semplice) { $mot = [string](Get-CCProprieta $s 'punto_ripristino_motivo') }
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Punto di ripristino di Windows' -Messaggio "Non creato: le modifiche si annullano comunque con il ripristino di VM ClearCheck." -Dettagli $mot))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio (Get-CCTesto -Chiave 'report.puntoRipristino.nonCreato') -Dettagli $mot))
     }
 
     # Diagnosi
@@ -321,8 +334,8 @@ function New-CCReport {
         $cr = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'critici')
         $av = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'avvisi')
         $stRete = 'OK'; if ($cr -gt 0) { $stRete = 'CRIT' } elseif ($av -gt 0) { $stRete = 'WARN' }
-        [void]$sb.Append('<h2>Rete</h2>' + "`n")
-        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo 'Prova rapida della rete' -Messaggio "Problemi gravi: $cr. Avvisi: $av."))
+        [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.rete.titolo') + '</h2>' + "`n")
+        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo (Get-CCTesto -Chiave 'report.rete.provaRapida') -Messaggio (Get-CCTesto -Chiave 'report.rete.messaggio' -Valori @{ critici = $cr; avvisi = $av })))
     }
 
     # Dischi (solo nel report tecnico): una lettura fallita non ferma il report.
@@ -330,20 +343,20 @@ function New-CCReport {
         $dischi = @()
         try { $dischi = @((Get-CCSaluteDischi -SoloDischi).dischi | Where-Object { $null -ne $_ }) } catch { $dischi = @() }
         if ($dischi.Count -gt 0) {
-            [void]$sb.Append('<h2>Dischi</h2>' + "`n")
-            [void]$sb.Append("<div class='tblwrap'><table><tr><th>Disco</th><th>Tipo</th><th>Stato</th><th>Usura</th><th>Temperatura</th></tr>")
+            [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.dischi.titolo') + '</h2>' + "`n")
+            [void]$sb.Append("<div class='tblwrap'><table><tr><th>$(Get-CCTesto -Chiave 'report.dischi.tabella.disco')</th><th>$(Get-CCTesto -Chiave 'report.dischi.tabella.tipo')</th><th>$(Get-CCTesto -Chiave 'report.dischi.tabella.stato')</th><th>$(Get-CCTesto -Chiave 'report.dischi.tabella.usura')</th><th>$(Get-CCTesto -Chiave 'report.dischi.tabella.temperatura')</th></tr>")
             foreach ($d in $dischi) {
                 $stati = @(@($d.risultati) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.stato })
-                $stato = 'N/D'
-                if ($stati -contains 'CRIT') { $stato = 'Critico' }
-                elseif ($stati -contains 'WARN') { $stato = 'Attenzione' }
-                elseif ($stati -contains 'OK') { $stato = 'OK' }
-                elseif ($stati -contains 'INFO') { $stato = 'Non comunicato' }
+                $stato = Get-CCTesto -Chiave 'report.badge.nd'
+                if ($stati -contains 'CRIT') { $stato = Get-CCTesto -Chiave 'report.badge.critico' }
+                elseif ($stati -contains 'WARN') { $stato = Get-CCTesto -Chiave 'report.badge.attenzione' }
+                elseif ($stati -contains 'OK') { $stato = Get-CCTesto -Chiave 'report.badge.ok' }
+                elseif ($stati -contains 'INFO') { $stato = Get-CCTesto -Chiave 'report.disco.nonComunicato' }
                 $usura = '-'; if ($null -ne $d.usura_pct) { $usura = [string]$d.usura_pct + '%' }
                 $temp = '-'; if ($null -ne $d.temperatura_c) { $temp = [string]$d.temperatura_c + ' &#176;C' }
                 $nome = [string]$d.modello
-                if ($null -ne $d.dimensione_gb) { $nome += ' (' + [string]$d.dimensione_gb + ' GB)' }
-                if ($d.sistema) { $nome += ' - sistema' }
+                if ($null -ne $d.dimensione_gb) { $nome = Get-CCTesto -Chiave 'report.dischi.nomeConGb' -Valori @{ nome = $nome; gb = [string]$d.dimensione_gb } }
+                if ($d.sistema) { $nome = Get-CCTesto -Chiave 'report.dischi.nomeSistema' -Valori @{ nome = $nome } }
                 [void]$sb.Append("<tr><td>$(ConvertTo-CCHtml $nome)</td><td>$(ConvertTo-CCHtml ([string]$d.tipo))</td><td>$(ConvertTo-CCHtml $stato)</td><td>$(ConvertTo-CCHtml $usura)</td><td>$temp</td></tr>")
             }
             [void]$sb.Append('</table></div>' + "`n")
@@ -351,17 +364,17 @@ function New-CCReport {
     }
 
     # Come annullare
-    [void]$sb.Append('<h2>Come annullare</h2>' + "`n")
+    [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.annullare.titolo') + '</h2>' + "`n")
     if ($Semplice) {
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Come annullare le modifiche' -Messaggio "Se qualcosa non va, chiami il suo tecnico: puo' tornare indietro con un solo comando. Le operazioni segnate come non annullabili (file eliminati, app rimosse) non si possono recuperare."))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.annullare.modificheTitolo') -Messaggio (Get-CCTesto -Chiave 'report.annullare.modificheMessaggio')))
     }
     else {
         $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File clearcheck.ps1 -Comando ripristina -Sessione ' + $s.id
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Annullare tutta la sessione' -Messaggio "Da un prompt di PowerShell come amministratore, dalla cartella del motore." -Dettagli $cmd))
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Annullare una sola azione' -Messaggio 'Aggiungere -Voce con l''id dell''azione (riportato sopra).' -Dettagli ($cmd + ' -Voce <id azione>')))
-        [void]$sb.Append((New-CCReportRiga -Stato 'WARN' -Titolo 'Operazioni non annullabili' -Messaggio "Pulizia dei file, app rimosse e azzeramenti di rete non si possono annullare: erano state mostrate e confermate prima." -Dettagli ("Operazioni non annullabili in questa sessione: " + $riep.non_annullabili)))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.annullare.sessioneTitolo') -Messaggio (Get-CCTesto -Chiave 'report.annullare.sessioneMessaggio') -Dettagli $cmd))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.annullare.voceTitolo') -Messaggio (Get-CCTesto -Chiave 'report.annullare.voceMessaggio') -Dettagli ($cmd + ' -Voce <id azione>')))
+        [void]$sb.Append((New-CCReportRiga -Stato 'WARN' -Titolo (Get-CCTesto -Chiave 'report.annullare.nonAnnullabiliTitolo') -Messaggio (Get-CCTesto -Chiave 'report.annullare.nonAnnullabiliMessaggio') -Dettagli (Get-CCTesto -Chiave 'report.annullare.nonAnnullabiliDettaglio' -Valori @{ n = $riep.non_annullabili })))
     }
-    [void]$sb.Append("<div class='foot'>VM ClearCheck v$(ConvertTo-CCHtml $versione) - vm technology - report del $($quando.ToString('yyyy-MM-dd HH:mm')); nessun dato esce dal PC.</div></div></body></html>")
+    [void]$sb.Append("<div class='foot'>" + (ConvertTo-CCHtml (Get-CCTesto -Chiave 'report.piePagina' -Valori @{ versione = [string]$versione; data = $quando.ToString('yyyy-MM-dd HH:mm') })) + '</div></div></body></html>')
 
     $dir = Get-CCDataDir -Sub 'report'
     $nomePc = ([string]$computer) -replace '[^A-Za-z0-9._-]', '_'
@@ -420,7 +433,7 @@ function Invoke-CCReportDiagnosi {
     $consigli = @()
     try { $consigli = @(Get-CCOldPcAdvice) } catch { $consigli = @() }
     $diag = @(@($rete.risultati) + $consigli | Where-Object { $null -ne $_ })
-    $sess = Invoke-CCApply -Azioni @() -Descrizione 'diagnosi senza modifiche' -MisuraPrima $mis
+    $sess = Invoke-CCApply -Azioni @() -Descrizione (Get-CCTesto -Chiave 'report.descrizioneDiagnosi') -MisuraPrima $mis
     $sess | Add-Member -NotePropertyName diagnosi -NotePropertyValue $diag -Force
     Save-CCSession -Sessione $sess
     $rep = New-CCReport -Sessione $sess.id -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice

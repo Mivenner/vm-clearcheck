@@ -232,12 +232,18 @@ Describe 'Programmi all avvio' {
     }
 
     It "OneDrive non viene mai proposto al cliente e avvio-noti.json e' valido" {
-        $noti = @(Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\avvio-noti.json'))
-        $noti.Count | Should -BeGreaterThan 3
-        foreach ($n in $noti) {
+        $grezzi = @(Read-CCJson -Percorso (Join-Path $script:Root 'engine\catalog\avvio-noti.json'))
+        $grezzi.Count | Should -BeGreaterThan 3
+        foreach ($n in $grezzi) {
             { [regex]::new([string]$n.modello) } | Should -Not -Throw
             @('sicura', 'avanzata') | Should -Contain ([string]$n.livello)
-            ([string]$n.nota) | Should -Not -BeNullOrEmpty
+            ([string]$n.id) | Should -Not -BeNullOrEmpty
+        }
+        # La nota sta in catalog/testi.<lingua>.json: Get-CCAvvioNoti la fonde per id.
+        $noti = @(Get-CCAvvioNoti)
+        $noti.Count | Should -Be $grezzi.Count
+        foreach ($n in $noti) {
+            ([string]$n.nota) | Should -Not -BeNullOrEmpty -Because ([string]$n.id)
         }
         $voce = [pscustomobject]@{ id = 'z'; origine = 'run-utente'; nome = 'OneDrive'; comando = '"C:\Users\x\AppData\Local\Microsoft\OneDrive\OneDrive.exe" /background'
             percorso_file = 'C:\Users\x\AppData\Local\Microsoft\OneDrive\OneDrive.exe'; editore = 'Microsoft'; firma = 'Valid'; attiva = $true; nota = ''; sospetta = $false; approvato = 'Run'; radice = 'HKCU' }

@@ -71,7 +71,7 @@ Register-CCExecutor -Tipo 'registro' -Reversibile $true `
         }
         catch [System.UnauthorizedAccessException], [System.Security.SecurityException] {
             # Alcune versioni di Windows proteggono il valore (per esempio TaskbarDa dei widget).
-            throw "Windows non permette di cambiare questa impostazione su questa versione"
+            throw (Get-CCTesto -Chiave 'esecutori.registroNonPermesso')
         }
     } `
     -Restore {

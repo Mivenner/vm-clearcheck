@@ -21,13 +21,13 @@ function Get-CCSfcEsito {
         if ($r -match 'Repairing corrupted file' -or $r -match 'Repaired file') { $riparati++ }
         elseif ($r -match 'Cannot repair member file') { $non++ }
     }
-    if (-not $letto) { $testo = 'Esito non letto: apri %windir%\Logs\CBS\CBS.log' }
+    if (-not $letto) { $testo = Get-CCTesto -Chiave 'manutenzione.sfc.nonLetto' }
     elseif ($non -gt 0) {
-        $testo = "$non file non riparabili: serve il tecnico"
-        if ($riparati -gt 0) { $testo = "$riparati file riparati, $testo" }
+        if ($riparati -gt 0) { $testo = Get-CCTesto -Chiave 'manutenzione.sfc.riparatiENonRiparabili' -Valori @{ riparati = $riparati; non = $non } }
+        else { $testo = Get-CCTesto -Chiave 'manutenzione.sfc.nonRiparabili' -Valori @{ n = $non } }
     }
-    elseif ($riparati -gt 0) { $testo = "$riparati file di Windows riparati" }
-    else { $testo = 'Nessun file di Windows danneggiato' }
+    elseif ($riparati -gt 0) { $testo = Get-CCTesto -Chiave 'manutenzione.sfc.riparati' -Valori @{ n = $riparati } }
+    else { $testo = Get-CCTesto -Chiave 'manutenzione.sfc.nessuno' }
     [pscustomobject][ordered]@{ letto = $letto; riparati = $riparati; non_riparabili = $non; testo = $testo }
 }
 
@@ -35,14 +35,14 @@ function Get-CCDismMessaggio {
     [CmdletBinding()]
     param([int]$Codice)
     switch ($Codice) {
-        0 { return 'Immagine di Windows sana o riparata' }
+        0 { return (Get-CCTesto -Chiave 'manutenzione.dism.sano') }
         # 0x800F0906, 0x800F0907, 0x800F0950, 0x800F081F: file sorgente non scaricati da Windows Update.
-        { @(-2146498298, -2146498297, -2146498224, -2146498529) -contains $_ } { return 'Windows Update non raggiungibile: collega Internet e riprova' }
-        740 { return 'Servono i diritti di amministratore' }
-        3010 { return 'Immagine di Windows riparata: riavvia il PC' }
+        { @(-2146498298, -2146498297, -2146498224, -2146498529) -contains $_ } { return (Get-CCTesto -Chiave 'manutenzione.dism.updateNonRaggiungibile') }
+        740 { return (Get-CCTesto -Chiave 'manutenzione.dism.serveAdmin') }
+        3010 { return (Get-CCTesto -Chiave 'manutenzione.dism.riparataRiavvia') }
     }
     $hex = '{0:x}' -f $Codice
-    "DISM non riuscito (codice 0x$hex)"
+    Get-CCTesto -Chiave 'manutenzione.dism.nonRiuscito' -Valori @{ codice = ('0x' + $hex) }
 }
 
 # Byte liberi subito dopo C: (fino alla partizione successiva o alla fine del disco).
@@ -89,7 +89,7 @@ function Resolve-CCSfcEsito {
     [CmdletBinding()]
     param($Esito, [int]$Codice)
     if (-not $Esito.letto) {
-        throw "SFC non ha lasciato un esito leggibile (codice $Codice): riavvia il PC e riprova, oppure apri %windir%\Logs\CBS\CBS.log."
+        throw (Get-CCTesto -Chiave 'manutenzione.sfc.senzaEsito' -Valori @{ codice = $Codice })
     }
     [string]$Esito.testo
 }
@@ -116,7 +116,7 @@ Register-CCExecutor -Tipo 'manutenzione' -Reversibile $false `
                 catch { $esito = Get-CCSfcEsito -Righe @() -Dopo $inizio }
                 return (Resolve-CCSfcEsito -Esito $esito -Codice $codice)
             }
-            default { throw 'operazione non ammessa' }
+            default { throw (Get-CCTesto -Chiave 'manutenzione.operazioneNonAmmessa') }
         }
     } `
     -Restore {
@@ -141,15 +141,15 @@ Register-CCExecutor -Tipo 'estendi-partizione' -Reversibile $false `
         # Ricontrollo al momento dell'applicazione: lo spazio dopo C: potrebbe
         # essere cambiato dopo la preparazione del piano.
         if ((Get-CCSpazioDopoCSistema) -lt 1GB) {
-            throw 'Dopo C: non c''e'' piu'' spazio libero da usare: nessuna modifica fatta.'
+            throw (Get-CCTesto -Chiave 'manutenzione.estendi.senzaSpazio')
         }
         $partizione = @(Get-Partition -DriveLetter C -ErrorAction Stop)[0]
         $max = (Get-PartitionSupportedSize -DriveLetter C -ErrorAction Stop).SizeMax
         if ([int64]$max -le [int64]$partizione.Size) {
-            throw 'C: non si puo'' allargare (dimensione massima uguale a quella attuale): nessuna modifica fatta.'
+            throw (Get-CCTesto -Chiave 'manutenzione.estendi.nonAllargabile')
         }
         Resize-Partition -DriveLetter C -Size $max -ErrorAction Stop
-        'C: ora usa tutto il disco'
+        Get-CCTesto -Chiave 'manutenzione.estendi.fatto'
     } `
     -Restore {
         param($Azione, $Stato)

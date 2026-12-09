@@ -21,7 +21,9 @@ param(
     [string]$Tecnico = '',
     [switch]$Semplice,
     [string]$Fase = '',
-    [string]$Livello = 'tecnico'
+    [string]$Livello = 'tecnico',
+    # Lingua dei testi del motore (lingue/<codice>.json): vuota o sconosciuta -> italiano.
+    [string]$Lingua = 'it'
 )
 
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
@@ -37,7 +39,7 @@ $global:ProgressPreference = 'SilentlyContinue'
 function ConvertTo-CCInteroCli {
     param([string]$Nome, [string]$Valore)
     $n = 0
-    if (-not [int]::TryParse($Valore, [ref]$n) -or $n -lt 0) { throw "Il parametro -$Nome vuole un numero intero (ricevuto '$Valore')." }
+    if (-not [int]::TryParse($Valore, [ref]$n) -or $n -lt 0) { throw (Get-CCTesto -Chiave 'cli.parametroIntero' -Valori @{ nome = $Nome; valore = $Valore }) }
     $n
 }
 
@@ -72,21 +74,23 @@ $nomeComando = $Comando
 if ([string]::IsNullOrWhiteSpace($nomeComando)) { $nomeComando = '(nessuno)' }
 try {
     Import-Module (Join-Path $PSScriptRoot 'VMClearCheck.psd1') -Force -DisableNameChecking
+    $null = Set-CCLingua -Codice $Lingua
+    if ([string]::IsNullOrWhiteSpace($Comando)) { $nomeComando = Get-CCTesto -Chiave 'cli.nessunComando' }
     if ($PSVersionTable.PSEdition -ne 'Core') { $env:PSModulePath = Get-CCPercorsoModuliDesktop -Percorso $env:PSModulePath }
-    if ($args.Count -gt 0) { throw ('Parametro non riconosciuto: ' + ($args -join ' ')) }
+    if ($args.Count -gt 0) { throw (Get-CCTesto -Chiave 'cli.parametroNonRiconosciuto' -Valori @{ parametri = ($args -join ' ') }) }
     # -Out va controllato per primo: un valore non valido ferma tutto e non crea nessun file.
     if ($PSBoundParameters.ContainsKey('Out')) {
         Set-CCUscita -Id $Out
     }
-    if ([string]::IsNullOrWhiteSpace($Comando)) { throw 'Manca -Comando.' }
+    if ([string]::IsNullOrWhiteSpace($Comando)) { throw (Get-CCTesto -Chiave 'cli.mancaComando') }
     $Modalita = $Modalita.ToLowerInvariant()
-    if (@('cliente', 'casa', 'tecnico') -notcontains $Modalita) { throw "Modalita non valida: '$Modalita' (usare cliente, casa o tecnico)." }
+    if (@('cliente', 'casa', 'tecnico') -notcontains $Modalita) { throw (Get-CCTesto -Chiave 'cli.modalitaNonValida' -Valori @{ modalita = $Modalita }) }
     # -Fase ammette solo prima o dopo (vuoto = riconoscimento automatico); controllata qui per uscire con 3 e la busta.
     $Fase = ([string]$Fase).ToLowerInvariant()
-    if (@('', 'prima', 'dopo') -notcontains $Fase) { throw "Parametro -Fase non valido: '$Fase' (usare prima o dopo)." }
+    if (@('', 'prima', 'dopo') -notcontains $Fase) { throw (Get-CCTesto -Chiave 'cli.faseNonValida' -Valori @{ fase = $Fase }) }
     # -Livello (importa-licenza): casa o tecnico; controllato qui per uscire con 3 e la busta.
     $Livello = ([string]$Livello).ToLowerInvariant()
-    if (@('casa', 'tecnico') -notcontains $Livello) { throw "Livello non valido: '$Livello' (usare casa o tecnico)." }
+    if (@('casa', 'tecnico') -notcontains $Livello) { throw (Get-CCTesto -Chiave 'cli.livelloNonValido' -Valori @{ livello = $Livello }) }
     $nSecondi = ConvertTo-CCInteroCli -Nome 'Secondi' -Valore $Secondi
     $nMinuti = ConvertTo-CCInteroCli -Nome 'Minuti' -Valore $Minuti
     $nIntervallo = ConvertTo-CCInteroCli -Nome 'Intervallo' -Valore $Intervallo
@@ -94,9 +98,9 @@ try {
     if ($Azioni) { $Azioni = @($Azioni | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     # Oppure da un file (l'app lo usa sempre: con l'UAC la riga di comando ha un limite).
     if ($PSBoundParameters.ContainsKey('AzioniFile')) {
-        if ($Azioni) { throw 'Usare -Azioni oppure -AzioniFile, non tutti e due.' }
+        if ($Azioni) { throw (Get-CCTesto -Chiave 'cli.azioniEFile') }
         try { $Azioni = @(Read-CCElencoAzioni -Percorso $AzioniFile) }
-        catch { throw ('Elenco delle azioni non valido: ' + $_.Exception.Message) }
+        catch { throw (Get-CCTesto -Chiave 'cli.elencoAzioniNonValido' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
 
     switch ($Comando) {
@@ -148,13 +152,13 @@ try {
             $codice = Get-CCCodiceDiagnosi -Elementi $el
         }
         'salute' {
-            if (-not (Test-CCAdmin)) { throw 'Leggere lo stato dei dischi richiede i diritti di amministratore.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.saluteServeAdmin') }
             $sal = Get-CCSaluteDischi
             Write-CCEnvelope -Comando $Comando -Dati $sal
             $codice = Get-CCCodiceDiagnosi -Elementi @($sal.dischi | ForEach-Object { @($_.risultati) })
         }
         'migrazione' {
-            if (-not (Test-CCAdmin)) { throw 'Leggere lo stato dei dischi richiede i diritti di amministratore.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.saluteServeAdmin') }
             $mig = Get-CCMigrazione -Fase $Fase
             Write-CCEnvelope -Comando $Comando -Dati $mig
             $codice = Get-CCCodiceDiagnosi -Elementi @($mig.controlli)
@@ -186,8 +190,8 @@ try {
             Write-CCEnvelope -Comando $Comando -Dati $piano -Avvisi $avvisi
         }
         'applica' {
-            if (-not (Test-CCAdmin)) { throw 'Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.' }
-            if (-not $Azioni -or @($Azioni).Count -eq 0) { throw 'Manca -Azioni (id delle azioni del piano, separati da virgola) o -AzioniFile.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.applicaServeAdmin') }
+            if (-not $Azioni -or @($Azioni).Count -eq 0) { throw (Get-CCTesto -Chiave 'cli.mancanoAzioni') }
             # Da amministratore la cartella dati (sessioni e stato di ripristino) deve essere protetta.
             Assert-CCDataDirProtetta
             $prof = Read-CCProfiloCli -Percorso $Profilo
@@ -203,7 +207,7 @@ try {
                 $trovate = @($piano | Where-Object { $_.id -eq $idAzione })
                 if ($trovate.Count -eq 0) { $mancanti += $idAzione } else { $scelte += $trovate[0] }
             }
-            if ($mancanti.Count -gt 0) { throw ('Azioni non presenti nel piano: ' + ($mancanti -join ', ') + '. Nessuna modifica fatta.') }
+            if ($mancanti.Count -gt 0) { throw (Get-CCTesto -Chiave 'cli.azioniNonNelPiano' -Valori @{ azioni = ($mancanti -join ', ') }) }
             $avvisi = @($avvisiPiano | ForEach-Object { [string]$_ })
             if (@($scelte | Where-Object { $_.hkcu }).Count -gt 0) {
                 $a = Get-CCAvvisoUtente
@@ -214,32 +218,32 @@ try {
             $mis = $null
             if ($PSBoundParameters.ContainsKey('MisuraPrima')) {
                 try { $mis = Read-CCMisuraPrima -Percorso $MisuraPrima -Ore 2 }
-                catch { $avvisi += ('La misura iniziale ricevuta non era valida (' + $_.Exception.Message + '): il PC e'' stato misurato di nuovo.') }
+                catch { $avvisi += (Get-CCTesto -Chiave 'cli.misuraPrimaNonValida' -Valori @{ errore = [string]$_.Exception.Message }) }
             }
             if ($null -eq $mis) { $mis = Get-CCMisuraRecente -Ore 2 }
             if ($null -eq $mis) { $mis = Get-CCMeasure -Secondi $nSecondi }
-            $descrizione = 'applica: ' + (@($scelte | ForEach-Object { $_.id }) -join ', ')
+            $descrizione = Get-CCTesto -Chiave 'cli.descrizioneApplica' -Valori @{ azioni = (@($scelte | ForEach-Object { $_.id }) -join ', ') }
             # Con -Out (GUID gia' controllato) l'app segue l'avanzamento e puo' fermare tra una modifica e l'altra.
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis -Lavoro ([string]$Out)
             # Il profilo usato per il piano resta nella sessione; senza -Profilo lo si dice.
             $sess | Add-Member -NotePropertyName profilo -NotePropertyValue $prof -Force
-            if (-not $Profilo) { $avvisi += "Nessun profilo indicato (-Profilo): il piano non ha tenuto conto delle risposte del cliente (stampanti, Bluetooth, gioco, lavoro...)." }
+            if (-not $Profilo) { $avvisi += (Get-CCTesto -Chiave 'cli.nessunProfilo') }
             # Misura "dopo": al prossimo accesso se serve il riavvio (o e' cambiato un servizio o l'avvio), altrimenti subito.
             $avvisi += @(Complete-CCMisuraDopo -Sessione $sess -Secondi ([math]::Min($nSecondi, 5)))
             Write-CCEnvelope -Comando $Comando -Dati $sess -Avvisi $avvisi
             if (@($sess.voci | Where-Object { $_.esito -ne 'fatto' }).Count -gt 0) { $codice = 1 }
         }
         'ripristina' {
-            if (-not $Sessione) { throw 'Manca -Sessione.' }
+            if (-not $Sessione) { throw (Get-CCTesto -Chiave 'cli.mancaSessione') }
             Assert-CCSessionId -Id $Sessione
-            if (-not (Test-CCAdmin)) { throw 'Ripristinare richiede i diritti di amministratore: nessuna modifica fatta.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.ripristinaServeAdmin') }
             Assert-CCDataDirProtetta
             $esiti = @(Invoke-CCRestore -Sessione $Sessione -Voce $Voce)
             Write-CCEnvelope -Comando $Comando -Dati $esiti
             if (@($esiti | Where-Object { $_.esito -eq 'errore' }).Count -gt 0) { $codice = 1 }
         }
         'importa-licenza' {
-            if (-not (Test-CCAdmin)) { throw 'Importare la licenza richiede i diritti di amministratore: nessuna modifica fatta.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.licenzaServeAdmin') }
             $dest = Import-CCLicenza -Percorso $Licenza -Nome "$Livello.lic"
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ percorso = $dest })
         }
@@ -250,28 +254,28 @@ try {
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ sessioni = $storico; avvisi = $testi }) -Avvisi $testi
         }
         'report' {
-            if (-not $Sessione) { throw 'Manca -Sessione.' }
+            if (-not $Sessione) { throw (Get-CCTesto -Chiave 'cli.mancaSessione') }
             Assert-CCSessionId -Id $Sessione
             # Il report si salva nella cartella dati, che senza amministratore non si crea e non si scrive.
-            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.reportServeAdmin') }
             Assert-CCDataDirProtetta
             Write-CCEnvelope -Comando $Comando -Dati (New-CCReport -Sessione $Sessione -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice)
         }
         'report-diagnosi' {
             # Stesso controllo e stesso messaggio di 'report': la sessione e il report vanno nella cartella dati.
-            if (-not (Test-CCAdmin)) { throw 'Il report si salva nella cartella dati del programma: servono i diritti di amministratore.' }
+            if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'cli.reportServeAdmin') }
             Assert-CCDataDirProtetta
             Write-CCEnvelope -Comando $Comando -Dati (Invoke-CCReportDiagnosi -Cliente $Cliente -Tecnico $Tecnico -Semplice:$Semplice -Secondi $nSecondi)
         }
         default {
-            Write-CCEnvelope -Comando $Comando -Dati $null -Errori @("Comando sconosciuto: $Comando")
+            Write-CCEnvelope -Comando $Comando -Dati $null -Errori @((Get-CCTesto -Chiave 'cli.comandoSconosciuto' -Valori @{ comando = $Comando }))
             $codice = 3
         }
     }
 }
 catch {
     $msg = [string]$_.Exception.Message
-    try { Write-CCEnvelope -Comando $nomeComando -Dati $null -Errori @("Errore dello strumento: $msg") }
+    try { Write-CCEnvelope -Comando $nomeComando -Dati $null -Errori @((Get-CCTesto -Chiave 'cli.erroreStrumento' -Valori @{ errore = $msg })) }
     catch { [Console]::Out.WriteLine('{"strumento":"VM ClearCheck","ok":false,"errori":["errore dello strumento"]}') }
     $codice = 3
 }

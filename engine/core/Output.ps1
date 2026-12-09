@@ -31,7 +31,7 @@ $script:CCUscitaId = ''
 function Set-CCUscita {
     [CmdletBinding()]
     param([string]$Id = '')
-    if ($Id -and -not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    if ($Id -and -not (Test-CCUscitaId -Id $Id)) { throw (Get-CCTesto -Chiave 'comune.outNonValido') }
     $script:CCUscitaId = $Id
 }
 
@@ -63,9 +63,11 @@ function New-CCResult {
         [Parameter(Mandatory)][ValidateSet('OK', 'INFO', 'WARN', 'CRIT', 'NA')][string]$Stato,
         [Parameter(Mandatory)][string]$Messaggio,
         [string]$Dettagli = '',
-        [string]$Azione = ''
+        [string]$Azione = '',
+        # Codice stabile per l'app (es. 'disco_quasi_pieno'): la proprieta' compare solo se valorizzato.
+        [string]$Codice = ''
     )
-    [pscustomobject][ordered]@{
+    $voce = [pscustomobject][ordered]@{
         categoria = $Categoria
         titolo    = $Titolo
         stato     = $Stato
@@ -73,6 +75,8 @@ function New-CCResult {
         dettagli  = $Dettagli
         azione    = $Azione
     }
+    if ($Codice) { $voce | Add-Member -NotePropertyName codice -NotePropertyValue $Codice }
+    $voce
 }
 
 function Write-CCEnvelope {
@@ -103,6 +107,6 @@ function Write-CCEnvelope {
     # Prima la busta su stdout, poi (se richiesto con -Out) su file; un errore di scrittura non rovina l'uscita.
     if ($script:CCUscitaId) {
         try { Write-CCUscitaFile -Id $script:CCUscitaId -Json $json }
-        catch { [Console]::Error.WriteLine('Impossibile scrivere la busta su file (-Out): ' + $_.Exception.Message) }
+        catch { [Console]::Error.WriteLine((Get-CCTesto -Chiave 'output.bustaNonScritta' -Valori @{ errore = [string]$_.Exception.Message })) }
     }
 }

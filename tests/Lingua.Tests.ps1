@@ -1,0 +1,244 @@
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    $script:Psm = Join-Path $script:Root 'engine\VMClearCheck.psd1'
+    Import-Module $script:Psm -Force -DisableNameChecking
+    $script:Engine = Join-Path $script:Root 'engine'
+    $script:TabellaIt = Get-Content -LiteralPath (Join-Path $script:Engine 'lingue\it.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    $script:TestiIt = Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\testi.it.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    $script:Cartella = Join-Path ([System.IO.Path]::GetTempPath()) ('vmcc-lingua-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $script:Cartella -Force
+    $null = Set-CCLingua -Codice 'it'
+
+    function Write-TestJson {
+        param([string]$Nome, $Oggetto)
+        $p = Join-Path $script:Cartella $Nome
+        [System.IO.File]::WriteAllText($p, (ConvertTo-Json -InputObject $Oggetto -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+        $p
+    }
+}
+
+AfterAll {
+    $null = Set-CCLingua -Codice 'it'
+    Remove-Item -LiteralPath $script:Cartella -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Parita delle chiavi dei messaggi' {
+    It 'ogni chiave Get-CCTesto usata nel motore esiste in lingue/it.json (e viceversa)' {
+        $usate = @{}
+        foreach ($f in @(Get-ChildItem -LiteralPath $script:Engine -Recurse -Filter '*.ps1' -File)) {
+            $testo = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8
+            foreach ($m in [regex]::Matches($testo, "Get-CCTesto\s+-Chiave\s+'([^']+)'")) {
+                $usate[$m.Groups[1].Value] = $true
+            }
+        }
+        $usate.Count | Should -BeGreaterThan 100
+        $mancanti = @($usate.Keys | Where-Object { -not $script:TabellaIt.ContainsKey($_) } | Sort-Object)
+        $mancanti | Should -BeNullOrEmpty -Because ('chiavi usate senza testo: ' + ($mancanti -join ', '))
+        $inutili = @($script:TabellaIt.Keys | Where-Object { -not $usate.ContainsKey($_) } | Sort-Object)
+        $inutili | Should -BeNullOrEmpty -Because ('testi mai usati: ' + ($inutili -join ', '))
+    }
+
+    It 'ogni valore di it.json e una stringa o un plurale {uno, altro}' {
+        foreach ($k in $script:TabellaIt.Keys) {
+            $v = $script:TabellaIt[$k]
+            if ($v -is [string]) { $v | Should -Not -BeNullOrEmpty -Because $k }
+            else {
+                $v.ContainsKey('uno') | Should -BeTrue -Because $k
+                $v.ContainsKey('altro') | Should -BeTrue -Because $k
+            }
+        }
+    }
+}
+
+Describe 'Parita del catalogo' {
+    It 'azioni: id di azioni.json e testi.it.json coincidono, con titolo e spiegazione' {
+        $azioni = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\azioni.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $testi = $script:TestiIt.azioni
+        @($azioni | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        foreach ($a in $azioni) {
+            $a.PSObject.Properties.Name | Should -Not -Contain 'titolo' -Because $a.id
+            $a.PSObject.Properties.Name | Should -Not -Contain 'spiegazione' -Because $a.id
+            [string]$testi[[string]$a.id].titolo | Should -Not -BeNullOrEmpty -Because $a.id
+            [string]$testi[[string]$a.id].spiegazione | Should -Not -BeNullOrEmpty -Because $a.id
+        }
+    }
+
+    It 'domande: id di domande.json e testi.it.json coincidono, con testo e aiuto' {
+        $domande = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\domande.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $testi = $script:TestiIt.domande
+        @($domande | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        foreach ($d in $domande) {
+            $d.PSObject.Properties.Name | Should -Not -Contain 'testo' -Because $d.id
+            $d.PSObject.Properties.Name | Should -Not -Contain 'aiuto' -Because $d.id
+            [string]$testi[[string]$d.id].testo | Should -Not -BeNullOrEmpty -Because $d.id
+            [string]$testi[[string]$d.id].aiuto | Should -Not -BeNullOrEmpty -Because $d.id
+        }
+    }
+
+    It 'avvio: id di avvio-noti.json e testi.it.json coincidono, con la nota' {
+        $noti = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\avvio-noti.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $testi = $script:TestiIt.avvio
+        @($noti | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @($testi.Keys | Sort-Object)
+        foreach ($n in $noti) {
+            [string]$n.id | Should -Not -BeNullOrEmpty
+            $n.PSObject.Properties.Name | Should -Not -Contain 'nota' -Because $n.id
+            [string]$testi[[string]$n.id].nota | Should -Not -BeNullOrEmpty -Because $n.id
+        }
+    }
+
+    It 'se esistono i file en, hanno le stesse chiavi di it' {
+        $enLingua = Join-Path $script:Engine 'lingue\en.json'
+        if (Test-Path -LiteralPath $enLingua) {
+            $en = Get-Content -LiteralPath $enLingua -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+            @($en.Keys | Sort-Object) | Should -Be @($script:TabellaIt.Keys | Sort-Object)
+        }
+        $enTesti = Join-Path $script:Engine 'catalog\testi.en.json'
+        if (Test-Path -LiteralPath $enTesti) {
+            $en = Get-Content -LiteralPath $enTesti -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+            foreach ($sezione in 'azioni', 'domande', 'avvio') {
+                @($en[$sezione].Keys | Sort-Object) | Should -Be @($script:TestiIt[$sezione].Keys | Sort-Object) -Because $sezione
+            }
+        }
+    }
+}
+
+Describe 'Get-CCTesto e Set-CCLingua' {
+    It 'lingua vuota o sconosciuta diventa it, senza errori' {
+        Set-CCLingua -Codice '' | Should -Be 'it'
+        Set-CCLingua -Codice 'xx' | Should -Be 'it'
+        Set-CCLingua -Codice '  ' | Should -Be 'it'
+        Get-CCLingua | Should -Be 'it'
+    }
+
+    It 'risolve una chiave nota e una sconosciuta torna la chiave stessa' {
+        Get-CCTesto -Chiave 'apply.fermatoDaTe' | Should -Be 'Fermato da te'
+        Get-CCTesto -Chiave 'chiave.che.non.esiste' | Should -Be 'chiave.che.non.esiste'
+    }
+
+    It 'riempie i segnaposto {nome}; senza valore resta vuoto' {
+        Get-CCTesto -Chiave 'programmi.disinstalla.titolo' -Valori @{ nome = 'Acme' } | Should -Be 'Disinstalla Acme'
+        Get-CCTesto -Chiave 'programmi.disinstalla.titolo' | Should -Be 'Disinstalla '
+    }
+
+    It 'sceglie il plurale {uno, altro} con -N' {
+        Get-CCTesto -Chiave 'migrazione.allineamento.messaggio' -N 1 | Should -BeLike 'Una partizione*'
+        Get-CCTesto -Chiave 'migrazione.allineamento.messaggio' -N 3 | Should -BeLike '3 partizioni*'
+    }
+
+    It 'ripiega lingua attiva -> it -> chiave' {
+        $fileZz = Join-Path $script:Engine 'lingue\zz.json'
+        try {
+            [System.IO.File]::WriteAllText($fileZz, '{"apply.fermatoDaTe": "Stopped by you"}', (New-Object System.Text.UTF8Encoding($false)))
+            Set-CCLingua -Codice 'zz' | Should -Be 'zz'
+            Get-CCTesto -Chiave 'apply.fermatoDaTe' | Should -Be 'Stopped by you'
+            Get-CCTesto -Chiave 'programmi.disinstalla.titolo' -Valori @{ nome = 'Acme' } | Should -Be 'Disinstalla Acme'
+            Get-CCTesto -Chiave 'chiave.che.non.esiste' | Should -Be 'chiave.che.non.esiste'
+        }
+        finally {
+            $null = Set-CCLingua -Codice 'it'
+            Remove-Item -LiteralPath $fileZz -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'Codici stabili nelle voci' {
+    It 'New-CCResult senza -Codice non ha la proprieta codice e mantiene l ordine' {
+        $r = New-CCResult -Categoria 'c' -Titolo 't' -Stato 'OK' -Messaggio 'm'
+        $r.PSObject.Properties.Name | Should -Be @('categoria', 'titolo', 'stato', 'messaggio', 'dettagli', 'azione')
+    }
+
+    It 'New-CCResult con -Codice aggiunge codice in coda' {
+        $r = New-CCResult -Categoria 'c' -Titolo 't' -Stato 'WARN' -Messaggio 'm' -Codice 'disco_quasi_pieno'
+        $r.codice | Should -Be 'disco_quasi_pieno'
+        $r.PSObject.Properties.Name | Should -Be @('categoria', 'titolo', 'stato', 'messaggio', 'dettagli', 'azione', 'codice')
+    }
+}
+
+Describe 'Fusione dei testi del catalogo' {
+    BeforeAll {
+        Register-CCExecutor -Tipo 'test-lingua' -Reversibile $true `
+            -GetState { param($Azione) 0 } `
+            -Apply { param($Azione) } `
+            -Restore { param($Azione, $Stato) } `
+            -IsDone { param($Azione, $Stato) $false }
+        $script:AzioneBase = [pscustomobject]@{
+            id = 'prova-lingua'; modulo = 'impostazioni'
+            livello = 'sicura'; tipo = 'test-lingua'
+            parametri = [pscustomobject]@{ nome = 'x'; valore = 1 }
+            bloccata_da = @(); sintomi = @(); riavvio = $false
+        }
+    }
+    AfterAll {
+        Unregister-CCExecutor -Tipo 'test-lingua'
+    }
+
+    It 'un azione senza titolo ne testi viene rifiutata' {
+        $dir = Join-Path $script:Cartella 'senza-testi'
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        $p = Join-Path $dir 'azioni.json'
+        [System.IO.File]::WriteAllText($p, (ConvertTo-Json -InputObject @($script:AzioneBase) -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+        { Get-CCCatalog -Percorso $p } | Should -Throw '*titolo*'
+    }
+
+    It 'i testi accanto al catalogo si fondono nell azione' {
+        $dir = Join-Path $script:Cartella 'con-testi'
+        $null = New-Item -ItemType Directory -Path $dir -Force
+        $p = Join-Path $dir 'azioni.json'
+        [System.IO.File]::WriteAllText($p, (ConvertTo-Json -InputObject @($script:AzioneBase) -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+        $pt = Join-Path $dir 'testi.it.json'
+        [System.IO.File]::WriteAllText($pt, (ConvertTo-Json -InputObject @{ azioni = @{ 'prova-lingua' = @{ titolo = 'Titolo dai testi'; spiegazione = 'Spiegazione dai testi' } } } -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
+        $c = @(Get-CCCatalog -Percorso $p)
+        $c.Count | Should -Be 1
+        $c[0].titolo | Should -Be 'Titolo dai testi'
+        $c[0].spiegazione | Should -Be 'Spiegazione dai testi'
+    }
+
+    It 'il catalogo reale arriva con titolo e spiegazione da testi.it.json' {
+        $c = @(Get-CCCatalog)
+        foreach ($a in $c) {
+            [string]$a.titolo | Should -Not -BeNullOrEmpty -Because $a.id
+            [string]$a.spiegazione | Should -Not -BeNullOrEmpty -Because $a.id
+        }
+        $prima = @($c | Where-Object { $_.id -eq 'rete-flush-dns' })[0]
+        $prima.titolo | Should -Be ([string]$script:TestiIt.azioni['rete-flush-dns'].titolo)
+    }
+
+    It 'le domande reali arrivano con testo e aiuto da testi.it.json' {
+        $d = @(Get-CCQuestions)
+        $d.Count | Should -Be $script:TestiIt.domande.Count
+        foreach ($q in $d) {
+            $q.testo | Should -Be ([string]$script:TestiIt.domande[[string]$q.id].testo) -Because $q.id
+            $q.aiuto | Should -Be ([string]$script:TestiIt.domande[[string]$q.id].aiuto) -Because $q.id
+        }
+    }
+
+    It 'Get-CCAvvioNoti fonde la nota dai testi' {
+        $noti = @(Get-CCAvvioNoti)
+        $noti.Count | Should -Be $script:TestiIt.avvio.Count
+        foreach ($n in $noti) {
+            [string]$n.nota | Should -Be ([string]$script:TestiIt.avvio[[string]$n.id].nota) -Because $n.id
+        }
+    }
+}
+
+Describe 'CLI -Lingua' {
+    It 'Domande con -Lingua sconosciuta risponde in italiano senza errori' {
+        $pwsh = (Get-Process -Id $PID).Path
+        $cli = Join-Path $script:Engine 'clearcheck.ps1'
+        $out = & $pwsh -NoProfile -File $cli -Comando Domande -Lingua xx
+        $LASTEXITCODE | Should -Be 0
+        $busta = ($out -join "`n") | ConvertFrom-Json
+        $busta.ok | Should -BeTrue
+        @($busta.dati).Count | Should -Be $script:TestiIt.domande.Count
+        $busta.dati[0].testo | Should -Be ([string]$script:TestiIt.domande[[string]$busta.dati[0].id].testo)
+    }
+
+    It 'Domande con -Lingua vuota risponde in italiano senza errori' {
+        $pwsh = (Get-Process -Id $PID).Path
+        $cli = Join-Path $script:Engine 'clearcheck.ps1'
+        $out = & $pwsh -NoProfile -File $cli -Comando Domande -Lingua ''
+        $LASTEXITCODE | Should -Be 0
+        $busta = ($out -join "`n") | ConvertFrom-Json
+        $busta.ok | Should -BeTrue
+    }
+}

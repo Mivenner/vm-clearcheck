@@ -2,7 +2,7 @@
 import { statoApp } from './api.js';
 import { el } from './dom.js';
 import { creaFlusso } from './flusso.js';
-import { giorno, livello, passoHome, titoloHome } from './formato.js';
+import { dataItaliana, giorno, livello, passoHome, titoloHome } from './formato.js';
 import { vaiA, registraDopoApertura } from './schermate-cliente.js';
 import './storico.js';
 import './schermate-tecnico.js';
@@ -11,8 +11,31 @@ import './confronto.js';
 import { t, applicaTesti, impostaLingua, linguaCorrente, LINGUE } from './lingua.js';
 
 const STATO_PREDEFINITO = { livello: 'gratis', modalita: 'cliente', tecnico: null, intestatario: null, negozio: false, motivo_licenza: null };
-// Il motivo che Rust da' quando non c'e' nessuna licenza: non e' un problema, quindi niente avviso.
-const NESSUNA_LICENZA = 'Nessuna licenza tecnico trovata.';
+
+// Il testo di un motivo di licenza a codici ({codice, data, dettaglio} da Rust), nella
+// lingua attiva; null se non c'e' un motivo. Il codice `nessuna` non e' un problema:
+// chi chiama decide se mostrarlo (la barra no, la schermata Sblocca si').
+export function testoMotivoLicenza(motivo) {
+  if (!motivo || typeof motivo !== 'object') return null;
+  const data = dataItaliana(motivo.data);
+  switch (motivo.codice) {
+    case 'nessuna': return t('licenza.motivo.nessuna');
+    case 'scaduta': return t('licenza.motivo.scaduta', { data });
+    case 'non_ancora_valida': return t('licenza.motivo.nonAncoraValida', { data });
+    case 'tecnico_scaduta_casa_attiva': return t('licenza.motivo.tecnicoScadutaCasa', { data });
+    case 'tecnico_non_valida_casa_attiva': return t('licenza.motivo.tecnicoNonValidaCasa');
+    case 'firma': return t('licenza.motivo.firma');
+    case 'formato':
+      return motivo.dettaglio
+        ? t('licenza.motivo.formato', { dettaglio: motivo.dettaglio })
+        : t('sblocca.licenzaNonValida');
+    case 'chiave_mancante': return t('licenza.motivo.chiaveMancante');
+    case 'troppo_grande': return t('licenza.motivo.troppoGrande');
+    // Lo stato dell'app non si e' potuto leggere (vedi avvia): il dettaglio e' l'errore.
+    case 'errore_stato': return motivo.dettaglio || t('sblocca.licenzaNonValida');
+    default: return t('sblocca.licenzaNonValida');
+  }
+}
 
 function testoBadge(stato) {
   const i = stato?.intestatario ?? stato?.tecnico;
@@ -66,7 +89,7 @@ export function disegnaBarra(ctx) {
   // Una licenza scaduta o non valida (es. accanto all'exe) si segnala; la sua assenza no.
   // Vale anche con il ripiego su Casa: il motivo dice perche' Tecnico e' bloccata.
   const motivo = stato?.motivo_licenza;
-  avviso(motivo && motivo !== NESSUNA_LICENZA ? motivo : null);
+  avviso(motivo && motivo.codice !== 'nessuna' ? testoMotivoLicenza(motivo) : null);
 }
 
 // Il selettore della lingua nel piede: le lingue senza file (l'inglese, per ora) sono disabilitate.
@@ -95,7 +118,7 @@ export async function avvia() {
     stato = await statoApp();
   } catch (e) {
     // Senza stato si resta in modalita' Cliente: e' quella predefinita.
-    stato = { ...STATO_PREDEFINITO, motivo_licenza: e.message };
+    stato = { ...STATO_PREDEFINITO, motivo_licenza: { codice: 'errore_stato', data: null, dettaglio: e.message } };
   }
   const ctx = { flusso: creaFlusso(), stato, dati: {} };
   disegnaSelettoreLingua(ctx);

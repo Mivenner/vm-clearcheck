@@ -16,6 +16,28 @@ describe('api', () => {
     await expect(p).rejects.toThrow('x');
   });
 
+  it('rifiuto_con_codice_diventa_Error_con_codice', async () => {
+    invoke.mockRejectedValue('uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.');
+    const p = api.motore({ tipo: 'applica' });
+    await expect(p).rejects.toBeInstanceOf(Error);
+    await expect(p).rejects.toMatchObject({
+      codice: 'uac_rifiutato',
+      message: 'Serve il permesso di amministratore: nessuna modifica fatta.',
+    });
+    // Anche un Error gia' pronto col prefisso nel messaggio viene staccato.
+    invoke.mockRejectedValue(new Error('uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.'));
+    await expect(api.motore({ tipo: 'applica' })).rejects.toMatchObject({
+      codice: 'uac_rifiutato',
+      message: 'Serve il permesso di amministratore: nessuna modifica fatta.',
+    });
+  });
+
+  it('motore_aggiunge_la_lingua_attiva', async () => {
+    invoke.mockResolvedValue({ ok: true });
+    await api.motore({ tipo: 'misura' });
+    expect(invoke).toHaveBeenCalledWith('motore', { richiesta: { tipo: 'misura', lingua: 'it' } });
+  });
+
   it('rifiuto_gia_Error_mantiene_il_messaggio', async () => {
     invoke.mockRejectedValue(new Error('y'));
     await expect(api.statoApp()).rejects.toThrow('y');
@@ -25,7 +47,7 @@ describe('api', () => {
     const busta = { ok: false, errori: ['guasto'], dati: null, avvisi: [] };
     invoke.mockResolvedValue(busta);
     await expect(api.motore({ tipo: 'misura' })).resolves.toBe(busta);
-    expect(invoke).toHaveBeenCalledWith('motore', { richiesta: { tipo: 'misura' } });
+    expect(invoke).toHaveBeenCalledWith('motore', { richiesta: { tipo: 'misura', lingua: 'it' } });
   });
 
   it('comandi_passano_gli_argomenti_giusti', async () => {

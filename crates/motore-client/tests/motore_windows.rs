@@ -41,6 +41,7 @@ fn cliente() -> Contesto {
     Contesto {
         modalita: Modalita::Cliente,
         tecnico: None,
+        lingua: "it".into(),
     }
 }
 
@@ -48,6 +49,7 @@ fn tecnico() -> Contesto {
     Contesto {
         modalita: Modalita::Tecnico,
         tecnico: Some("Mario Bianchi".into()),
+        lingua: "it".into(),
     }
 }
 

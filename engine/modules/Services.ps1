@@ -20,7 +20,7 @@ function Get-CCServizioStato {
 function Set-CCServizioAvvio {
     param([Parameter(Mandatory)][string]$Nome, [Parameter(Mandatory)][string]$Modo)
     $null = & sc.exe config $Nome start= $Modo
-    if ($LASTEXITCODE -ne 0) { throw "sc.exe config $Nome start= $Modo non riuscito (codice $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw (Get-CCTesto -Chiave 'servizi.configNonRiuscito' -Valori @{ nome = $Nome; modo = $Modo; codice = $LASTEXITCODE }) }
 }
 
 Register-CCExecutor -Tipo 'servizio' -Reversibile $true `
@@ -37,7 +37,7 @@ Register-CCExecutor -Tipo 'servizio' -Reversibile $true `
                 try { Stop-Service -Name $nome -Force -ErrorAction Stop } catch { Write-Verbose "Servizio $nome non fermato: $($_.Exception.Message)" }
             }
             'Manual' { Set-CCServizioAvvio -Nome $nome -Modo 'demand' }
-            default { throw "Avvio non valido per il servizio ${nome}: '$($Azione.parametri.avvio)'" }
+            default { throw (Get-CCTesto -Chiave 'servizi.avvioNonValido' -Valori @{ nome = $nome; avvio = [string]$Azione.parametri.avvio }) }
         }
     } `
     -Restore {
@@ -48,7 +48,7 @@ Register-CCExecutor -Tipo 'servizio' -Reversibile $true `
             'Auto' { if ($Stato.ritardato) { 'delayed-auto' } else { 'auto' } }
             'Manual' { 'demand' }
             'Disabled' { 'disabled' }
-            default { throw "Stato di avvio sconosciuto per ${nome}: '$($Stato.avvio)'" }
+            default { throw (Get-CCTesto -Chiave 'servizi.statoSconosciuto' -Valori @{ nome = $nome; stato = [string]$Stato.avvio }) }
         }
         Set-CCServizioAvvio -Nome $nome -Modo $modo
     } `
@@ -90,7 +90,7 @@ function Get-CCSchedeEnergia {
 function Set-CCSchedaEnergia {
     param([Parameter(Mandatory)][string]$Pnp, [Parameter(Mandatory)][bool]$Abilitato)
     $w = @(Get-CimInstance -Namespace 'root\wmi' -ClassName MSPower_DeviceEnable -ErrorAction Stop | Where-Object { $_.InstanceName -like ($Pnp + '*') })
-    if ($w.Count -eq 0) { throw 'impostazione di risparmio energia non disponibile per questa scheda' }
+    if ($w.Count -eq 0) { throw (Get-CCTesto -Chiave 'servizi.schedaEnergiaNonDisponibile') }
     $w | Set-CimInstance -Property @{ Enable = $Abilitato } -ErrorAction Stop
 }
 

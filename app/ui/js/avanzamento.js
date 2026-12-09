@@ -20,8 +20,12 @@ export function testoFase(a) {
 const PREFISSO = 'Disinstalla ';
 
 // L'avviso per la finestra di rimozione; null se la modifica in corso non e' una disinstallazione.
+// Il programma e' `a.nome` (il titolo e' tradotto, il nome no); gli avanzamenti dei
+// motori vecchi non hanno `nome` e si ricava dal titolo col prefisso italiano (legacy).
 export function testoDisinstalla(a) {
-  if (!a || typeof a !== 'object' || a.tipo !== 'disinstalla' || typeof a.titolo !== 'string') return null;
+  if (!a || typeof a !== 'object' || a.tipo !== 'disinstalla') return null;
+  if (typeof a.nome === 'string' && a.nome) return t('avanzamento.disinstalla', { programma: a.nome });
+  if (typeof a.titolo !== 'string') return null;
   const programma = a.titolo.startsWith(PREFISSO) && a.titolo.length > PREFISSO.length
     ? a.titolo.slice(PREFISSO.length)
     : a.titolo;

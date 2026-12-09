@@ -56,13 +56,32 @@ describe('barra e menu', () => {
     const casa = {
       livello: 'casa', modalita: 'cliente', negozio: false, tecnico: null,
       intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2099-12-31' },
-      motivo_licenza: "La licenza Tecnico e' scaduta il 04/12/2026: ora e' attiva la licenza Casa.",
+      motivo_licenza: { codice: 'tecnico_scaduta_casa_attiva', data: '2026-12-04', dettaglio: null },
       versione: '0.5.1',
     };
     disegnaBarra({ flusso: creaFlusso(), stato: casa, dati: {} });
     const avviso = document.getElementById('avviso-licenza');
     expect(avviso.hidden).toBe(false);
-    expect(avviso.textContent).toContain('scaduta il 04/12/2026');
+    expect(avviso.textContent).toBe("La licenza Tecnico e' scaduta il 04/12/2026: ora e' attiva la licenza Casa.");
+  });
+
+  it('avviso_mostra_la_licenza_scaduta_dal_codice', () => {
+    const scaduta = {
+      livello: 'gratis', modalita: 'cliente', negozio: false, tecnico: null, intestatario: null,
+      motivo_licenza: { codice: 'scaduta', data: '2026-12-04', dettaglio: null },
+      versione: '0.5.1',
+    };
+    disegnaBarra({ flusso: creaFlusso(), stato: scaduta, dati: {} });
+    const avviso = document.getElementById('avviso-licenza');
+    expect(avviso.hidden).toBe(false);
+    expect(avviso.textContent).toBe('Licenza scaduta il 04/12/2026.');
+    // Nessuna licenza: nessun avviso.
+    disegnaBarra({
+      flusso: creaFlusso(),
+      stato: { ...scaduta, motivo_licenza: { codice: 'nessuna', data: null, dettaglio: null } },
+      dati: {},
+    });
+    expect(document.getElementById('avviso-licenza').hidden).toBe(true);
   });
 
   it('ogni_schermata_mette_il_fuoco_sul_titolo', () => {

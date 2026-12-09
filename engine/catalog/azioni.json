@@ -2,8 +2,6 @@
   {
     "id": "rete-recapito-aggiornamenti",
     "modulo": "rete",
-    "titolo": "Aggiornamenti condivisi solo nella rete locale",
-    "spiegazione": "Limita la condivisione degli aggiornamenti di Windows ai computer della tua rete locale, senza inviarli ad altri computer su Internet.",
     "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
@@ -24,8 +22,6 @@
   {
     "id": "popup-cdm-338389",
     "modulo": "impostazioni",
-    "titolo": "Disattiva: Suggerimenti e trucchi di Windows",
-    "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -43,8 +39,6 @@
   {
     "id": "popup-cdm-338388",
     "modulo": "impostazioni",
-    "titolo": "Disattiva: Programmi suggeriti nel menu Start",
-    "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -62,8 +56,6 @@
   {
     "id": "popup-cdm-310093",
     "modulo": "impostazioni",
-    "titolo": "Disattiva: Messaggio di benvenuto dopo gli aggiornamenti",
-    "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -81,8 +73,6 @@
   {
     "id": "popup-cdm-353694",
     "modulo": "impostazioni",
-    "titolo": "Disattiva: Suggerimenti nelle Impostazioni",
-    "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -100,8 +90,6 @@
   {
     "id": "popup-cdm-353696",
     "modulo": "impostazioni",
-    "titolo": "Disattiva: Contenuti suggeriti nelle Impostazioni",
-    "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -119,8 +107,6 @@
   {
     "id": "popup-app-silenziose",
     "modulo": "impostazioni",
-    "titolo": "Niente installazione automatica di app consigliate",
-    "spiegazione": "Windows non aggiunge da solo app promozionali al menu Start.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -139,8 +125,6 @@
   {
     "id": "popup-suggerimenti-start",
     "modulo": "impostazioni",
-    "titolo": "Niente suggerimenti nel menu Start",
-    "spiegazione": "Il menu Start mostra solo i tuoi programmi, senza proposte.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -158,8 +142,6 @@
   {
     "id": "popup-sfondo-bloccoschermo",
     "modulo": "impostazioni",
-    "titolo": "Niente pubblicità nella schermata di blocco",
-    "spiegazione": "La schermata di blocco non propone più consigli e annunci.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -177,8 +159,6 @@
   {
     "id": "popup-id-pubblicitario",
     "modulo": "impostazioni",
-    "titolo": "Disattiva l'identificativo pubblicitario",
-    "spiegazione": "I programmi non possono usare un codice per mostrarti pubblicità mirata.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -196,8 +176,6 @@
   {
     "id": "popup-esperienze-personalizzate",
     "modulo": "impostazioni",
-    "titolo": "Niente consigli personalizzati di Windows",
-    "spiegazione": "Windows non usa i dati di diagnostica per proporre consigli.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -215,8 +193,6 @@
   {
     "id": "popup-notifiche-sincronizzazione",
     "modulo": "impostazioni",
-    "titolo": "Niente avvisi pubblicitari in Esplora risorse",
-    "spiegazione": "Esplora risorse non mostra più avvisi promozionali dei servizi cloud.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -234,8 +210,6 @@
   {
     "id": "lentezza-registrazione-giochi",
     "modulo": "impostazioni",
-    "titolo": "Disattiva la registrazione in background dei giochi",
-    "spiegazione": "Windows smette di registrare lo schermo mentre usi il computer: meno lavoro per il processore.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -255,8 +229,6 @@
   {
     "id": "lentezza-cattura-giochi",
     "modulo": "impostazioni",
-    "titolo": "Disattiva la cattura video della barra giochi",
-    "spiegazione": "La barra giochi non cattura più video in secondo piano.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -276,8 +248,6 @@
   {
     "id": "lentezza-ritardo-menu",
     "modulo": "impostazioni",
-    "titolo": "Menu più reattivi",
-    "spiegazione": "I menu si aprono subito invece di attendere una frazione di secondo.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -295,8 +265,6 @@
   {
     "id": "avvio-ritardo-programmi",
     "modulo": "avvio",
-    "titolo": "Avvio dei programmi senza attesa",
-    "spiegazione": "I programmi dell'avvio partono subito dopo l'accesso invece di aspettare qualche secondo.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -314,8 +282,6 @@
   {
     "id": "lentezza-app-in-background",
     "modulo": "prestazioni",
-    "titolo": "Blocca le app del Microsoft Store in background",
-    "spiegazione": "Le app del Microsoft Store (per esempio Posta, Calendario) non lavorano più in background: smettono di ricevere notifiche e di sincronizzarsi finché non le apri. Su Windows 11 l'effetto può essere limitato.",
     "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
@@ -333,8 +299,6 @@
   {
     "id": "popup-suggerimenti-ricerca",
     "modulo": "impostazioni",
-    "titolo": "Ricerca di Windows senza suggerimenti da Internet",
-    "spiegazione": "La casella di ricerca cerca solo sul computer.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -355,8 +319,6 @@
   {
     "id": "lentezza-trasparenze",
     "modulo": "impostazioni",
-    "titolo": "Disattiva le trasparenze delle finestre",
-    "spiegazione": "Finestre e menu senza effetto vetro: più veloci sui computer datati.",
     "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
@@ -374,8 +336,6 @@
   {
     "id": "avvio-avvio-rapido",
     "modulo": "avvio",
-    "titolo": "Disattiva l'avvio rapido",
-    "spiegazione": "Lo spegnimento diventa completo: reimposta driver e rete a ogni accensione. Può rendere l'avvio più lento. Utile quando i problemi spariscono con Riavvia ma non con Arresta.",
     "livello": "avanzata",
     "tipo": "registro",
     "parametri": {
@@ -393,8 +353,6 @@
   {
     "id": "servizio-diagtrack",
     "modulo": "servizi",
-    "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
-    "spiegazione": "Ferma il servizio che raccoglie e invia a Microsoft informazioni sull'uso del computer (telemetria). Meno traffico in uscita verso Microsoft; il resto di Windows funziona come prima.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -410,8 +368,6 @@
   {
     "id": "servizio-dmwappushservice",
     "modulo": "servizi",
-    "titolo": "Disattiva il servizio dei messaggi di servizio (WAP)",
-    "spiegazione": "Ferma un servizio di Windows usato solo per inoltrare dati di diagnostica a Microsoft. Si può riattivare in qualsiasi momento.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -427,8 +383,6 @@
   {
     "id": "servizio-remoteregistry",
     "modulo": "servizi",
-    "titolo": "Impedisce la modifica a distanza delle impostazioni",
-    "spiegazione": "Disattiva il servizio che permette ad altri computer della rete di leggere o modificare le impostazioni di Windows. Meno porte aperte, nessun effetto sull'uso normale.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -445,8 +399,6 @@
   {
     "id": "servizio-retaildemo",
     "modulo": "servizi",
-    "titolo": "Disattiva la modalità dimostrativa per i negozi",
-    "spiegazione": "Ferma un servizio pensato solo per i computer esposti nei negozi, che sul tuo non serve.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -460,8 +412,6 @@
   {
     "id": "servizio-mapsbroker",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: mappe scaricate",
-    "spiegazione": "Il servizio delle mappe offline parte solo se un programma lo richiede, invece di restare sempre acceso.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -475,8 +425,6 @@
   {
     "id": "servizio-lfsvc",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: posizione geografica",
-    "spiegazione": "Il servizio che indica la posizione del computer ai programmi parte solo se serve, invece di restare sempre acceso.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -492,8 +440,6 @@
   {
     "id": "servizio-fax",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: fax",
-    "spiegazione": "Il servizio fax di Windows parte solo se lo usi, invece di restare sempre acceso.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -509,8 +455,6 @@
   {
     "id": "servizio-wmpnetworksvc",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: condivisione multimediale",
-    "spiegazione": "Il servizio che condivide musica e video di Windows Media Player in rete parte solo se serve.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -526,8 +470,6 @@
   {
     "id": "servizio-xblauthmanager",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: accesso ai servizi Xbox",
-    "spiegazione": "Il servizio di accesso a Xbox parte solo se lo usa un gioco, invece di restare sempre acceso. Non toccato se usi il computer per giocare.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -543,8 +485,6 @@
   {
     "id": "servizio-xblgamesave",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: salvataggi Xbox nel cloud",
-    "spiegazione": "Il servizio dei salvataggi dei giochi Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -560,8 +500,6 @@
   {
     "id": "servizio-xboxnetapisvc",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: rete Xbox",
-    "spiegazione": "Il servizio di rete di Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -577,8 +515,6 @@
   {
     "id": "servizio-xboxgipsvc",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: accessori Xbox",
-    "spiegazione": "Il servizio per i controller e gli accessori Xbox parte solo se collegati. Non toccato se usi il computer per giocare.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -594,8 +530,6 @@
   {
     "id": "servizio-ssdpsrv",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: ricerca dispositivi in rete",
-    "spiegazione": "Il servizio che cerca dispositivi nella rete (TV, stampanti di rete, ecc.) parte solo se serve. Non toccato se condividi file o dispositivi in rete.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -611,8 +545,6 @@
   {
     "id": "servizio-spooler",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: coda di stampa",
-    "spiegazione": "Il servizio di stampa parte solo quando stampi, invece di restare sempre acceso. Non toccato se usi una stampante.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -628,8 +560,6 @@
   {
     "id": "servizio-bthserv",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: supporto Bluetooth",
-    "spiegazione": "Il servizio Bluetooth parte solo se colleghi un dispositivo. Non toccato se usi dispositivi Bluetooth.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -645,8 +575,6 @@
   {
     "id": "servizio-btagservice",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: audio Bluetooth",
-    "spiegazione": "Il servizio per le cuffie e gli altoparlanti Bluetooth parte solo se serve. Non toccato se usi dispositivi Bluetooth.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -662,8 +590,6 @@
   {
     "id": "servizio-tabletinput",
     "modulo": "servizi",
-    "titolo": "Avvia solo quando serve: penna e tastiera su schermo",
-    "spiegazione": "Il servizio per penna e schermo tattile parte solo se serve. Non toccato se il computer ha uno schermo tattile.",
     "livello": "sicura",
     "tipo": "servizio",
     "parametri": {
@@ -679,8 +605,6 @@
   {
     "id": "scheda-energia-rete",
     "modulo": "rete",
-    "titolo": "Non spegnere le schede di rete per risparmiare energia",
-    "spiegazione": "Impedisce a Windows di spegnere la scheda di rete per risparmiare corrente: le schede che vanno in risparmio possono causare interruzioni di collegamento dopo qualche minuto.",
     "livello": "sicura",
     "tipo": "scheda-energia",
     "parametri": {
@@ -697,8 +621,6 @@
   {
     "id": "pulizia-temp-utente",
     "modulo": "pulizia",
-    "titolo": "Svuota i file temporanei dell'utente",
-    "spiegazione": "Cancella i file temporanei creati dai programmi nella tua cartella Temp, solo quelli più vecchi di 24 ore. Non tocca Download, Documenti e Desktop. L'operazione non si può annullare, ma sono file che i programmi ricreano da soli.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -713,8 +635,6 @@
   {
     "id": "pulizia-temp-sistema",
     "modulo": "pulizia",
-    "titolo": "Svuota i file temporanei di Windows",
-    "spiegazione": "Cancella i file temporanei di Windows più vecchi di 24 ore nella cartella Temp di sistema. Quelli in uso vengono lasciati dove sono. L'operazione non si può annullare, ma Windows li ricrea quando servono.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -729,8 +649,6 @@
   {
     "id": "pulizia-wu-cache",
     "modulo": "pulizia",
-    "titolo": "Elimina gli aggiornamenti di Windows già scaricati",
-    "spiegazione": "Cancella i file di aggiornamento già scaricati da Windows Update. Per farlo ferma per un momento il servizio di aggiornamento e lo riavvia subito dopo. Se serviranno ancora, Windows li scarica di nuovo.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -745,8 +663,6 @@
   {
     "id": "pulizia-do-cache",
     "modulo": "pulizia",
-    "titolo": "Svuota la cache di Ottimizzazione recapito",
-    "spiegazione": "Cancella i file che Windows conserva per condividere gli aggiornamenti con altri computer. Liberano spazio e Windows li riscarica solo se servono.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -761,8 +677,6 @@
   {
     "id": "pulizia-dump",
     "modulo": "pulizia",
-    "titolo": "Elimina i rapporti di errore di Windows",
-    "spiegazione": "Cancella i file che Windows crea quando un programma o il sistema si blocca (dump di memoria). Servono solo a un tecnico per capire un blocco: se non stai cercando la causa di un problema puoi eliminarli.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -777,8 +691,6 @@
   {
     "id": "pulizia-miniature",
     "modulo": "pulizia",
-    "titolo": "Svuota la cache delle miniature",
-    "spiegazione": "Cancella le anteprime delle immagini che Windows tiene da parte. Esplora risorse le ricrea da solo, ma la prima volta che apri una cartella di foto può essere un po' più lento. I file in uso vengono saltati.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -793,8 +705,6 @@
   {
     "id": "pulizia-cestino",
     "modulo": "pulizia",
-    "titolo": "Svuota il Cestino",
-    "spiegazione": "Svuota il Cestino del tuo utente. Attenzione: i file nel Cestino vengono eliminati definitivamente e non si possono più recuperare. Controlla che dentro non ci sia nulla che ti serve.",
     "livello": "sicura",
     "tipo": "pulizia",
     "parametri": {
@@ -809,8 +719,6 @@
   {
     "id": "rete-flush-dns",
     "modulo": "rete",
-    "titolo": "Svuota la memoria dei nomi di siti (DNS)",
-    "spiegazione": "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo.",
     "livello": "sicura",
     "tipo": "rete",
     "parametri": {
@@ -825,8 +733,6 @@
   {
     "id": "rete-flush-arp",
     "modulo": "rete",
-    "titolo": "Svuota la memoria degli apparecchi della rete",
-    "spiegazione": "Cancella l'elenco degli apparecchi della rete che il computer ricorda (ARP). Si ricostruisce da solo in pochi secondi.",
     "livello": "sicura",
     "tipo": "rete",
     "parametri": {
@@ -841,8 +747,6 @@
   {
     "id": "rete-reset-winhttp",
     "modulo": "rete",
-    "titolo": "Azzera il proxy dei servizi di Windows",
-    "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -857,8 +761,6 @@
   {
     "id": "rete-reset-winsock",
     "modulo": "rete",
-    "titolo": "Ripristina Winsock (richiede il riavvio)",
-    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -873,8 +775,6 @@
   {
     "id": "rete-reset-ip",
     "modulo": "rete",
-    "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
-    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi fissi vanno reinseriti.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -889,8 +789,6 @@
   {
     "id": "prestazioni-effetti-visivi-animazione-finestre",
     "modulo": "prestazioni",
-    "titolo": "Disattiva l'animazione delle finestre",
-    "spiegazione": "Le finestre si aprono e si chiudono senza effetto di zoom, e il computer risponde più in fretta. Vale dal prossimo accesso.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -908,8 +806,6 @@
   {
     "id": "prestazioni-effetti-visivi-barra-applicazioni",
     "modulo": "prestazioni",
-    "titolo": "Disattiva le animazioni della barra delle applicazioni",
-    "spiegazione": "La barra delle applicazioni non anima più i pulsanti. Vale dal prossimo accesso.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -927,8 +823,6 @@
   {
     "id": "prestazioni-effetti-visivi-anteprima-desktop",
     "modulo": "prestazioni",
-    "titolo": "Disattiva l'anteprima del desktop",
-    "spiegazione": "Passando il mouse sul bordo della barra non si vede più il desktop in trasparenza. Vale dal prossimo accesso.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -946,8 +840,6 @@
   {
     "id": "prestazioni-effetti-visivi-selezione-trasparente",
     "modulo": "prestazioni",
-    "titolo": "Disattiva la selezione trasparente",
-    "spiegazione": "Il rettangolo di selezione delle icone diventa semplice, senza trasparenza. Vale dal prossimo accesso.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -965,8 +857,6 @@
   {
     "id": "prestazioni-widget",
     "modulo": "prestazioni",
-    "titolo": "Disattiva i widget della barra",
-    "spiegazione": "Toglie il pulsante dei widget (meteo e notizie) e il processo che lo accompagna. Su alcune versioni di Windows 11 Windows blocca questa modifica e il pulsante resta.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -985,8 +875,6 @@
   {
     "id": "prestazioni-copilot",
     "modulo": "prestazioni",
-    "titolo": "Nascondi il pulsante Copilot",
-    "spiegazione": "Toglie il pulsante Copilot dalla barra delle applicazioni.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -1005,8 +893,6 @@
   {
     "id": "prestazioni-bing-start",
     "modulo": "prestazioni",
-    "titolo": "Ricerca di Start solo sul computer",
-    "spiegazione": "La ricerca dal menu Start non interroga più Bing su Internet, quindi è più rapida.",
     "livello": "sicura",
     "tipo": "registro",
     "parametri": {
@@ -1024,8 +910,6 @@
   {
     "id": "prestazioni-piano-energia",
     "modulo": "prestazioni",
-    "titolo": "Usa il piano energia Prestazioni elevate",
-    "spiegazione": "Imposta il piano energia di Windows su Prestazioni elevate: il processore non rallenta per risparmiare corrente e il computer risponde piu' in fretta. Consuma un po' di piu', per questo e' pensato per i computer fissi. Si puo' annullare e torna il piano di prima.",
     "livello": "avanzata",
     "tipo": "piano-energia",
     "parametri": {},
@@ -1038,8 +922,6 @@
   {
     "id": "prestazioni-ibernazione",
     "modulo": "prestazioni",
-    "titolo": "Disattiva l'ibernazione e libera spazio",
-    "spiegazione": "Elimina il file di ibernazione di Windows, che occupa vari gigabyte sul disco. Attenzione: spegne anche l'avvio rapido e non potrai piu' ibernare il computer. Si puo' annullare e l'ibernazione torna attiva.",
     "livello": "avanzata",
     "tipo": "ibernazione",
     "parametri": {},
@@ -1052,8 +934,6 @@
   {
     "id": "ssd-trim",
     "modulo": "ssd",
-    "titolo": "Attiva TRIM sull'SSD",
-    "spiegazione": "TRIM mantiene veloce l'SSD: dice al disco quali blocchi non servono piu', cosi' non rallenta con il tempo. Di solito e' gia' attivo; se non lo e', lo attiva.",
     "livello": "sicura",
     "tipo": "trim",
     "parametri": {},
@@ -1064,8 +944,6 @@
   {
     "id": "pulizia-componenti",
     "modulo": "prestazioni",
-    "titolo": "Pulisci i componenti di Windows",
-    "spiegazione": "Elimina le vecchie versioni dei file di sistema che Windows tiene dopo gli aggiornamenti. Di solito libera da qualche centinaio di MB a qualche GB. Richiede 5-15 minuti. Non si puo' annullare.",
     "livello": "avanzata",
     "tipo": "manutenzione",
     "parametri": {
@@ -1081,8 +959,6 @@
   {
     "id": "riparazione-dism",
     "modulo": "riparazione",
-    "titolo": "Ripara l'immagine di Windows (DISM)",
-    "spiegazione": "Controlla e ripara i file di base di Windows scaricando i pezzi mancanti da Windows Update. Richiede 10-30 minuti e serve Internet. Non si puo' annullare.",
     "livello": "avanzata",
     "tipo": "manutenzione",
     "parametri": {
@@ -1096,8 +972,6 @@
   {
     "id": "riparazione-sfc",
     "modulo": "riparazione",
-    "titolo": "Controlla e ripara i file di Windows (SFC)",
-    "spiegazione": "Verifica i file di sistema e sostituisce quelli danneggiati. Richiede 10-20 minuti. Non si puo' annullare.",
     "livello": "avanzata",
     "tipo": "manutenzione",
     "parametri": {
@@ -1111,8 +985,6 @@
   {
     "id": "ssd-estendi-c",
     "modulo": "ssd",
-    "titolo": "Estendi C: allo spazio libero del disco",
-    "spiegazione": "Dopo C: c'e' spazio non usato sul disco: C: viene allargato per usarlo tutto. Non si puo' annullare.",
     "livello": "avanzata",
     "tipo": "estendi-partizione",
     "parametri": {},

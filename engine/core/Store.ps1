@@ -50,13 +50,13 @@ function Open-CCCartellaControllata {
     param([Parameter(Mandatory)][string]$Path, [string[]]$Ammessi = $script:CCProprietariAmmessi)
     Initialize-CCInfoFile
     try { $maniglia = [VMClearCheck.InfoFile]::ApriCartella($Path) }
-    catch { throw "cartella non apribile in modo sicuro ($($_.Exception.Message))" }
+    catch { throw (Get-CCTesto -Chiave 'store.cartellaNonApribile' -Valori @{ errore = [string]$_.Exception.Message }) }
     try {
         $attributi = [System.IO.FileAttributes][int][VMClearCheck.InfoFile]::Attributi($maniglia)
-        if ($attributi -band [System.IO.FileAttributes]::ReparsePoint) { throw "e' un collegamento (junction o link): $Path" }
-        if (-not ($attributi -band [System.IO.FileAttributes]::Directory)) { throw "non e' una cartella: $Path" }
+        if ($attributi -band [System.IO.FileAttributes]::ReparsePoint) { throw (Get-CCTesto -Chiave 'store.cartellaCollegamento' -Valori @{ percorso = $Path }) }
+        if (-not ($attributi -band [System.IO.FileAttributes]::Directory)) { throw (Get-CCTesto -Chiave 'store.cartellaNonCartella' -Valori @{ percorso = $Path }) }
         $proprietario = [string][VMClearCheck.InfoFile]::Proprietario($maniglia)
-        if ($Ammessi -notcontains $proprietario) { throw "non e' degli Amministratori (proprietario $proprietario): $Path" }
+        if ($Ammessi -notcontains $proprietario) { throw (Get-CCTesto -Chiave 'store.cartellaNonAdmin' -Valori @{ proprietario = $proprietario; percorso = $Path }) }
     }
     catch {
         $maniglia.Dispose()
@@ -75,7 +75,7 @@ function Lock-CCRadiceDati {
         # La maniglia deve indicare proprio la cartella attesa (nessun collegamento lungo il percorso).
         $finale = Get-CCPercorsoNormale ([string][VMClearCheck.InfoFile]::PercorsoFinale($maniglia))
         $atteso = ConvertTo-CCPercorsoPieno $Path
-        if (-not $atteso -or -not ($finale -ieq $atteso)) { throw "la cartella aperta e' '$finale' invece di '$atteso'" }
+        if (-not $atteso -or -not ($finale -ieq $atteso)) { throw (Get-CCTesto -Chiave 'store.cartellaDiversa' -Valori @{ finale = $finale; atteso = $atteso }) }
     }
     catch {
         $maniglia.Dispose()
@@ -111,15 +111,15 @@ function Get-CCMotivoDaclAperta {
     param([Parameter(Mandatory)][byte[]]$Descrittore)
     $fidati = @('S-1-5-32-544', 'S-1-5-18', $script:CCSidTrustedInstaller, 'S-1-3-0')
     $sd = New-Object System.Security.AccessControl.RawSecurityDescriptor($Descrittore, 0)
-    if ($null -eq $sd.DiscretionaryAcl) { return 'nessuna regola di accesso (tutti possono tutto)' }
+    if ($null -eq $sd.DiscretionaryAcl) { return (Get-CCTesto -Chiave 'store.dacl.nessunaRegola') }
     foreach ($ace in @($sd.DiscretionaryAcl)) {
-        if (-not ($ace -is [System.Security.AccessControl.QualifiedAce])) { return 'regola di accesso sconosciuta' }
+        if (-not ($ace -is [System.Security.AccessControl.QualifiedAce])) { return (Get-CCTesto -Chiave 'store.dacl.regolaSconosciuta') }
         if ($ace.AceQualifier -ne [System.Security.AccessControl.AceQualifier]::AccessAllowed) { continue }
         # 0x08 = INHERIT_ONLY_ACE. AceFlags e' un enum su byte: in PowerShell 5.1 -band sull'enum fallisce, quindi [int].
         if (([int]$ace.AceFlags) -band 0x08) { continue }
         $sid = [string]$ace.SecurityIdentifier.Value
         if ($fidati -contains $sid) { continue }
-        if (([int]$ace.AccessMask) -band $script:CCDirittiPericolosi) { return "$sid puo' spostarla o modificarne i permessi" }
+        if (([int]$ace.AccessMask) -band $script:CCDirittiPericolosi) { return (Get-CCTesto -Chiave 'store.dacl.puoModificarla' -Valori @{ sid = $sid }) }
     }
     ''
 }
@@ -139,11 +139,11 @@ function Assert-CCAntenatiAffidabili {
             try {
                 # 4 = DACL_SECURITY_INFORMATION
                 $motivo = Get-CCMotivoDaclAperta -Descrittore ([VMClearCheck.InfoFile]::Descrittore($m, 4))
-                if ($motivo) { throw "$motivo ($corrente)" }
+                if ($motivo) { throw (Get-CCTesto -Chiave 'store.motivoConPercorso' -Valori @{ motivo = $motivo; percorso = $corrente }) }
             }
             finally { $m.Dispose() }
         }
-        catch { throw "cartella dati sotto una cartella non attendibile ($($_.Exception.Message))" }
+        catch { throw (Get-CCTesto -Chiave 'store.sottoNonAttendibile' -Valori @{ errore = [string]$_.Exception.Message }) }
         $corrente = [System.IO.Path]::GetDirectoryName($corrente)
     }
 }
@@ -156,7 +156,7 @@ function New-CCCartellaProtetta {
     Initialize-CCInfoFile
     [byte[]]$descrittore = (New-CCSicurezzaDati).GetSecurityDescriptorBinaryForm()
     try { [VMClearCheck.InfoFile]::CreaCartella($Path, $descrittore) }
-    catch { throw "impossibile creare la cartella dati protetta ($($_.Exception.Message))" }
+    catch { throw (Get-CCTesto -Chiave 'store.creazioneNonRiuscita' -Valori @{ errore = [string]$_.Exception.Message }) }
 }
 
 # Mette da parte (rinomina) una cartella predefinita non attendibile. Una rinomina sposta il collegamento stesso,
@@ -226,27 +226,27 @@ function ConvertTo-CCPercorsoPieno {
 function Get-CCMotivoPercorsoVietato {
     param([AllowEmptyString()][string]$Percorso, [switch]$Sistema)
     $pieno = ConvertTo-CCPercorsoPieno $Percorso
-    if (-not $pieno) { return 'percorso non valido o non assoluto' }
+    if (-not $pieno) { return (Get-CCTesto -Chiave 'store.percorso.nonValido') }
     $disco = ([string][System.IO.Path]::GetPathRoot($pieno + '\')).TrimEnd('\')
-    if (-not $disco -or $pieno -ieq $disco) { return "e' la radice di un disco o di una condivisione" }
+    if (-not $disco -or $pieno -ieq $disco) { return (Get-CCTesto -Chiave 'store.percorso.radiceDisco') }
     $sotto = { param($a, $b) $a.StartsWith($b + '\', [System.StringComparison]::OrdinalIgnoreCase) }
     $utente = Get-CCCartelleUtente
     foreach ($p in @($utente.Profilo)) {
         $pp = ConvertTo-CCPercorsoPieno $p
         if (-not $pp) { continue }
-        if ($pieno -ieq $pp -or (& $sotto $pp $pieno)) { return "e' il profilo dell'utente o lo contiene" }
+        if ($pieno -ieq $pp -or (& $sotto $pp $pieno)) { return (Get-CCTesto -Chiave 'store.percorso.profilo') }
     }
     foreach ($n in @($utente.Note)) {
         $nn = ConvertTo-CCPercorsoPieno $n
         if (-not $nn) { continue }
-        if ($pieno -ieq $nn -or (& $sotto $nn $pieno) -or (& $sotto $pieno $nn)) { return "tocca una cartella personale dell'utente ($nn)" }
+        if ($pieno -ieq $nn -or (& $sotto $nn $pieno) -or (& $sotto $pieno $nn)) { return (Get-CCTesto -Chiave 'store.percorso.personale' -Valori @{ percorso = $nn }) }
     }
     if ($Sistema) {
         $diSistema = @($env:SystemRoot, $env:windir, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)
         foreach ($x in $diSistema) {
             $xx = ConvertTo-CCPercorsoPieno ([string]$x)
             if (-not $xx) { continue }
-            if ($pieno -ieq $xx -or (& $sotto $xx $pieno) -or (& $sotto $pieno $xx)) { return "tocca una cartella di sistema ($xx)" }
+            if ($pieno -ieq $xx -or (& $sotto $xx $pieno) -or (& $sotto $pieno $xx)) { return (Get-CCTesto -Chiave 'store.percorso.sistema' -Valori @{ percorso = $xx }) }
         }
     }
     ''
@@ -301,9 +301,9 @@ namespace VMClearCheck
             // 0x00200000 FILE_FLAG_OPEN_REPARSE_POINT | 0x02000000 FILE_FLAG_BACKUP_SEMANTICS
             using (SafeFileHandle h = CreateFileW(percorso, 0x80, 7, IntPtr.Zero, 3, 0x00200000 | 0x02000000, IntPtr.Zero))
             {
-                if (h.IsInvalid) { throw new InvalidOperationException("apertura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+                if (h.IsInvalid) { throw new InvalidOperationException(string.Format(__APERTURA__, Marshal.GetLastWin32Error(), percorso)); }
                 InformazioniFile info;
-                if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException("lettura non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+                if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException(string.Format(__LETTURA__, Marshal.GetLastWin32Error(), percorso)); }
                 return info.NumeroCollegamenti;
             }
         }
@@ -340,7 +340,7 @@ namespace VMClearCheck
             {
                 int errore = Marshal.GetLastWin32Error();
                 h.Dispose();
-                throw new InvalidOperationException("apertura non riuscita (errore " + errore + "): " + percorso);
+                throw new InvalidOperationException(string.Format(__APERTURA__, errore, percorso));
             }
             return h;
         }
@@ -356,12 +356,12 @@ namespace VMClearCheck
         {
             StringBuilder testo = new StringBuilder(1024);
             uint n = GetFinalPathNameByHandleW(h, testo, (uint)testo.Capacity, 0);
-            if (n == 0) { throw new InvalidOperationException("percorso reale non leggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+            if (n == 0) { throw new InvalidOperationException(string.Format(__PERCORSO_REALE__, Marshal.GetLastWin32Error())); }
             if (n >= testo.Capacity)
             {
                 testo = new StringBuilder((int)n + 1);
                 n = GetFinalPathNameByHandleW(h, testo, (uint)testo.Capacity, 0);
-                if (n == 0 || n >= testo.Capacity) { throw new InvalidOperationException("percorso reale non leggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+                if (n == 0 || n >= testo.Capacity) { throw new InvalidOperationException(string.Format(__PERCORSO_REALE__, Marshal.GetLastWin32Error())); }
             }
             return testo.ToString();
         }
@@ -372,7 +372,7 @@ namespace VMClearCheck
             IntPtr proprietario;
             IntPtr descrittore;
             uint esito = GetSecurityInfo(h, 1, informazioni, out proprietario, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out descrittore);
-            if (esito != 0) { throw new InvalidOperationException("lettura della sicurezza non riuscita (errore " + esito + ")"); }
+            if (esito != 0) { throw new InvalidOperationException(string.Format(__SICUREZZA__, esito)); }
             try
             {
                 int lunghezza = (int)GetSecurityDescriptorLength(descrittore);
@@ -386,7 +386,7 @@ namespace VMClearCheck
         public static uint Attributi(SafeFileHandle h)
         {
             InformazioniFile info;
-            if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException("lettura degli attributi non riuscita (errore " + Marshal.GetLastWin32Error() + ")"); }
+            if (!GetFileInformationByHandle(h, out info)) { throw new InvalidOperationException(string.Format(__ATTRIBUTI__, Marshal.GetLastWin32Error())); }
             return info.Attributi;
         }
 
@@ -396,11 +396,11 @@ namespace VMClearCheck
             IntPtr proprietario;
             IntPtr descrittore;
             uint esito = GetSecurityInfo(h, 1, 1, out proprietario, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out descrittore);
-            if (esito != 0) { throw new InvalidOperationException("lettura del proprietario non riuscita (errore " + esito + ")"); }
+            if (esito != 0) { throw new InvalidOperationException(string.Format(__PROPRIETARIO__, esito)); }
             try
             {
                 IntPtr testo;
-                if (!ConvertSidToStringSidW(proprietario, out testo)) { throw new InvalidOperationException("SID del proprietario illeggibile (errore " + Marshal.GetLastWin32Error() + ")"); }
+                if (!ConvertSidToStringSidW(proprietario, out testo)) { throw new InvalidOperationException(string.Format(__SID__, Marshal.GetLastWin32Error())); }
                 try { return Marshal.PtrToStringUni(testo); }
                 finally { LocalFree(testo); }
             }
@@ -417,7 +417,7 @@ namespace VMClearCheck
                 sa.Lunghezza = Marshal.SizeOf(typeof(AttributiSicurezza));
                 sa.Descrittore = fisso.AddrOfPinnedObject();
                 sa.Ereditabile = 0;
-                if (!CreateDirectoryW(percorso, ref sa)) { throw new InvalidOperationException("creazione non riuscita (errore " + Marshal.GetLastWin32Error() + "): " + percorso); }
+                if (!CreateDirectoryW(percorso, ref sa)) { throw new InvalidOperationException(string.Format(__CREAZIONE__, Marshal.GetLastWin32Error(), percorso)); }
             }
             finally { fisso.Free(); }
         }
@@ -425,8 +425,28 @@ namespace VMClearCheck
 }
 '@
 
+# I testi di InfoFile (eccezioni C# che finiscono nei messaggi del motore) si prendono dalla lingua
+# attiva al momento della compilazione, come modelli string.Format: {codice} diventa {0}, {percorso} {1}.
+# Il tipo si compila una volta per processo: la CLI imposta la lingua prima di eseguire i comandi.
 function Initialize-CCInfoFile {
-    if (-not ('VMClearCheck.InfoFile' -as [type])) { Add-Type -TypeDefinition $script:CCSorgenteInfoFile -Language CSharp }
+    if ('VMClearCheck.InfoFile' -as [type]) { return }
+    $modelli = @{
+        __APERTURA__       = (Get-CCTesto -Chiave 'store.infofile.aperturaNonRiuscita')
+        __LETTURA__        = (Get-CCTesto -Chiave 'store.infofile.letturaNonRiuscita')
+        __PERCORSO_REALE__ = (Get-CCTesto -Chiave 'store.infofile.percorsoRealeNonLeggibile')
+        __SICUREZZA__      = (Get-CCTesto -Chiave 'store.infofile.sicurezzaNonLetta')
+        __ATTRIBUTI__      = (Get-CCTesto -Chiave 'store.infofile.attributiNonLetti')
+        __PROPRIETARIO__   = (Get-CCTesto -Chiave 'store.infofile.proprietarioNonLetto')
+        __SID__            = (Get-CCTesto -Chiave 'store.infofile.sidIlleggibile')
+        __CREAZIONE__      = (Get-CCTesto -Chiave 'store.infofile.creazioneNonRiuscita')
+    }
+    $sorgente = $script:CCSorgenteInfoFile
+    foreach ($nome in $modelli.Keys) {
+        $formato = ([string]$modelli[$nome]).Replace('{codice}', '{0}').Replace('{percorso}', '{1}')
+        $formato = $formato.Replace('\', '\\').Replace('"', '\"')
+        $sorgente = $sorgente.Replace($nome, '"' + $formato + '"')
+    }
+    Add-Type -TypeDefinition $sorgente -Language CSharp
 }
 
 # Hard link: un file con piu' nomi. Cambiarne i permessi cambierebbe anche quelli dell'altro nome, fuori dalla
@@ -439,7 +459,7 @@ function Test-CCHardLink {
     if ($cartella) { return $false }
     Initialize-CCInfoFile
     try { $n = [VMClearCheck.InfoFile]::NumeroCollegamenti($percorso) }
-    catch { throw "impossibile controllare se e' un hard link ($($_.Exception.Message))" }
+    catch { throw (Get-CCTesto -Chiave 'store.hardLinkNonControllabile' -Valori @{ errore = [string]$_.Exception.Message }) }
     $n -gt 1
 }
 
@@ -513,7 +533,7 @@ function Invoke-CCIcacls {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string[]]$Argomenti)
     $uscita = & icacls.exe $Path @Argomenti 2>&1
     if ($LASTEXITCODE -ne 0) {
-        throw ("icacls non riuscito su '" + $Path + "': " + ((@($uscita) | ForEach-Object { [string]$_ }) -join ' '))
+        throw (Get-CCTesto -Chiave 'store.icaclsNonRiuscito' -Valori @{ percorso = $Path; uscita = ((@($uscita) | ForEach-Object { [string]$_ }) -join ' ') })
     }
 }
 
@@ -524,11 +544,11 @@ function Assert-CCRadiceDatiNostra {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
-    if ($motivo -and -not ($Path -ieq (Get-CCDataDirPredefinita))) { throw "cartella dati non ammessa ($motivo): $Path" }
+    if ($motivo -and -not ($Path -ieq (Get-CCDataDirPredefinita))) { throw (Get-CCTesto -Chiave 'store.cartellaNonAmmessa' -Valori @{ motivo = $motivo; percorso = $Path }) }
     Lock-CCRadiceDati -Path $Path
     $figli = @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction Stop)
     $estranei = @($figli | Where-Object { $script:CCVociDatiNote -notcontains $_.Name } | ForEach-Object { $_.Name })
-    if ($estranei.Count -gt 0) { throw ("la cartella dati contiene elementi che non sono del programma (" + ($estranei -join ', ') + "): non si tocca. Path: $Path") }
+    if ($estranei.Count -gt 0) { throw (Get-CCTesto -Chiave 'store.elementiEstranei' -Valori @{ elenco = ($estranei -join ', '); percorso = $Path }) }
 }
 
 # Protegge la cartella dati e tutto quello che contiene (solo da amministratore).
@@ -541,7 +561,7 @@ function Protect-CCDataRoot {
     param([Parameter(Mandatory)][string]$Path)
     Assert-CCRadiceDatiNostra -Path $Path
     $collegamenti = @(Find-CCReparsePoint -Path $Path -ConHardLink)
-    if ($collegamenti.Count -gt 0) { throw ('la cartella dati contiene collegamenti (junction, link o hard link) non ammessi: ' + ($collegamenti -join ', ')) }
+    if ($collegamenti.Count -gt 0) { throw (Get-CCTesto -Chiave 'store.collegamentiNonAmmessi' -Valori @{ elenco = ($collegamenti -join ', ') }) }
     Protect-CCPath -Path $Path
     $pila = New-Object System.Collections.Generic.Stack[string]
     $pila.Push($Path)
@@ -549,17 +569,17 @@ function Protect-CCDataRoot {
         $corrente = $pila.Pop()
         foreach ($figlio in @(Get-ChildItem -LiteralPath $corrente -Force -ErrorAction Stop)) {
             $elemento = $figlio.FullName
-            if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
-            if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
+            if (Test-CCReparsePoint -Path $elemento) { throw (Get-CCTesto -Chiave 'store.collegamentoNonAmmesso' -Valori @{ percorso = $elemento }) }
+            if (Test-CCHardLink $figlio) { throw (Get-CCTesto -Chiave 'store.hardLinkNonAmmesso' -Valori @{ percorso = $elemento }) }
             # Il file .continua di un applica in corso tiene la sua regola Delete per gli Utenti (il pulsante Ferma).
             $consenso = Test-CCFileConsenso -Elemento $figlio -Radice $Path
             if (Test-CCVoceDaSistemare -Path $elemento -Consenso:$consenso) {
                 # /L agisce sull'elemento stesso e mai sulla destinazione di un collegamento; niente /T.
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/setowner', '*S-1-5-32-544', '/L', '/C', '/Q')
                 Invoke-CCIcacls -Path $elemento -Argomenti @('/reset', '/L', '/C', '/Q')
-                if (Test-CCReparsePoint -Path $elemento) { throw "collegamento non ammesso nella cartella dati: $elemento" }
-                if (Test-CCHardLink $figlio) { throw "hard link non ammesso nella cartella dati: $elemento" }
-                if (Test-CCVoceDaSistemare -Path $elemento -Consenso:$consenso) { throw "permessi non sistemati nella cartella dati: $elemento" }
+                if (Test-CCReparsePoint -Path $elemento) { throw (Get-CCTesto -Chiave 'store.collegamentoNonAmmesso' -Valori @{ percorso = $elemento }) }
+                if (Test-CCHardLink $figlio) { throw (Get-CCTesto -Chiave 'store.hardLinkNonAmmesso' -Valori @{ percorso = $elemento }) }
+                if (Test-CCVoceDaSistemare -Path $elemento -Consenso:$consenso) { throw (Get-CCTesto -Chiave 'store.permessiNonSistemati' -Valori @{ percorso = $elemento }) }
             }
             if ($figlio.PSIsContainer) { $pila.Push($elemento) }
         }
@@ -574,7 +594,7 @@ function Assert-CCDataDirProtetta {
     $base = Get-CCDataDir -WarningAction SilentlyContinue
     if ($script:CCRadiciProtette.ContainsKey($base) -and $script:CCRadiciProtette[$base]) { return }
     $motivo = [string]$script:CCRadiciErrore[$base]
-    throw ("Impossibile proteggere la cartella dati '" + $base + "': " + $motivo + '. Nessuna modifica fatta.')
+    throw (Get-CCTesto -Chiave 'store.protezioneNonRiuscita' -Valori @{ percorso = $base; motivo = $motivo })
 }
 
 # Da amministratore: prepara la cartella dati e la protegge, oppure throw (applica e ripristina si fermano).
@@ -586,7 +606,7 @@ function Initialize-CCRadiceDati {
     param([Parameter(Mandatory)][string]$Path, [switch]$Predefinita)
     if (-not $Predefinita) {
         $motivo = Get-CCMotivoPercorsoVietato -Percorso $Path -Sistema
-        if ($motivo) { throw "cartella dati non ammessa ($motivo): $Path" }
+        if ($motivo) { throw (Get-CCTesto -Chiave 'store.cartellaNonAmmessa' -Valori @{ motivo = $motivo; percorso = $Path }) }
         Assert-CCAntenatiAffidabili -Path $Path
     }
     if ($Predefinita -and (Test-CCEsisteVoce -Path $Path)) {
@@ -597,7 +617,7 @@ function Initialize-CCRadiceDati {
             return
         }
         $messa = Move-CCRadiceNonAttendibile -Path $Path
-        Write-CCAvviso ("La cartella dati non era attendibile (" + $perche + "): spostata in '" + $messa + "' senza leggerla; se ne usa una nuova.")
+        Write-CCAvviso (Get-CCTesto -Chiave 'store.avvisoSpostata' -Valori @{ perche = $perche; destinazione = $messa })
         # Subito una cartella nuova: se nel frattempo qualcuno ne ha creata un'altra, la creazione fallisce.
         New-CCCartellaProtetta -Path $Path
         Lock-CCRadiceDati -Path $Path
@@ -631,7 +651,7 @@ function Get-CCDataDir {
             # Si prova una sola volta per processo; applica e ripristina si fermano (Assert-CCDataDirProtetta).
             $script:CCRadiciProtette[$base] = $false
             $script:CCRadiciErrore[$base] = [string]$_.Exception.Message
-            Write-CCAvviso "Impossibile proteggere la cartella dati: $($_.Exception.Message)"
+            Write-CCAvviso (Get-CCTesto -Chiave 'store.avvisoProtezione' -Valori @{ errore = [string]$_.Exception.Message })
         }
     }
     $percorso = $base
@@ -669,7 +689,7 @@ function Read-CCSessionFile {
     param([Parameter(Mandatory)][string]$Path)
     $testo = [System.IO.File]::ReadAllText($Path)
     $s = ConvertFrom-Json -InputObject $testo
-    if ($null -eq $s) { throw 'file di sessione vuoto' }
+    if ($null -eq $s) { throw (Get-CCTesto -Chiave 'store.sessioneVuota') }
     # PowerShell 7 converte le date in DateTime: si riporta a testo stabile.
     if ($s.creata -is [datetime]) { $s.creata = $s.creata.ToString('yyyy-MM-ddTHH:mm:ss.fff') }
     $s
@@ -685,7 +705,7 @@ function Test-CCSessionId {
 function Assert-CCSessionId {
     [CmdletBinding()]
     param([string]$Id)
-    if (-not (Test-CCSessionId -Id $Id)) { throw "Id di sessione non valido: $Id" }
+    if (-not (Test-CCSessionId -Id $Id)) { throw (Get-CCTesto -Chiave 'comune.idSessioneNonValido' -Valori @{ id = $Id }) }
 }
 
 function Save-CCSession {
@@ -717,7 +737,7 @@ function Get-CCSessions {
         if (-not (Test-Path -LiteralPath $file)) { continue }
         try { $elenco += Read-CCSessionFile -Path $file }
         catch {
-            if ($null -ne $Avvisi) { $null = $Avvisi.Add("Sessione illeggibile: $($cartella.Name) ($($_.Exception.Message))") }
+            if ($null -ne $Avvisi) { $null = $Avvisi.Add((Get-CCTesto -Chiave 'store.sessioneIlleggibile' -Valori @{ nome = [string]$cartella.Name; errore = [string]$_.Exception.Message })) }
         }
     }
     @($elenco | Sort-Object -Property @{ Expression = { [string]$_.creata }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true })
@@ -752,7 +772,7 @@ function Assert-CCUsciteScrivibili {
     if (Test-CCAdmin) {
         $base = Get-CCDataDir -WarningAction SilentlyContinue
         if (-not ($script:CCRadiciProtette.ContainsKey($base) -and $script:CCRadiciProtette[$base])) {
-            throw "cartella dati non protetta: nessuna uscita scritta ($base)"
+            throw (Get-CCTesto -Chiave 'store.usciteNonProtette' -Valori @{ percorso = $base })
         }
     }
 }
@@ -763,10 +783,10 @@ function Assert-CCUsciteScrivibili {
 function Write-CCUscitaFile {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Json)
-    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    if (-not (Test-CCUscitaId -Id $Id)) { throw (Get-CCTesto -Chiave 'comune.outNonValido') }
     Assert-CCUsciteScrivibili
     $dir = Get-CCCartellaUscite
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw (Get-CCTesto -Chiave 'comune.usciteNonDisponibile' -Valori @{ percorso = $dir }) }
     $limite = (Get-Date).AddHours(-1)
     $limiteContinua = (Get-Date).AddHours(-24)
     foreach ($vecchio in @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue)) {
@@ -786,9 +806,9 @@ function Write-CCUscitaFile {
 function Import-CCLicenza {
     [CmdletBinding()]
     param([string]$Percorso, [string]$Nome = 'tecnico.lic')
-    if (@('tecnico.lic', 'casa.lic') -cnotcontains $Nome) { throw "Nome di licenza non valido: '$Nome' (usare tecnico.lic o casa.lic)." }
-    if ([string]::IsNullOrWhiteSpace($Percorso)) { throw 'Manca -Licenza.' }
-    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "File di licenza non trovato: $Percorso" }
+    if (@('tecnico.lic', 'casa.lic') -cnotcontains $Nome) { throw (Get-CCTesto -Chiave 'store.licenza.nomeNonValido' -Valori @{ nome = $Nome }) }
+    if ([string]::IsNullOrWhiteSpace($Percorso)) { throw (Get-CCTesto -Chiave 'store.licenza.manca') }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw (Get-CCTesto -Chiave 'store.licenza.nonTrovata' -Valori @{ percorso = $Percorso }) }
     $massimo = 16384
     $byte = New-Object byte[] ($massimo + 1)
     $letti = 0
@@ -801,7 +821,7 @@ function Import-CCLicenza {
         }
     }
     finally { $flusso.Dispose() }
-    if ($letti -gt $massimo) { throw "File di licenza troppo grande (massimo $massimo byte)." }
+    if ($letti -gt $massimo) { throw (Get-CCTesto -Chiave 'store.licenza.troppoGrande' -Valori @{ massimo = $massimo }) }
     $contenuto = New-Object byte[] $letti
     [System.Array]::Copy($byte, $contenuto, $letti)
     $json = $null
@@ -809,21 +829,21 @@ function Import-CCLicenza {
         $testo = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($contenuto).TrimStart([char]0xFEFF)
         $json = ConvertFrom-Json -InputObject $testo
     }
-    catch { throw 'File di licenza non valido: non e'' JSON.' }
+    catch { throw (Get-CCTesto -Chiave 'store.licenza.nonJson') }
     # Solo un oggetto: PowerShell 7 scompone un array di un elemento nell'elemento stesso.
-    if (-not $testo.TrimStart().StartsWith('{')) { throw 'File di licenza non valido: non e'' un oggetto JSON.' }
-    if ($null -eq $json -or $json -isnot [System.Management.Automation.PSCustomObject]) { throw 'File di licenza non valido: non e'' un oggetto JSON.' }
+    if (-not $testo.TrimStart().StartsWith('{')) { throw (Get-CCTesto -Chiave 'store.licenza.nonOggetto') }
+    if ($null -eq $json -or $json -isnot [System.Management.Automation.PSCustomObject]) { throw (Get-CCTesto -Chiave 'store.licenza.nonOggetto') }
     # formato: un intero (Int32 in PowerShell 5.1, Int64 in 7) uguale a 1; mai testo, decimali o booleani.
     $f = $json.PSObject.Properties['formato']
     $intero = ($null -ne $f) -and (($f.Value -is [int]) -or ($f.Value -is [long]))
-    if (-not $intero -or [long]$f.Value -ne 1) { throw 'File di licenza non valido: il formato deve essere il numero 1.' }
+    if (-not $intero -or [long]$f.Value -ne 1) { throw (Get-CCTesto -Chiave 'store.licenza.formato') }
     foreach ($chiave in 'licenza', 'firma') {
         $p = $json.PSObject.Properties[$chiave]
-        if ($null -eq $p -or $p.Value -isnot [string]) { throw "File di licenza non valido: manca la chiave di testo '$chiave'." }
+        if ($null -eq $p -or $p.Value -isnot [string]) { throw (Get-CCTesto -Chiave 'store.licenza.chiaveMancante' -Valori @{ chiave = $chiave }) }
     }
     Assert-CCDataDirProtetta
     $dir = Get-CCCartellaLicenze
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella licenze non disponibile: $dir" }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw (Get-CCTesto -Chiave 'store.licenza.cartellaNonDisponibile' -Valori @{ percorso = $dir }) }
     $destinazione = Join-Path $dir $Nome
     $tmp = $destinazione + '.tmp'
     [System.IO.File]::WriteAllBytes($tmp, $contenuto)

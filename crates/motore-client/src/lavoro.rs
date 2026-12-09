@@ -17,6 +17,10 @@ pub struct Avanzamento {
     pub totale: u32,
     pub titolo: String,
     pub tipo: String,
+    /// Il nome del programma in disinstallazione (solo con `tipo` "disinstalla"): il
+    /// titolo e' gia' tradotto, il nome no. Assente negli avanzamenti dei motori vecchi.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nome: Option<String>,
 }
 
 /// Il file di avanzamento piu' grande che si legge (quello del motore sta ben sotto).
@@ -117,6 +121,9 @@ fn in_regola(a: &Avanzamento) -> bool {
     fase && a.totale <= TOTALE_MAX
         && a.titolo.chars().count() <= TITOLO_MAX
         && (a.tipo.is_empty() || tipo_valido(&a.tipo))
+        && a.nome
+            .as_ref()
+            .is_none_or(|n| n.chars().count() <= TITOLO_MAX)
 }
 
 /// Legge l'avanzamento del lavoro `id`. Un file mancante, a meta', troppo grande, che non e' un
@@ -209,8 +216,28 @@ mod test {
                 totale: 8,
                 titolo: "Disinstalla Foo".into(),
                 tipo: "disinstalla".into(),
+                // Un motore vecchio non scrive il nome: resta None.
+                nome: None,
             })
         );
+    }
+
+    #[test]
+    fn avanzamento_con_nome_letto_e_serializzato() {
+        let d = dati();
+        scrivi_avanzamento(
+            d.path(),
+            br#"{"fase":"modifica","indice":3,"totale":8,"titolo":"Disinstalla Foo","tipo":"disinstalla","nome":"Foo"}"#,
+        );
+        let a = leggi_avanzamento(d.path(), ID).unwrap().unwrap();
+        assert_eq!(a.nome.as_deref(), Some("Foo"));
+        // Verso l'interfaccia il nome viaggia; senza nome il campo non c'e' proprio.
+        assert_eq!(serde_json::to_value(&a).unwrap()["nome"], "Foo");
+        let senza = Avanzamento {
+            nome: None,
+            ..a
+        };
+        assert!(serde_json::to_value(&senza).unwrap().get("nome").is_none());
     }
 
     #[test]
@@ -270,6 +297,9 @@ mod test {
             r#"{"fase":"modifica","indice":1,"totale":8,"titolo":"A","tipo":"Disinstalla"}"#
                 .to_string(),
             format!(r#"{{"fase":"modifica","indice":1,"totale":8,"titolo":"{lungo}","tipo":""}}"#),
+            format!(
+                r#"{{"fase":"modifica","indice":1,"totale":8,"titolo":"A","tipo":"disinstalla","nome":"{lungo}"}}"#
+            ),
             r#"{"fase":"modifica","indice":1,"totale":8,"titolo":"A"}"#.to_string(),
             r#"[1,2,3]"#.to_string(),
         ];

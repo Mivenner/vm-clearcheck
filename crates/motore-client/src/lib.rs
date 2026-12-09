@@ -66,6 +66,27 @@ impl fmt::Display for ErroreMotore {
     }
 }
 
+impl ErroreMotore {
+    /// Il codice stabile dell'errore, se ce l'ha: l'interfaccia lo riconosce senza
+    /// confrontare il testo (che cambia con la lingua). `None` per gli errori che
+    /// l'interfaccia mostra soltanto.
+    pub fn codice(&self) -> Option<&'static str> {
+        match self {
+            ErroreMotore::UacRifiutato => Some("uac_rifiutato"),
+            _ => None,
+        }
+    }
+
+    /// Il testo per l'interfaccia: con il codice davanti (`codice::testo`) quando
+    /// l'errore ne ha uno, altrimenti il solo testo italiano.
+    pub fn testo_con_codice(&self) -> String {
+        match self.codice() {
+            Some(codice) => format!("{codice}::{self}"),
+            None => self.to_string(),
+        }
+    }
+}
+
 impl std::error::Error for ErroreMotore {}
 
 #[cfg(test)]
@@ -73,10 +94,23 @@ mod test {
     use super::*;
 
     #[test]
-    fn uac_rifiutato_testo_esatto() {
+    fn uac_rifiutato_codice_e_testo() {
+        // Il Display resta il testo italiano di sempre; all'interfaccia viaggia con
+        // il codice davanti, cosi' la riconosce in ogni lingua.
         assert_eq!(
             ErroreMotore::UacRifiutato.to_string(),
             "Serve il permesso di amministratore: nessuna modifica fatta."
+        );
+        assert_eq!(ErroreMotore::UacRifiutato.codice(), Some("uac_rifiutato"));
+        assert_eq!(
+            ErroreMotore::UacRifiutato.testo_con_codice(),
+            "uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta."
+        );
+        // Gli altri errori non hanno codice: il testo resta com'e'.
+        assert_eq!(ErroreMotore::UscitaMancante.codice(), None);
+        assert_eq!(
+            ErroreMotore::UscitaMancante.testo_con_codice(),
+            ErroreMotore::UscitaMancante.to_string()
         );
     }
 

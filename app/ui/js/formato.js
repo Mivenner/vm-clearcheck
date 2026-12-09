@@ -31,6 +31,14 @@ export function data(iso) {
   return `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} ${due(d.getHours())}:${due(d.getMinutes())}`;
 }
 
+// `AAAA-MM-GG` diventa `GG/MM/AAAA`; un testo diverso resta com'e' (come `data_italiana`
+// in Rust, per i motivi di licenza a codici).
+export function dataItaliana(iso) {
+  const testo = iso == null ? '' : String(iso);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(testo);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : testo;
+}
+
 // Solo la data di un testo ISO (es. la scadenza della licenza), senza passare dal fuso orario.
 export function giorno(iso) {
   if (iso == null || iso === '') return '-';

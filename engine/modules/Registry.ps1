@@ -38,7 +38,7 @@ function Test-CCRegistroEliminabile {
 function Assert-CCRegistroEliminabile {
     param($Parametri)
     if ($null -eq $Parametri -or -not (Test-CCRegistroEliminabile -Radice ([string]$Parametri.radice) -Percorso ([string]$Parametri.percorso) -Valore ([string]$Parametri.valore))) {
-        throw ('voce di registro non ammessa: ' + [string]$Parametri.radice + '\' + [string]$Parametri.percorso + ' ' + [string]$Parametri.valore)
+        throw (Get-CCTesto -Chiave 'registro.voceNonAmmessa' -Valori @{ radice = [string]$Parametri.radice; percorso = [string]$Parametri.percorso; valore = [string]$Parametri.valore })
     }
 }
 
@@ -61,7 +61,7 @@ function ConvertTo-CCRegCopiaValore {
         'QWord' { $d = [long]$dato }
         'MultiString' { $d = @([string[]]$dato) }
         'Binary' { $d = [Convert]::ToBase64String([byte[]]$dato) }
-        default { throw "tipo di valore non gestito ($tipo) in '$Nome': la voce non si elimina" }
+        default { throw (Get-CCTesto -Chiave 'registro.tipoNonGestito' -Valori @{ tipo = [string]$tipo; nome = $Nome }) }
     }
     [pscustomobject][ordered]@{ sotto = $Sotto; nome = $Nome; tipo = [string]$tipo; dati = $d }
 }
@@ -75,7 +75,7 @@ function ConvertFrom-CCRegCopiaDato {
         'QWord' { return , [long]$Copia.dati }
         'MultiString' { return , [string[]]@($Copia.dati | ForEach-Object { [string]$_ }) }
         'Binary' { return , [byte[]][Convert]::FromBase64String([string]$Copia.dati) }
-        default { throw "tipo di valore non ammesso nella copia: $($Copia.tipo)" }
+        default { throw (Get-CCTesto -Chiave 'registro.tipoNonAmmesso' -Valori @{ tipo = [string]$Copia.tipo }) }
     }
 }
 
@@ -91,14 +91,14 @@ function Get-CCRegCopiaChiave {
         $sotto = $c[0]; $k = $c[1]; $livello = $c[2]
         foreach ($n in $k.GetValueNames()) {
             $null = $valori.Add((ConvertTo-CCRegCopiaValore -Chiave $k -Nome $n -Sotto $sotto))
-            if ($valori.Count -gt $script:CCRegCopiaMaxValori) { throw 'chiave troppo grande per una copia sicura: la voce non si elimina' }
+            if ($valori.Count -gt $script:CCRegCopiaMaxValori) { throw (Get-CCTesto -Chiave 'registro.chiaveTroppoGrande') }
         }
         foreach ($s in $k.GetSubKeyNames()) {
-            if ($livello + 1 -gt $script:CCRegCopiaMaxProfondita) { throw 'chiave troppo profonda per una copia sicura: la voce non si elimina' }
+            if ($livello + 1 -gt $script:CCRegCopiaMaxProfondita) { throw (Get-CCTesto -Chiave 'registro.chiaveTroppoProfonda') }
             $rel = if ($sotto) { $sotto + '\' + $s } else { $s }
             $null = $chiavi.Add($rel)
             $figlia = $k.OpenSubKey($s)
-            if ($null -eq $figlia) { throw "sottochiave non leggibile ($rel): la voce non si elimina" }
+            if ($null -eq $figlia) { throw (Get-CCTesto -Chiave 'registro.sottochiaveNonLeggibile' -Valori @{ sottochiave = $rel }) }
             $coda.Enqueue(@($rel, $figlia, ($livello + 1)))
         }
         if ($livello -gt 0) { $k.Dispose() }
@@ -111,12 +111,12 @@ function Restore-CCRegCopiaChiave {
     $principale = $Base.CreateSubKey($Percorso, $true)
     try {
         foreach ($rel in @($Copia.chiavi)) {
-            if ([string]$rel -match '(^\\|\\\\|\.\.)') { throw "sottochiave non valida nella copia: $rel" }
+            if ([string]$rel -match '(^\\|\\\\|\.\.)') { throw (Get-CCTesto -Chiave 'registro.sottochiaveNonValida' -Valori @{ sottochiave = [string]$rel }) }
             $null = $principale.CreateSubKey([string]$rel, $true)
         }
         foreach ($v in @($Copia.valori)) {
             $sotto = [string]$v.sotto
-            if ($sotto -match '(^\\|\\\\|\.\.)') { throw "sottochiave non valida nella copia: $sotto" }
+            if ($sotto -match '(^\\|\\\\|\.\.)') { throw (Get-CCTesto -Chiave 'registro.sottochiaveNonValida' -Valori @{ sottochiave = $sotto }) }
             $k = if ($sotto) { $principale.CreateSubKey($sotto, $true) } else { $principale }
             $k.SetValue([string]$v.nome, (ConvertFrom-CCRegCopiaDato -Copia $v), [Microsoft.Win32.RegistryValueKind]([string]$v.tipo))
         }
@@ -173,17 +173,17 @@ Register-CCExecutor -Tipo 'registro-elimina' -Reversibile $true `
         try {
             if ([string]$p.valore) {
                 # La copia vale solo per il suo valore: un file di sessione modificato non scrive altrove.
-                if ([string]$Stato.nome -ne [string]$p.valore -or [string]$Stato.sotto) { throw 'la copia non corrisponde alla voce' }
+                if ([string]$Stato.nome -ne [string]$p.valore -or [string]$Stato.sotto) { throw (Get-CCTesto -Chiave 'registro.copiaNonCorrisponde') }
                 $k = $base.CreateSubKey([string]$p.percorso, $true)
                 try {
-                    if (@($k.GetValueNames()) -contains [string]$p.valore) { throw "il valore '$($p.valore)' c'e' di nuovo: non lo sovrascrivo" }
+                    if (@($k.GetValueNames()) -contains [string]$p.valore) { throw (Get-CCTesto -Chiave 'registro.valoreDiNuovo' -Valori @{ valore = [string]$p.valore }) }
                     $k.SetValue([string]$p.valore, (ConvertFrom-CCRegCopiaDato -Copia $Stato), [Microsoft.Win32.RegistryValueKind]([string]$Stato.tipo))
                 }
                 finally { $k.Dispose() }
                 return
             }
             $esistente = $base.OpenSubKey([string]$p.percorso)
-            if ($null -ne $esistente) { $esistente.Dispose(); throw "la chiave c'e' di nuovo (programma reinstallato?): non la sovrascrivo" }
+            if ($null -ne $esistente) { $esistente.Dispose(); throw (Get-CCTesto -Chiave 'registro.chiaveDiNuovo') }
             Restore-CCRegCopiaChiave -Base $base -Percorso ([string]$p.percorso) -Copia $Stato
         }
         finally { $base.Dispose() }
@@ -289,8 +289,8 @@ function Get-CCRegistroSegnalazioni {
             'avvio' {
                 $dato = [string]$v.comando
                 $file = Get-CCPercorsoDaComando -Comando $dato
-                if ($file -and (& $mancante $file)) { $motivo = "Parte all'avvio un programma che non c'e' piu': $file" }
-                elseif ($dato -match $script:CCAvvioSospettaRx) { $motivo = "Comando sospetto all'avvio (script nascosti, download o modifiche alla rete): controlla prima di eliminarlo."; $sospetta = $true }
+                if ($file -and (& $mancante $file)) { $motivo = Get-CCTesto -Chiave 'registro.motivo.avvioMancante' -Valori @{ file = $file } }
+                elseif ($dato -match $script:CCAvvioSospettaRx) { $motivo = Get-CCTesto -Chiave 'registro.motivo.avvioSospetto'; $sospetta = $true }
             }
             'disinstalla' {
                 # Orfana solo se mancano sia la cartella sia il programma di disinstallazione (le MSI usano
@@ -298,12 +298,12 @@ function Get-CCRegistroSegnalazioni {
                 $dato = [string]$v.cartella
                 $dis = Get-CCPercorsoDaComando -Comando ([string]$v.disinstalla)
                 if ($dato -and $dis -and (& $mancante $dato) -and (& $mancante $dis)) {
-                    $motivo = "Il programma risulta installato, ma la sua cartella e il programma di disinstallazione non ci sono piu': $dato"
+                    $motivo = Get-CCTesto -Chiave 'registro.motivo.disinstallaOrfana' -Valori @{ cartella = $dato }
                 }
             }
             'percorsi-app' {
                 $dato = [string]$v.comando
-                if ($dato -and (& $mancante $dato)) { $motivo = "Il percorso del programma non esiste piu': $dato" }
+                if ($dato -and (& $mancante $dato)) { $motivo = Get-CCTesto -Chiave 'registro.motivo.percorsoMancante' -Valori @{ percorso = $dato } }
             }
         }
         if (-not $motivo) { continue }
@@ -328,10 +328,10 @@ function New-CCRegistroAzioni {
     param([object[]]$Segnalazioni)
     if (-not $PSBoundParameters.ContainsKey('Segnalazioni')) { $Segnalazioni = @(Get-CCRegistroSegnalazioni) }
     foreach ($s in @($Segnalazioni)) {
-        $titolo = if ($s.sospetta) { "Elimina la voce sospetta all'avvio: $($s.nome)" } else { "Elimina la voce orfana: $($s.nome)" }
+        $titolo = if ($s.sospetta) { Get-CCTesto -Chiave 'registro.azione.titoloSospetta' -Valori @{ nome = [string]$s.nome } } else { Get-CCTesto -Chiave 'registro.azione.titoloOrfana' -Valori @{ nome = [string]$s.nome } }
         [pscustomobject]@{
             id = [string]$s.id; modulo = 'registro'; titolo = $titolo
-            spiegazione = ([string]$s.motivo + ' Prima di eliminarla ne salvo una copia: si rimette dallo Storico.')
+            spiegazione = (Get-CCTesto -Chiave 'registro.azione.spiegazione' -Valori @{ motivo = [string]$s.motivo })
             livello = 'avanzata'; tipo = 'registro-elimina'
             parametri = [pscustomobject]@{ radice = [string]$s.radice; percorso = [string]$s.percorso; valore = [string]$s.valore }
             bloccata_da = @(); sintomi = @(); riavvio = $false

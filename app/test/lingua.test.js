@@ -19,6 +19,26 @@ describe('lingua', () => {
     expect(t('avvio.conferma', { n: 4 })).toContain('4 voci');
   });
 
+  it('testi_dei_codici_identici_a_prima', () => {
+    // I testi composti dai codici (UAC, motivi di licenza, Ferma) in italiano sono
+    // gli stessi che Rust e il motore producevano prima dei codici.
+    expect(t('errori.uacRifiutato')).toBe('Serve il permesso di amministratore: nessuna modifica fatta.');
+    expect(t('apply.fermatoDaTe')).toBe('Fermato da te');
+    expect(t('licenza.motivo.scaduta', { data: '04/12/2026' })).toBe('Licenza scaduta il 04/12/2026.');
+    expect(t('licenza.motivo.nonAncoraValida', { data: '07/12/2026' })).toBe('Licenza non ancora valida: valida dal 07/12/2026.');
+    expect(t('licenza.motivo.tecnicoScadutaCasa', { data: '01/01/2025' }))
+      .toBe("La licenza Tecnico e' scaduta il 01/01/2025: ora e' attiva la licenza Casa.");
+    expect(t('licenza.motivo.tecnicoNonValidaCasa'))
+      .toBe("La licenza Tecnico non e' valida: ora e' attiva la licenza Casa.");
+    expect(t('licenza.motivo.firma')).toBe('Firma della licenza non valida.');
+    expect(t('licenza.motivo.formato', { dettaglio: 'contenuto illeggibile' }))
+      .toBe('File di licenza non valido: contenuto illeggibile.');
+    expect(t('licenza.motivo.chiaveMancante'))
+      .toBe('Questa versione non contiene la chiave pubblica per verificare le licenze.');
+    expect(t('licenza.motivo.troppoGrande')).toBe('File di licenza troppo grande.');
+    expect(t('licenza.motivo.nessuna')).toBe('Nessuna licenza tecnico trovata.');
+  });
+
   it('chiave_mancante_restituisce_la_chiave', () => {
     expect(t('chiave.che.non.esiste')).toBe('chiave.che.non.esiste');
   });

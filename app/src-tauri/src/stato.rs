@@ -1,14 +1,12 @@
 //! Lo stato dell'app che vede l'interfaccia: livello (Gratis, Casa o Tecnico), modalita' e licenza.
 
-use licenza::{livello_di, EsitoRicerca, Livello};
+use licenza::{livello_di, EsitoRicerca, Livello, MotivoLicenza};
 use motore_client::{Contesto, Modalita};
 use serde::Serialize;
 
 /// La versione dell'app: una sola fonte, `version` di `app/src-tauri/Cargo.toml`. Un test controlla
 /// che `tauri.conf.json`, `package.json` e `package-lock.json` dicano lo stesso numero.
 pub const VERSIONE: &str = env!("CARGO_PKG_VERSION");
-
-const NESSUNA_LICENZA: &str = "Nessuna licenza tecnico trovata.";
 
 /// Il tecnico preso dalla licenza valida.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,7 +29,8 @@ pub struct StatoApp {
     pub intestatario: Option<Tecnico>,
     /// I due indirizzi del negozio sono compilati: l'interfaccia puo' mostrare i pulsanti di acquisto.
     pub negozio: bool,
-    pub motivo_licenza: Option<String>,
+    /// Perche' la licenza non e' attiva, in codici: l'interfaccia compone il testo.
+    pub motivo_licenza: Option<MotivoLicenza>,
     pub versione: &'static str,
     /// Versione portatile (c'e' il file `portatile` accanto all'exe).
     pub portatile: bool,
@@ -49,14 +48,17 @@ impl StatoApp {
             ("tecnico", Some(t)) => Contesto {
                 modalita: Modalita::Tecnico,
                 tecnico: Some(t.nome.clone()),
+                lingua: "it".into(),
             },
             ("casa", _) => Contesto {
                 modalita: Modalita::Casa,
                 tecnico: None,
+                lingua: "it".into(),
             },
             _ => Contesto {
                 modalita: Modalita::Cliente,
                 tecnico: None,
+                lingua: "it".into(),
             },
         }
     }
@@ -93,7 +95,7 @@ pub fn stato_da(esito: EsitoRicerca) -> StatoApp {
             tecnico: None,
             intestatario: None,
             negozio: false,
-            motivo_licenza: Some(esito.motivo.unwrap_or_else(|| NESSUNA_LICENZA.to_string())),
+            motivo_licenza: Some(esito.motivo.unwrap_or_else(MotivoLicenza::nessuna)),
             versione: VERSIONE,
             portatile: false,
             aggiornamenti_disponibili: false,
@@ -139,17 +141,20 @@ mod test {
     fn senza_licenza_cliente_con_motivo() {
         let s = stato_da(EsitoRicerca {
             licenza: None,
-            motivo: Some("Nessuna licenza tecnico trovata.".into()),
+            motivo: Some(MotivoLicenza::nessuna()),
         });
         assert_eq!(s.modalita, "cliente");
         assert_eq!(s.tecnico, None);
-        assert_eq!(
-            s.motivo_licenza.as_deref(),
-            Some("Nessuna licenza tecnico trovata.")
-        );
+        assert_eq!(s.motivo_licenza, Some(MotivoLicenza::nessuna()));
         assert_eq!(s.versione, VERSIONE);
         assert_eq!(s.contesto().modalita, Modalita::Cliente);
         assert_eq!(s.contesto().tecnico, None);
+        assert_eq!(s.contesto().lingua, "it");
+        // La forma JSON che legge l'interfaccia: un oggetto {codice, data, dettaglio}.
+        assert_eq!(
+            serde_json::to_value(&s).unwrap()["motivo_licenza"],
+            serde_json::json!({"codice": "nessuna", "data": null, "dettaglio": null})
+        );
     }
 
     #[test]
@@ -222,15 +227,31 @@ mod test {
     }
 
     #[test]
-    fn motivo_chiave_mancante_in_italiano() {
+    fn motivo_chiave_mancante_a_codice() {
         let s = stato_da(EsitoRicerca {
             licenza: None,
-            motivo: Some(ErroreLicenza::ChiaveMancante.to_string()),
+            motivo: Some(ErroreLicenza::ChiaveMancante.motivo()),
         });
         assert_eq!(s.modalita, "cliente");
         assert_eq!(
-            s.motivo_licenza.as_deref(),
-            Some("Questa versione non contiene la chiave pubblica per verificare le licenze.")
+            s.motivo_licenza,
+            Some(MotivoLicenza {
+                codice: "chiave_mancante".into(),
+                data: None,
+                dettaglio: None,
+            })
+        );
+    }
+
+    #[test]
+    fn motivo_scaduta_con_data_iso_in_json() {
+        let s = stato_da(EsitoRicerca {
+            licenza: None,
+            motivo: Some(ErroreLicenza::Scaduta("2026-12-04".into()).motivo()),
+        });
+        assert_eq!(
+            serde_json::to_value(&s).unwrap()["motivo_licenza"],
+            serde_json::json!({"codice": "scaduta", "data": "2026-12-04", "dettaglio": null})
         );
     }
 
@@ -241,10 +262,7 @@ mod test {
             motivo: None,
         });
         assert_eq!(s.modalita, "cliente");
-        assert_eq!(
-            s.motivo_licenza.as_deref(),
-            Some("Nessuna licenza tecnico trovata.")
-        );
+        assert_eq!(s.motivo_licenza, Some(MotivoLicenza::nessuna()));
     }
 
     fn licenza_con(permessi: &[&str]) -> EsitoRicerca {

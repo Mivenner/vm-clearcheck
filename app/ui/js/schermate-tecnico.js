@@ -116,9 +116,11 @@ export function colonneRisultati() {
 }
 
 // I consigli sul disco e sull'avvio portano alla schermata che li sistema; il resto (SSD, RAM) e' hardware.
+// Il disco quasi pieno si riconosce dal codice della voce: le voci dei consigli arrivano
+// fresche dal motore a ogni apertura, non si ricaricano da versioni vecchie.
 function disegnaConsigli(dati, ctx) {
   const voci = elenco(dati);
-  const disco = voci.some((v) => /disco quasi pieno|spazio/i.test(`${v.titolo} ${v.messaggio}`));
+  const disco = voci.some((v) => v.codice === 'disco_quasi_pieno');
   return el('div', {},
     tabella(colonneRisultati().filter((c) => c.campo !== 'categoria'), voci),
     el('div', { class: 'azioni' },

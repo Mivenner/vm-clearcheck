@@ -89,7 +89,7 @@ describe('storico', () => {
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
     bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
-    expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
+    expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', lingua: 'it', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
     await vi.waitFor(() => expect(chiamate('sessioni')).toHaveLength(2));
     await vi.waitFor(() => expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('annullata'));
     expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('Niente suggerimenti nel menu Start');
@@ -103,7 +103,7 @@ describe('storico', () => {
     bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     const r = chiamate('ripristina')[0];
-    expect(r).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2' });
+    expect(r).toEqual({ tipo: 'ripristina', lingua: 'it', sessione: '20261205-102030-a1b2' });
     expect('voce' in r).toBe(false);
   });
 

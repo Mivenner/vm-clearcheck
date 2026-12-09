@@ -12,8 +12,8 @@ import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import { pannelloApplica } from './avanzamento.js';
 
-// Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
-export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
+// Il rifiuto dell'UAC arriva da Rust con il codice `uac_rifiutato` (vedi api.js): si
+// riconosce dal codice, mai dal testo, che cambia con la lingua.
 // L'opzione "Internet e' lento o si interrompe" di engine/catalog/domande.json.
 export const SINTOMO_INTERNET = 'internet';
 
@@ -97,19 +97,46 @@ export const ancoraSu = (ctx, passo) => ctx.flusso.stato.passo === passo;
 
 // ---------------------------------------------------------------- pezzi comuni ----------------------------------
 
-export function erroriDi(busta) {
-  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
-  return errori.length ? errori : [t('cliente.motoreInatteso')];
+// Un errore del motore puo' portare il codice davanti (`codice::testo`): si stacca dal
+// testo da mostrare e viaggia a parte, per decidere dal codice e non dal testo.
+const CON_CODICE = /^([a-z_]+)::([\s\S]*)$/;
+
+function separaCodice(testo) {
+  const m = CON_CODICE.exec(testo);
+  return m ? { codice: m[1], testo: m[2] } : { codice: undefined, testo };
 }
 
-// Chiama il motore e restituisce { ok, dati, avvisi } oppure { ok:false, errori } senza mai lanciare.
+// Il testo da mostrare per un errore: per l'UAC rifiutato e' quello dell'interfaccia
+// nella lingua attiva, non il testo italiano di Rust.
+function testoErrore(codice, testo) {
+  return codice === 'uac_rifiutato' ? t('errori.uacRifiutato') : testo;
+}
+
+export function erroriDi(busta) {
+  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
+  return errori.length
+    ? errori.map((e) => { const s = separaCodice(e); return testoErrore(s.codice, s.testo); })
+    : [t('cliente.motoreInatteso')];
+}
+
+// Il primo codice tra gli errori di una busta, se ce n'e' uno.
+function codiceDi(busta) {
+  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
+  for (const e of errori) {
+    const { codice } = separaCodice(e);
+    if (codice) return codice;
+  }
+  return undefined;
+}
+
+// Chiama il motore e restituisce { ok, dati, avvisi } oppure { ok:false, errori, codice } senza mai lanciare.
 export async function chiedi(richiesta) {
   try {
     const b = await motore(richiesta);
     if (b?.ok) return { ok: true, dati: b.dati, avvisi: Array.isArray(b.avvisi) ? b.avvisi.map(String) : [] };
-    return { ok: false, errori: erroriDi(b) };
+    return { ok: false, errori: erroriDi(b), codice: codiceDi(b) };
   } catch (e) {
-    return { ok: false, errori: [e.message] };
+    return { ok: false, errori: [testoErrore(e?.codice, e.message)], codice: e?.codice };
   }
 }
 
@@ -545,7 +572,7 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true, appli
   const misura = d.misuraPrima ?? d.punteggioPrima?.misura;
   if (misura && typeof misura === 'object' && !Array.isArray(misura)) richiesta.misura_prima = misura;
   const r = await chiedi(richiesta);
-  if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
+  if (!r.ok) return { ok: false, uac: r.codice === 'uac_rifiutato', errori: r.errori };
   d.sessione = r.dati;
   d.avvisiApplica = r.avvisi;
   applicata();
@@ -626,7 +653,11 @@ function schermataPrimaDopo(ctx) {
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
   // Le modifiche non partite per Ferma non sono fallite: hanno il loro elenco.
-  const fermata = (v) => v.esito === 'saltato' && v.errore === 'Fermato da te';
+  // Si riconoscono dal codice `fermato_da_te`; le sessioni salvate da versioni vecchie
+  // non hanno il codice e si riconoscono dal testo di allora (ripiego legacy, che vale
+  // finche' `apply.fermatoDaTe` in it.json resta quel testo).
+  const fermata = (v) => v.esito === 'saltato'
+    && (v.codice === 'fermato_da_te' || (!v.codice && v.errore === t('apply.fermatoDaTe')));
   const fermate = (sessione.voci ?? []).filter(fermata);
   const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto' && !fermata(v));
   const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, t('primadopo.numeriPrima')))

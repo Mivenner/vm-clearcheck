@@ -3,7 +3,9 @@
 //! Convenzione degli errori (vale per tutti i comandi, `api.js` deve seguirla): ogni comando
 //! restituisce `Result<T, String>`. Se va bene la promessa di `invoke` si risolve con `T` in
 //! JSON; se va male la promessa viene **rifiutata** con il messaggio in italiano (una stringa,
-//! per il motore il Display di `ErroreMotore`). Non c'e' quindi un oggetto `{ errore }` nelle
+//! per il motore il Display di `ErroreMotore`). Gli errori con un codice stabile lo portano
+//! davanti al testo (`codice::testo`, es. `uac_rifiutato::...`): `api.js` lo stacca e lo mette
+//! in `Error.codice`, cosi' l'interfaccia riconosce l'errore in ogni lingua. Non c'e' quindi un oggetto `{ errore }` nelle
 //! risposte: un errore e' sempre una promessa rifiutata con un testo. Una busta del motore con
 //! `ok: false` invece non e' un errore del comando: arriva come risposta normale.
 //!
@@ -205,7 +207,9 @@ pub async fn motore(
 ) -> Result<Busta, String> {
     let lavoro = LavoroApplica::clone(&lavoro);
     let stato = licenza.leggi();
-    let contesto = stato.contesto();
+    let mut contesto = stato.contesto();
+    // La lingua attiva dell'interfaccia viaggia con la richiesta: i testi del motore la seguono.
+    contesto.lingua = lingua_dalla_richiesta(&richiesta);
     let livello = stato.livello;
     let portatile = stato.portatile;
     let script = script_motore(&app)?;
@@ -398,7 +402,8 @@ pub(crate) fn esegui_bloccante(
         None => motore_client::esegui_richiesta(&esecutore, r, c),
     }
     .map(|esito| esito.busta)
-    .map_err(|e| e.to_string())
+    // Con il codice davanti (`uac_rifiutato::...`) quando l'errore ne ha uno.
+    .map_err(|e| e.testo_con_codice())
 }
 
 #[cfg(not(windows))]
@@ -409,7 +414,7 @@ fn esegui_bloccante(
     _id: Option<&str>,
 ) -> Result<Busta, String> {
     // Fuori da Windows si controllano comunque gli argomenti, poi ci si ferma.
-    motore_client::argomenti(r, c).map_err(|e| e.to_string())?;
+    motore_client::argomenti(r, c).map_err(|e| e.testo_con_codice())?;
     Err("Il motore di VM ClearCheck funziona solo su Windows.".into())
 }
 
@@ -471,6 +476,16 @@ fn consenti_motore(r: &Richiesta, livello: &str) -> Result<(), String> {
             "Questa funzione e' disponibile con {}.",
             if minimo == "casa" { "Casa" } else { "Tecnico" }
         ))
+    }
+}
+
+/// La lingua della richiesta JSON dell'interfaccia (`"lingua": "it"`): assente, non
+/// un testo o vuota vale `it`. La forma del codice la controlla `argomenti` del
+/// motore-client, che rifiuta i codici non validi.
+pub fn lingua_dalla_richiesta(v: &Value) -> String {
+    match v.get("lingua").and_then(Value::as_str).map(str::trim) {
+        Some(lingua) if !lingua.is_empty() => lingua.to_string(),
+        _ => "it".to_string(),
     }
 }
 
@@ -677,6 +692,17 @@ mod test {
     }
 
     #[test]
+    fn lingua_dalla_richiesta_assente_o_vuota_vale_it() {
+        assert_eq!(lingua_dalla_richiesta(&json!({"tipo": "misura"})), "it");
+        assert_eq!(lingua_dalla_richiesta(&json!({"lingua": ""})), "it");
+        assert_eq!(lingua_dalla_richiesta(&json!({"lingua": "  "})), "it");
+        assert_eq!(lingua_dalla_richiesta(&json!({"lingua": 3})), "it");
+        assert_eq!(lingua_dalla_richiesta(&json!("misura")), "it");
+        assert_eq!(lingua_dalla_richiesta(&json!({"lingua": "en"})), "en");
+        assert_eq!(lingua_dalla_richiesta(&json!({"lingua": "it"})), "it");
+    }
+
+    #[test]
     fn applica_con_misura_prima_la_salva_a_parte() {
         let mut salvati = Vec::new();
         let misura = json!({"data": "2026-12-05T10:00:00", "processi": 120});
@@ -841,8 +867,12 @@ mod test {
         ));
         assert_eq!(stato.livello, "casa");
         assert_eq!(
-            stato.motivo_licenza.as_deref(),
-            Some("La licenza Tecnico e' scaduta il 04/12/2026: ora e' attiva la licenza Casa.")
+            stato.motivo_licenza,
+            Some(licenza::MotivoLicenza {
+                codice: "tecnico_scaduta_casa_attiva".into(),
+                data: Some("2026-12-04".into()),
+                dettaglio: None,
+            })
         );
         assert_eq!(stato.contesto().modalita, motore_client::Modalita::Casa);
     }
@@ -1344,15 +1374,17 @@ mod test {
         let l = LavoroApplica::default();
         let lancia = |l: &LavoroApplica| -> Result<Busta, String> {
             let _fine = l.inizia(nuovo_id_lavoro())?;
-            // Come un UAC rifiutato o un motore che non risponde.
-            Err(motore_client::ErroreMotore::UacRifiutato.to_string())
+            // Come un UAC rifiutato o un motore che non risponde: all'interfaccia
+            // l'errore arriva con il codice davanti.
+            Err(motore_client::ErroreMotore::UacRifiutato.testo_con_codice())
         };
         assert!(lancia(&l).is_err());
         assert_eq!(l.id(), None);
         // Il secondo "Applica" non risponde "gia' in corso".
         assert_eq!(
             lancia(&l),
-            Err("Serve il permesso di amministratore: nessuna modifica fatta.".into())
+            Err("uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta."
+                .into())
         );
         assert_eq!(l.id(), None);
     }
