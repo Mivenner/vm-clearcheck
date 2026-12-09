@@ -113,6 +113,15 @@ Describe 'Parita del catalogo' {
             $d.PSObject.Properties.Name | Should -Not -Contain 'aiuto' -Because $d.id
             [string]$testi[[string]$d.id].testo | Should -Not -BeNullOrEmpty -Because $d.id
             [string]$testi[[string]$d.id].aiuto | Should -Not -BeNullOrEmpty -Because $d.id
+            # Anche i testi delle opzioni stanno nelle tabelle di lingua, non in domande.json.
+            $opzioniTesti = $testi[[string]$d.id].opzioni
+            foreach ($o in @($d.opzioni)) {
+                $o.PSObject.Properties.Name | Should -Not -Contain 'testo' -Because "$($d.id)/$($o.id)"
+                [string]$opzioniTesti[[string]$o.id] | Should -Not -BeNullOrEmpty -Because "$($d.id)/$($o.id)"
+            }
+            if (@($d.opzioni).Count -gt 0) {
+                @(@($d.opzioni) | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($opzioniTesti.Keys) | Sort-Object) -Because $d.id
+            }
         }
     }
 
@@ -138,6 +147,17 @@ Describe 'Parita del catalogo' {
             $en = ConvertTo-TestHashtable (Get-Content -LiteralPath $enTesti -Raw -Encoding UTF8 | ConvertFrom-Json)
             foreach ($sezione in 'azioni', 'domande', 'avvio') {
                 @(@($en[$sezione].Keys) | Sort-Object) | Should -Be @(@($script:TestiIt[$sezione].Keys) | Sort-Object) -Because $sezione
+            }
+            foreach ($id in @($script:TestiIt.domande.Keys)) {
+                $opIt = $script:TestiIt.domande[$id].opzioni
+                if ($null -ne $opIt) {
+                    $opEn = $en.domande[$id].opzioni
+                    $opEn | Should -Not -BeNullOrEmpty -Because $id
+                    @(@($opEn.Keys) | Sort-Object) | Should -Be @(@($opIt.Keys) | Sort-Object) -Because $id
+                    foreach ($opId in @($opIt.Keys)) {
+                        [string]$opEn[$opId] | Should -Not -BeNullOrEmpty -Because "$id/$opId"
+                    }
+                }
             }
         }
     }
@@ -284,6 +304,9 @@ Describe 'Fusione dei testi del catalogo' {
         foreach ($q in $d) {
             $q.testo | Should -Be ([string]$script:TestiIt.domande[[string]$q.id].testo) -Because $q.id
             $q.aiuto | Should -Be ([string]$script:TestiIt.domande[[string]$q.id].aiuto) -Because $q.id
+            foreach ($o in @($q.opzioni)) {
+                [string]$o.testo | Should -Be ([string]$script:TestiIt.domande[[string]$q.id].opzioni[[string]$o.id]) -Because "$($q.id)/$($o.id)"
+            }
         }
     }
 

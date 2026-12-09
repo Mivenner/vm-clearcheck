@@ -210,6 +210,16 @@
   "piano.titolo": "Here's what I can fix",
   "piano.tornaScelte": "Back to the choices",
   "piano.tutteAttive": "All the changes are selected: remove the ones you don't want.",
+  "pianoTecnico.aiutoPc": "Helps avoid touching what you use: printing, Bluetooth, games, remote connections.",
+  "pianoTecnico.aiutoProblemi": "Mark everything that's bothering you: the plan will start from there.",
+  "pianoTecnico.conteggioEtichette": {
+    "uno": "1 selected",
+    "altro": "{n} selected"
+  },
+  "pianoTecnico.conteggioSintomi": {
+    "uno": "1 selected",
+    "altro": "{n} selected"
+  },
   "pianoTecnico.intro": "Mark how the PC is used and what the problems are, then prepare the plan: it includes every level.",
   "pianoTecnico.legendaPc": "The PC",
   "pianoTecnico.legendaProblemi": "The problems",

@@ -210,6 +210,16 @@
   "piano.titolo": "Ecco cosa posso sistemare",
   "piano.tornaScelte": "Torna alle scelte",
   "piano.tutteAttive": "Le modifiche sono tutte attive: togli quelle che non vuoi.",
+  "pianoTecnico.aiutoPc": "Serve a non toccare ciò che usi: stampa, Bluetooth, giochi, collegamenti a distanza.",
+  "pianoTecnico.aiutoProblemi": "Segna tutto ciò che ti dà fastidio: il piano partirà da lì.",
+  "pianoTecnico.conteggioEtichette": {
+    "uno": "1 selezionata",
+    "altro": "{n} selezionate"
+  },
+  "pianoTecnico.conteggioSintomi": {
+    "uno": "1 selezionato",
+    "altro": "{n} selezionati"
+  },
   "pianoTecnico.intro": "Segna come si usa il PC e i problemi, poi prepara il piano: ci sono tutti i livelli.",
   "pianoTecnico.legendaPc": "Il PC",
   "pianoTecnico.legendaProblemi": "I problemi",

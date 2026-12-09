@@ -636,6 +636,35 @@ describe('schermate tecnico', () => {
     expect(schermo().textContent).toContain('sicura');
   });
 
+  it('piano_tecnico_domande_in_schede_con_conteggi', async () => {
+    vaiA(nuovoCtx(), 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    // Due schede con titolo interno e aiuto, niente fieldset/legend.
+    expect(schermo().querySelector('fieldset')).toBeNull();
+    const gruppi = [...schermo().querySelectorAll('.gruppo-domande')];
+    expect(gruppi).toHaveLength(2);
+    expect(gruppi[0].querySelector('h2').textContent).toBe('Il PC');
+    expect(gruppi[0].querySelector('.gruppo-aiuto').textContent).toContain('non toccare ciò che usi');
+    expect(gruppi[1].querySelector('h2').textContent).toBe('I problemi');
+    // Ogni opzione e' una riga-label con casella e testo; i conteggi partono da zero e seguono le scelte.
+    const conteggi = () => [...schermo().querySelectorAll('.gruppo-conteggio')].map((n) => n.textContent);
+    expect(conteggi()).toEqual(['0 selezionate', '0 selezionati']);
+    const riga = schermo().querySelector('label.opzione input[value="stampa"]').closest('label.opzione');
+    expect(riga.querySelector('.testo-opzione').textContent).toContain('stampante');
+    const segna = (valore) => {
+      const input = schermo().querySelector(`input[type="checkbox"][value="${valore}"]`);
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    segna('stampa');
+    expect(conteggi()).toEqual(['1 selezionata', '0 selezionati']);
+    segna('bluetooth');
+    segna('internet');
+    expect(conteggi()).toEqual(['2 selezionate', '1 selezionato']);
+    // Nessuna chiave grezza a schermo.
+    expect(schermo().textContent).not.toContain('pianoTecnico.');
+  });
+
   it("piano tecnico mostra le lunghe con l'etichetta", async () => {
     risposte.piano = busta([
       voce('prestazioni-widget', 'prestazioni', 'sicura'),

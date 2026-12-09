@@ -326,8 +326,22 @@ button.risposta[aria-pressed="true"]::before {
 .modulo input:focus-visible, .modulo select:focus-visible, .scheda input:focus-visible { border-color: var(--accento); }
 .modulo input[readonly] { color: var(--tenue); }
 .scheda input[type="number"] { width: 7em; }
-.profilo { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; padding: 10px 16px; border: 1px solid var(--bordo); border-radius: 10px; }
-.casella { display: flex; gap: 6px; align-items: center; }
+/* Domande del piano tecnico: schede con elenco allineato (redesign 2026-12-09). */
+.gruppo-domande { margin: 12px 0 20px; padding: 20px 24px 12px; background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px; }
+.gruppo-intestazione { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--bordo); }
+.gruppo-intestazione h2 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.gruppo-aiuto { margin: 4px 0 0; color: var(--tenue); font-size: 0.95rem; }
+.gruppo-conteggio { flex: none; padding: 2px 12px; border-radius: 999px; background: var(--accento-tenue); color: var(--accento); font-size: 0.85rem; font-weight: 600; }
+.elenco-opzioni { list-style: none; margin: 8px 0 4px; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 28px; }
+.elenco-opzioni > li { flex-grow: 1; flex-shrink: 1; flex-basis: 420px; min-width: 0; }
+.opzione { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; border-radius: 10px; cursor: pointer; }
+.opzione:hover { background: var(--accento-tenue); }
+.opzione:focus-within { outline: 3px solid var(--accento); outline-offset: 1px; }
+.opzione input[type="checkbox"] { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accento); cursor: pointer; }
+.opzione input[type="checkbox"]:focus-visible { outline: none; }
+.opzione .testo-opzione { flex: 1; min-width: 0; }
+.opzione:has(input:checked) { background: var(--accento-tenue); box-shadow: inset 0 0 0 1px var(--accento); }
+.opzione:has(input:checked) .testo-opzione { font-weight: 600; }
 .punteggio-riga strong { font-size: 2rem; color: var(--accento); }
 .sessione h2 { color: var(--testo); }
 .sessione .voci-storico { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0; }

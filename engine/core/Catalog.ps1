@@ -99,6 +99,24 @@ function Get-CCTestoCatalogo {
     $null
 }
 
+# Il testo di un'opzione di domanda (domande.<id>.opzioni.<opzione>): stessa catena di ripiego.
+function Get-CCTestoCatalogoOpzione {
+    param([string]$Cartella, [string]$Id, [string]$Opzione)
+    foreach ($codice in @((Get-CCLingua), 'it')) {
+        $testi = Get-CCTestiCatalogo -Cartella $Cartella -Codice $codice
+        if ($null -eq $testi) { continue }
+        $sez = $testi.PSObject.Properties['domande']
+        if ($null -eq $sez -or $null -eq $sez.Value) { continue }
+        $voce = $sez.Value.PSObject.Properties[$Id]
+        if ($null -eq $voce -or $null -eq $voce.Value) { continue }
+        $opzioni = $voce.Value.PSObject.Properties['opzioni']
+        if ($null -eq $opzioni -or $null -eq $opzioni.Value) { continue }
+        $testo = $opzioni.Value.PSObject.Properties[$Opzione]
+        if ($null -ne $testo -and $null -ne $testo.Value) { return [string]$testo.Value }
+    }
+    $null
+}
+
 function Get-CCCatalog {
     [CmdletBinding()]
     param([string]$Percorso)
@@ -316,9 +334,15 @@ function Get-CCQuestions {
         if (-not $testo) { $testo = [string]$q.id }
         $aiuto = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'domande' -Id ([string]$q.id) -Campo 'aiuto'
         if ($null -eq $aiuto) { $aiuto = [string]$q.aiuto }
+        $opzioni = @($q.opzioni | ForEach-Object {
+            $testoOpzione = Get-CCTestoCatalogoOpzione -Cartella $cartella -Id ([string]$q.id) -Opzione ([string]$_.id)
+            if ($null -eq $testoOpzione) { $testoOpzione = [string]$_.testo }
+            if (-not $testoOpzione) { $testoOpzione = [string]$_.id }
+            [pscustomobject][ordered]@{ id = [string]$_.id; testo = $testoOpzione; sintomo = $_.sintomo }
+        })
         [pscustomobject][ordered]@{
             id = [string]$q.id; testo = $testo; aiuto = $aiuto; tipo = [string]$q.tipo
-            etichetta_se_si = $q.etichetta_se_si; opzioni = @($q.opzioni); rileva = $q.rileva
+            etichetta_se_si = $q.etichetta_se_si; opzioni = $opzioni; rileva = $q.rileva
             suggerimento = $sugg
         }
     }

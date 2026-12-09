@@ -55,32 +55,26 @@
     "opzioni": [
       {
         "id": "avvio",
-        "testo": "Il computer è lento ad accendersi",
         "sintomo": "avvio"
       },
       {
         "id": "lentezza",
-        "testo": "Il computer è lento mentre lo uso",
         "sintomo": "lentezza"
       },
       {
         "id": "internet",
-        "testo": "Internet è lento o si interrompe",
         "sintomo": "internet"
       },
       {
         "id": "rumore",
-        "testo": "La ventola è rumorosa o il computer scalda",
         "sintomo": "rumore"
       },
       {
         "id": "spazio",
-        "testo": "Lo spazio sul disco è quasi finito",
         "sintomo": "spazio"
       },
       {
         "id": "popup",
-        "testo": "Compaiono messaggi e pubblicità continuamente",
         "sintomo": "popup"
       }
     ],

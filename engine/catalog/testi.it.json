@@ -288,7 +288,15 @@
     },
     "fastidi": {
       "testo": "Quali problemi noti di più?",
-      "aiuto": "Scegli tutto ciò che ti dà fastidio: partiremo da quello."
+      "aiuto": "Scegli tutto ciò che ti dà fastidio: partiremo da quello.",
+      "opzioni": {
+        "avvio": "Il computer è lento ad accendersi",
+        "lentezza": "Il computer è lento mentre lo uso",
+        "internet": "Internet è lento o si interrompe",
+        "rumore": "La ventola è rumorosa o il computer scalda",
+        "spazio": "Lo spazio sul disco è quasi finito",
+        "popup": "Compaiono messaggi e pubblicità continuamente"
+      }
     }
   },
   "avvio": {

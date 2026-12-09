@@ -446,9 +446,22 @@ function schermataRete(ctx) {
 
 // ---------------------------------------------------------------- piano completo e applica ----------------------
 
-function casella(nome, valore, etichetta, acceso) {
-  return el('label', { class: 'casella' },
-    el('input', { type: 'checkbox', name: nome, value: valore, checked: acceso }), ' ', etichetta);
+// Una domanda dell'elenco: riga intera cliccabile, casella in colonna fissa, testo allineato.
+function opzione(nome, valore, etichetta, acceso) {
+  return el('li', {}, el('label', { class: 'opzione' },
+    el('input', { type: 'checkbox', name: nome, value: valore, checked: acceso }),
+    el('span', { class: 'testo-opzione' }, etichetta)));
+}
+
+// Una scheda di domande: titolo dentro la scheda, aiuto, conteggio delle scelte e elenco allineato.
+function gruppoDomande(idTitolo, titolo, aiuto, chiaveConteggio, opzioni, conteggi) {
+  const conteggio = el('span', { class: 'gruppo-conteggio' });
+  conteggi.push({ nome: opzioni[0]?.querySelector('input')?.name, nodo: conteggio, chiave: chiaveConteggio });
+  return el('section', { class: 'gruppo-domande', 'aria-labelledby': idTitolo },
+    el('div', { class: 'gruppo-intestazione' },
+      el('div', {}, el('h2', { id: idTitolo }, titolo), el('p', { class: 'gruppo-aiuto' }, aiuto)),
+      conteggio),
+    el('ul', { class: 'elenco-opzioni' }, opzioni));
 }
 
 function schermataPianoTecnico(ctx) {
@@ -462,20 +475,29 @@ function schermataPianoTecnico(ctx) {
   function disegnaModulo(domande) {
     const etichette = new Set(d.profilo?.etichette ?? []);
     const sintomi = new Set(d.profilo?.sintomi ?? []);
-    const caselleEtichette = domande.filter((q) => q.etichetta_se_si)
-      .map((q) => casella('etichetta', q.etichetta_se_si, q.testo, etichette.has(q.etichetta_se_si)));
-    const caselleSintomi = domande.flatMap((q) => (q.opzioni ?? []).filter((o) => o.sintomo)
-      .map((o) => casella('sintomo', o.sintomo, o.testo, sintomi.has(o.sintomo))));
+    const opzioniEtichette = domande.filter((q) => q.etichetta_se_si)
+      .map((q) => opzione('etichetta', q.etichetta_se_si, q.testo, etichette.has(q.etichetta_se_si)));
+    const opzioniSintomi = domande.flatMap((q) => (q.opzioni ?? []).filter((o) => o.sintomo)
+      .map((o) => opzione('sintomo', o.sintomo, o.testo, sintomi.has(o.sintomo))));
     const scelti = (nome) => [...modulo.querySelectorAll(`input[name="${nome}"]`)].filter((c) => c.checked).map((c) => c.value);
+    const conteggi = [];
     sostituisci(modulo,
-      el('fieldset', { class: 'profilo' }, el('legend', {}, t('pianoTecnico.legendaPc')), caselleEtichette),
-      el('fieldset', { class: 'profilo' }, el('legend', {}, t('pianoTecnico.legendaProblemi')), caselleSintomi),
+      gruppoDomande('titolo-pc', t('pianoTecnico.legendaPc'), t('pianoTecnico.aiutoPc'),
+        'pianoTecnico.conteggioEtichette', opzioniEtichette, conteggi),
+      gruppoDomande('titolo-problemi', t('pianoTecnico.legendaProblemi'), t('pianoTecnico.aiutoProblemi'),
+        'pianoTecnico.conteggioSintomi', opzioniSintomi, conteggi),
       el('div', { class: 'azioni' }, bottone(t('pianoTecnico.preparaPiano'), () => {
         d.profilo = { etichette: scelti('etichetta'), sintomi: scelti('sintomo') };
         delete d.piano;
         delete d.scelte;
         mostraPiano();
       })));
+    // Il conteggio segue le scelte, scheda per scheda.
+    const aggiornaConteggi = () => conteggi.forEach(({ nome, nodo, chiave }) => {
+      nodo.textContent = t(chiave, { n: scelti(nome).length });
+    });
+    modulo.addEventListener('change', aggiornaConteggi);
+    aggiornaConteggi();
   }
 
   async function caricaDomande() {

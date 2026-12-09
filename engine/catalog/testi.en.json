@@ -288,7 +288,15 @@
     },
     "fastidi": {
       "testo": "Which problems do you notice most?",
-      "aiuto": "Choose everything that bothers you: we will start from there."
+      "aiuto": "Choose everything that bothers you: we will start from there.",
+      "opzioni": {
+        "avvio": "The computer is slow to start up",
+        "lentezza": "The computer is slow while I use it",
+        "internet": "The Internet is slow or keeps dropping",
+        "rumore": "The fan is noisy or the computer gets hot",
+        "spazio": "Disk space is almost full",
+        "popup": "Messages and ads keep popping up"
+      }
     }
   },
   "avvio": {
