@@ -68,6 +68,32 @@ describe('lingua', () => {
     impostaLingua('it');
   });
 
+  it('annulla_sdoppiato_undo_e_cancel', () => {
+    // Decisione 2026-12-09 (opzione A): «Undo» per annullare modifiche (Storico),
+    // «Cancel» per chiudere i dialoghi Procedi/Annulla. In italiano entrambi «Annulla».
+    expect(t('comune.annulla')).toBe('Annulla');
+    expect(t('comune.annullaDialogo')).toBe('Annulla');
+    impostaLingua('en');
+    expect(t('comune.annulla')).toBe('Undo');
+    expect(t('comune.annullaDialogo')).toBe('Cancel');
+    impostaLingua('it');
+  });
+
+  it('dialogo_procedi_annulla_in_inglese_mostra_cancel', async () => {
+    const { pannelloConferma } = await import('../ui/js/schermate-tecnico.js');
+    impostaLingua('en');
+    const nodo = document.createElement('div');
+    document.body.replaceChildren(nodo);
+    let proceduto = false;
+    pannelloConferma(nodo, 'Apply the changes?', () => { proceduto = true; });
+    const bottoni = [...nodo.querySelectorAll('button')].map((b) => b.textContent.trim());
+    expect(bottoni).toEqual(['Continue', 'Cancel']);
+    [...nodo.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel').click();
+    expect(nodo.querySelector('.pannello-conferma')).toBeNull();
+    expect(proceduto).toBe(false);
+    impostaLingua('it');
+  });
+
   it('applicaTesti_riempie_testo_e_attributi', () => {
     document.body.innerHTML = '<p data-t="benvenuto.titolo"></p><nav data-t-attr="aria-label:menu.aria"></nav>';
     applicaTesti();

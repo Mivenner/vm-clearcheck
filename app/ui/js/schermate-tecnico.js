@@ -189,7 +189,7 @@ export function pannelloConferma(nodo, testoConferma, procedi) {
     el('p', { class: 'titolo-conferma' }, testoConferma),
     el('div', { class: 'azioni' },
       bottone(t('comune.procedi'), procedi),
-      bottone(t('comune.annulla'), () => sostituisci(nodo), { class: 'secondario' }))));
+      bottone(t('comune.annullaDialogo'), () => sostituisci(nodo), { class: 'secondario' }))));
 }
 
 // Conferma e applicazione delle voci scelte: l'esito resta nel nodo restituito. conferma(n, ids) da' il testo.

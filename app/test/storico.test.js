@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
+import { impostaLingua } from '../ui/js/lingua.js';
 import '../ui/js/storico.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -58,6 +59,20 @@ describe('storico', () => {
     expect(prima.textContent).toContain('4 voci');
     expect(seconda.textContent).toContain('01/12/2026 09:15');
     expect(seconda.textContent).toContain('2 voci');
+  });
+
+  it('storico_in_inglese_mostra_undo', async () => {
+    // Sdoppiamento 2026-12-09: nello Storico l'annullamento resta «Undo» (mai «Cancel»).
+    impostaLingua('en');
+    try {
+      await apriStorico();
+      const v = voce('Niente suggerimenti nel menu Start');
+      expect(bottone('Undo', v)).toBeTruthy();
+      expect(bottone('Undo the whole session', sessioni()[0])).toBeTruthy();
+      expect(bottone('Cancel', schermo())).toBeUndefined();
+    } finally {
+      impostaLingua('it');
+    }
   });
 
   it('storico_marca_non_annullabili', async () => {
