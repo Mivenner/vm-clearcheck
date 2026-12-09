@@ -6,6 +6,7 @@ import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
 import '../ui/js/storico.js';
+import { etichettaSessione, conteggioSessione, titoliSessione } from '../ui/js/storico.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fx = (nome) => JSON.parse(readFileSync(join(CARTELLA, `${nome}.json`), 'utf8'));
@@ -54,10 +55,10 @@ describe('storico', () => {
     await apriStorico();
     const [prima, seconda] = sessioni();
     expect(prima.textContent).toContain('05/12/2026 10:20');
-    expect(prima.textContent).toContain('applica: pulizia-temp-utente');
-    expect(prima.textContent).toContain('4 voci');
+    expect(prima.textContent).toContain('3 modifiche fatte, 1 errore');
+    expect(prima.textContent).not.toContain('applica:');
     expect(seconda.textContent).toContain('01/12/2026 09:15');
-    expect(seconda.textContent).toContain('2 voci');
+    expect(seconda.textContent).toContain('2 modifiche');
   });
 
   it('storico_marca_non_annullabili', async () => {
@@ -197,5 +198,25 @@ describe('storico', () => {
     const ctx = await apriStorico();
     bottone('Indietro').click();
     expect(ctx.flusso.stato.passo).toBe('benvenuto');
+  });
+
+  it('etichetta_sessione_senza_id_tecnici', () => {
+    const s = fx('sessioni').sessioni[0];
+    expect(etichettaSessione(s)).toBe('05/12/2026 10:20 · 3 modifiche fatte, 1 errore');
+    expect(etichettaSessione(s)).not.toContain('applica:');
+    expect(conteggioSessione({ azioni: 1, fatte: 1, errori: 0, voci: [] })).toBe('1 modifica');
+    expect(conteggioSessione({ azioni: 0, fatte: 0, errori: 0, voci: [] })).toBe('nessuna modifica');
+    // Senza conteggi dal motore si ricava dalle voci.
+    expect(conteggioSessione({ voci: [{ esito: 'fatto' }, { esito: 'errore' }] })).toBe('1 modifica fatta, 1 errore');
+    // La descrizione leggibile resta, quella con gli id no.
+    expect(etichettaSessione({
+      creata: '2026-12-02T08:00:00', descrizione: 'diagnosi senza modifiche', azioni: 0, fatte: 0, errori: 0, voci: [],
+    })).toBe('02/12/2026 08:00 · nessuna modifica · diagnosi senza modifiche');
+    expect(titoliSessione(s)).toEqual([
+      "Svuota i file temporanei dell'utente",
+      'Niente suggerimenti nel menu Start',
+      "Disattiva l'invio dei dati di utilizzo a Microsoft",
+      'Svuota la memoria dei nomi di siti (DNS)',
+    ]);
   });
 });

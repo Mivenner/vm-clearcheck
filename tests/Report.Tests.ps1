@@ -66,6 +66,29 @@ Describe 'New-CCReport' {
         { New-CCReport -Sessione '..\boh' } | Should -Throw '*non valido*'
         { New-CCReport -Sessione '20261204-999999-zz99' } | Should -Throw '*non trovata*'
     }
+    It 'voce con messaggio e avviso nel dettaglio: fatto con avviso nel report' {
+        $id = '20261204-130000-cd34'
+        $voci = @(
+            (New-TestVoce -Id 'rete-reset-ip' -Titolo 'Ripristina la configurazione TCP/IP' -Tipo 'rete-reset' -Reversibile $true -Dettaglio ([pscustomobject]@{
+                messaggio = "Indirizzo manuale 192.168.1.50 ripristinato sulla scheda 'Ethernet'."
+                avviso = "netsh ha restituito il codice 1: alcune chiavi non sono state azzerate, ma la configurazione manuale e' stata ripristinata e verificata."
+            }))
+        )
+        $s = [pscustomobject][ordered]@{
+            id = $id; creata = '2026-12-04T13:00:00.000'; descrizione = 'prova reset'; voci = $voci
+            punto_ripristino = $true; punto_ripristino_motivo = ''
+            misura_prima = (New-TestMisuraRep); misura_dopo = (New-TestMisuraRep)
+        }
+        Save-CCSession -Sessione $s
+        $r = New-CCReport -Sessione $id
+        $html = Get-Content -LiteralPath $r.html -Raw -Encoding UTF8
+        $html | Should -BeLike '*Fatto con avviso*'
+        $html | Should -BeLike '*192.168.1.50 ripristinato*'
+        $html | Should -BeLike '*Attenzione*'
+        $riep = Get-CCSessioneRiepilogo -Sessione (Get-CCSession -Id $id)
+        $riep.voci[0].messaggio | Should -BeLike '*192.168.1.50*'
+        $riep.voci[0].avviso | Should -BeLike '*codice 1*'
+    }
     It 'scrive HTML e JSON nella cartella report e restituisce i percorsi' {
         $r = New-CCReport -Sessione $script:IdRep -Cliente 'Mario Rossi' -Tecnico 'Mike'
         Test-Path -LiteralPath $r.html | Should -BeTrue

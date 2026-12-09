@@ -842,7 +842,7 @@
     "id": "rete-reset-winhttp",
     "modulo": "rete",
     "titolo": "Azzera il proxy dei servizi di Windows",
-    "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci.",
+    "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci. Il proxy precedente si può ripristinare.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -858,7 +858,7 @@
     "id": "rete-reset-winsock",
     "modulo": "rete",
     "titolo": "Ripristina Winsock (richiede il riavvio)",
-    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare.",
+    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima e ripristinati se il reset li cambia.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -874,7 +874,7 @@
     "id": "rete-reset-ip",
     "modulo": "rete",
     "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
-    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi fissi vanno reinseriti.",
+    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima e ripristinati subito dopo, con verifica; da Storico si possono riapplicare.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {

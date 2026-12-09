@@ -74,6 +74,17 @@ function Get-CCVoceByte {
     [long]$b
 }
 
+# Testo lasciato dall'esecutore nel dettaglio (es. indirizzo manuale
+# ripristinato dopo un reset, o l'avviso sul codice di netsh).
+function Get-CCVoceDettaglioTesto {
+    param($Voce, [string]$Nome)
+    $d = Get-CCProprieta $Voce 'dettaglio'
+    if ($null -eq $d) { return $null }
+    $v = Get-CCProprieta (@($d)[0]) $Nome
+    if ($null -eq $v -or '' -eq [string]$v) { return $null }
+    [string]$v
+}
+
 function Get-CCSessioneRiepilogo {
     param([Parameter(Mandatory)]$Sessione)
     $voci = @($Sessione.voci | Where-Object { $null -ne $_ })
@@ -96,6 +107,8 @@ function Get-CCSessioneRiepilogo {
             ripristinata = [bool](Get-CCProprieta $v 'ripristinata')
             etichetta    = (Get-CCVoceEtichetta $v)
             errore       = (Get-CCProprieta $v 'errore')
+            messaggio    = (Get-CCVoceDettaglioTesto $v 'messaggio')
+            avviso       = (Get-CCVoceDettaglioTesto $v 'avviso')
             liberati_byte = (Get-CCVoceByte $v)
         }
     }
@@ -278,6 +291,8 @@ function New-CCReport {
         elseif ($v.esito -eq 'errore') { $stato = 'CRIT'; $msg = "Non e' stato possibile completare questa operazione." }
         else { $msg = 'Non applicata.' }
         if ($v.esito -eq 'fatto') {
+            if ($v.avviso) { $stato = 'WARN'; $msg = 'Fatto con avviso. ' + [string]$v.avviso }
+            if ($v.messaggio) { $msg += ' ' + [string]$v.messaggio }
             if ($v.etichetta -eq 'non annullabile') { $msg += " Operazione non annullabile (non si puo' tornare indietro)." }
             elseif ($v.etichetta -eq 'annullata') { $msg += ' Poi annullata.' }
             else { $msg += " Si puo' annullare." }
@@ -359,7 +374,7 @@ function New-CCReport {
         $cmd = 'powershell -NoProfile -ExecutionPolicy Bypass -File clearcheck.ps1 -Comando ripristina -Sessione ' + $s.id
         [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Annullare tutta la sessione' -Messaggio "Da un prompt di PowerShell come amministratore, dalla cartella del motore." -Dettagli $cmd))
         [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo 'Annullare una sola azione' -Messaggio 'Aggiungere -Voce con l''id dell''azione (riportato sopra).' -Dettagli ($cmd + ' -Voce <id azione>')))
-        [void]$sb.Append((New-CCReportRiga -Stato 'WARN' -Titolo 'Operazioni non annullabili' -Messaggio "Pulizia dei file, app rimosse e azzeramenti di rete non si possono annullare: erano state mostrate e confermate prima." -Dettagli ("Operazioni non annullabili in questa sessione: " + $riep.non_annullabili)))
+        [void]$sb.Append((New-CCReportRiga -Stato 'WARN' -Titolo 'Operazioni non annullabili' -Messaggio "Pulizia dei file e app rimosse non si possono annullare: erano state mostrate e confermate prima. Per gli azzeramenti di rete l'annullamento ripristina la configurazione salvata (indirizzi manuali e proxy), non il reset in se'." -Dettagli ("Operazioni non annullabili in questa sessione: " + $riep.non_annullabili)))
     }
     [void]$sb.Append("<div class='foot'>VM ClearCheck v$(ConvertTo-CCHtml $versione) - vm technology - report del $($quando.ToString('yyyy-MM-dd HH:mm')); nessun dato esce dal PC.</div></div></body></html>")
 

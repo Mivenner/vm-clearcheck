@@ -9,7 +9,7 @@ import {
   registraSchermata, registraGuardia, vaiA, chiedi, riquadroErrore, riquadroAvvisi, sostituisci, bottone, ancoraSu,
   schermataPiano, applicaScelte, pannelloReport,
 } from './schermate-cliente.js';
-import { sessioniDallaPiuRecente } from './storico.js';
+import { sessioniDallaPiuRecente, etichettaSessione, titoliSessione } from './storico.js';
 import { mentreOccupato } from './occupato.js';
 import { pannelloApplica } from './avanzamento.js';
 import { aggiornamentiDisponibili } from './aggiornamenti.js';
@@ -548,8 +548,22 @@ function schermataReportTecnico(ctx) {
     }
     const scelta = ctx.dati.sessione?.id;
     const sessione = el('select', { name: 'sessione', id: 'report-sessione' },
-      sessioni.map((s) => el('option', { value: s.id, selected: s.id === scelta },
-        `${data(s.creata)} - ${s.descrizione ?? ''}`)));
+      sessioni.map((s) => el('option', {
+        value: s.id, selected: s.id === scelta, title: titoliSessione(s).join('\n'),
+      }, etichettaSessione(s))));
+    // Il dettaglio leggibile della sessione scelta: i nomi delle modifiche,
+    // mai gli id tecnici.
+    const dettaglio = el('div', { class: 'dettaglio-sessione' });
+    function disegnaDettaglio() {
+      const s = sessioni.find((x) => x.id === sessione.value) ?? sessioni[0];
+      const titoli = titoliSessione(s);
+      sostituisci(dettaglio, titoli.length
+        ? el('details', {},
+          el('summary', {}, `Modifiche della sessione scelta (${titoli.length})`),
+          el('ul', { class: 'titoli-sessione' }, titoli.map((t) => el('li', {}, t))))
+        : null);
+    }
+    sessione.addEventListener('change', disegnaDettaglio);
     const cliente = el('input', { type: 'text', name: 'cliente', id: 'report-cliente', maxlength: MAX_CLIENTE });
     const tecnico = el('input', {
       type: 'text', name: 'tecnico', id: 'report-tecnico', readonly: true, value: ctx.stato?.tecnico?.nome ?? '',
@@ -576,7 +590,9 @@ function schermataReportTecnico(ctx) {
         el('label', { for: 'report-sessione' }, 'Sessione'), sessione,
         el('label', { for: 'report-cliente' }, 'Cliente'), cliente,
         el('label', { for: 'report-tecnico' }, 'Tecnico'), tecnico),
+      dettaglio,
       el('div', { class: 'azioni' }, crea));
+    disegnaDettaglio();
   }
 
   async function carica() {
