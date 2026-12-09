@@ -134,6 +134,12 @@ function schermataStorico(ctx) {
     return el('article', { class: 'sessione scheda' },
       el('h2', {}, data(s.creata)),
       el('p', { class: 'nota' }, dettaglioSessione(s)),
+      s.verifica_ip?.messaggio
+        ? el('p', { class: 'nota verifica-ip' }, s.verifica_ip.messaggio)
+        : null,
+      s.verifica_ip_attesa === true
+        ? el('p', { class: 'nota' }, 'Verifica dell\'indirizzo manuale dopo il riavvio: verrà fatta al prossimo accesso.')
+        : null,
       s.misura_dopo_riavvio === true
         ? bottone('Confronto dopo il riavvio disponibile', () => confronto(s), { class: 'secondario piccolo' })
         : null,

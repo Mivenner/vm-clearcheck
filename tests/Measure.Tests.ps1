@@ -237,6 +237,20 @@ Describe 'Read-CCMisuraPrima' {
         $m.processi | Should -BeNullOrEmpty
         $m.rete | Should -BeNullOrEmpty
     }
+    It 'i dettagli di rete validi sono conservati' {
+        # Via ConvertFrom-CCMisuraPrima: Read-CCMisuraPrima richiede un
+        # percorso Windows (C:\...), non esercitabile su Linux.
+        $m0 = New-TestTestoMisura -Cambia @{ rete = @{ critici = 1; avvisi = 1; dettagli = @('Critico - Gateway predefinito: non risponde', 'Avviso - DNS: risposte lente') } } | ConvertFrom-Json
+        $m = ConvertFrom-CCMisuraPrima -Misura $m0
+        @($m.rete.dettagli).Count | Should -Be 2
+        $m.rete.dettagli[0] | Should -BeLike 'Critico - Gateway*'
+    }
+    It 'rifiuta dettagli di rete non validi' {
+        foreach ($dettagli in @(@(5), @('x' * 301), @(1..21 | ForEach-Object { "riga $_" }))) {
+            $m0 = New-TestTestoMisura -Cambia @{ rete = @{ critici = 1; avvisi = 0; dettagli = $dettagli } } | ConvertFrom-Json
+            { ConvertFrom-CCMisuraPrima -Misura $m0 } | Should -Throw '*dettagli*'
+        }
+    }
     It 'rifiuta <nome>' -ForEach @(
         @{ nome = 'un numero scritto come testo'; cambia = @{ processi = '4242' } }
         @{ nome = 'un booleano'; cambia = @{ avvio_attivi = $true } }
@@ -447,6 +461,104 @@ Describe 'Misura dopo il riavvio' {
         Register-CCAfterReboot -Sessione $id -TaskPath $script:TaskPath -TaskName $script:TaskName
         { Invoke-CCAfterRebootMeasure -Sessione $id -Secondi 5 -AttesaSecondi 0 -TaskPath $script:TaskPath -TaskName $script:TaskName } | Should -Throw
         Get-TestTask | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Verifica IP dopo il riavvio (sessione)' {
+    BeforeAll {
+        function New-TestFotoSessione {
+            [pscustomobject][ordered]@{ schede = @(
+                [pscustomobject][ordered]@{
+                    nome = 'Ethernet'; indice = 7; guid = '{11111111-1111-1111-1111-111111111111}'; attiva = $true
+                    dhcp4 = $false; dhcp6 = $true
+                    indirizzi4 = @([pscustomobject][ordered]@{ ip = '192.168.1.50'; prefisso = 24 })
+                    indirizzi6 = @(); gateway4 = @('192.168.1.1'); gateway6 = @()
+                    dns4 = @('8.8.8.8'); dns6 = @(); dns_manuale4 = $true; dns_manuale6 = $false
+                    manuale = $true
+                }
+            ) }
+        }
+        function New-TestDatiSessione {
+            param([ValidateSet('manuale', 'apipa')][string]$Stato)
+            $base = [ordered]@{
+                schede = @([pscustomobject]@{ Name = 'Ethernet'; InterfaceIndex = 7; InterfaceGuid = [guid]'11111111-1111-1111-1111-111111111111'; Status = 'Up' })
+                interfacce4 = @([pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Disabled' })
+                interfacce6 = @([pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Enabled' })
+                indirizzi6 = @(); rotte6 = @(); dns6 = @()
+                dns_registro = @{ '{11111111-1111-1111-1111-111111111111}' = [pscustomobject]@{ server4 = '8.8.8.8'; server6 = '' } }
+            }
+            if ($Stato -eq 'manuale') {
+                $base.indirizzi4 = @([pscustomobject]@{ InterfaceIndex = 7; IPAddress = '192.168.1.50'; PrefixLength = 24; PrefixOrigin = 'Manual' })
+                $base.rotte4 = @([pscustomobject]@{ InterfaceIndex = 7; NextHop = '192.168.1.1' })
+            }
+            else {
+                $base.indirizzi4 = @([pscustomobject]@{ InterfaceIndex = 7; IPAddress = '169.254.250.195'; PrefixLength = 16; PrefixOrigin = 'Dhcp' })
+                $base.rotte4 = @()
+            }
+            $base.dns4 = @([pscustomobject]@{ InterfaceIndex = 7; ServerAddresses = @('8.8.8.8') })
+            [pscustomobject]$base
+        }
+        function New-TestSessioneReset {
+            param([bool]$Ripristinata = $false)
+            $voce = [pscustomobject][ordered]@{
+                id_azione = 'rete-reset-ip'; tipo = 'rete-reset'; esito = 'fatto'; ripristinata = $Ripristinata
+                stato_prima = [pscustomobject][ordered]@{ operazione = 'reset-ip'; ip = (New-TestFotoSessione) }
+            }
+            [pscustomobject][ordered]@{ id = '20261209-142220-ho0a'; creata = '2026-12-09T14:22:20.000'; voci = @($voce); misura_dopo_attesa = $true }
+        }
+    }
+    BeforeEach {
+        $script:Salvate = @()
+        $script:ChiamateDati = 0
+        $script:OpsEseguite = @()
+    }
+
+    It 'in attesa finche non c e un esito registrato' {
+        $s = New-TestSessioneReset
+        Test-CCVerificaIpInAttesa -Sessione $s | Should -BeTrue
+        $s | Add-Member -NotePropertyName verifica_ip -NotePropertyValue ([pscustomobject]@{ esito = 'ok' }) -Force
+        Test-CCVerificaIpInAttesa -Sessione $s | Should -BeFalse
+        Test-CCVerificaIpInAttesa -Sessione (New-TestSessioneReset -Ripristinata $true) | Should -BeFalse
+        Test-CCVerificaIpInAttesa -Sessione ([pscustomobject]@{ id = 'x'; voci = @() }) | Should -BeFalse
+        $inErrore = New-TestSessioneReset
+        $inErrore.voci[0].esito = 'errore'
+        Test-CCVerificaIpInAttesa -Sessione $inErrore | Should -BeTrue
+    }
+
+    It 'registra esito e messaggio e salva la sessione' {
+        Mock -ModuleName VMClearCheck Save-CCSession { param($Sessione) $script:Salvate += $Sessione }
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
+            $script:ChiamateDati++
+            if ($script:ChiamateDati -eq 1) { New-TestDatiSessione -Stato 'apipa' } else { New-TestDatiSessione -Stato 'manuale' }
+        }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $s = New-TestSessioneReset
+        $v = Invoke-CCVerificaIpSessione -Sessione $s
+        $v.esito | Should -Be 'ripristinato'
+        $v.messaggio | Should -BeLike '*ripristinato dai valori salvati*192.168.1.50*'
+        $v.data | Should -Match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$'
+        $s.verifica_ip.esito | Should -Be 'ripristinato'
+        $script:Salvate.Count | Should -Be 1
+        Test-CCVerificaIpInAttesa -Sessione $s | Should -BeFalse
+    }
+
+    It 'misura-dopo fa verifica IP e misura sulla stessa sessione senza sovrascriversi' {
+        Mock -ModuleName VMClearCheck Save-CCSession { param($Sessione) $script:Salvate += $Sessione }
+        Mock -ModuleName VMClearCheck Unregister-CCAfterReboot { }
+        Mock -ModuleName VMClearCheck Get-CCAvvioTempi { [pscustomobject]@{ avvio_s = 42 } }
+        Mock -ModuleName VMClearCheck Get-CCMeasure { [pscustomobject]@{ data = '2026-12-09T15:00:00'; processi = 10 } }
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
+            $script:ChiamateDati++
+            if ($script:ChiamateDati -eq 1) { New-TestDatiSessione -Stato 'apipa' } else { New-TestDatiSessione -Stato 'manuale' }
+        }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $script:Sess = New-TestSessioneReset
+        Mock -ModuleName VMClearCheck Get-CCSessions { @($script:Sess) }
+        $m = Invoke-CCAfterRebootMeasure -Secondi 1 -AttesaSecondi 0 -TaskPath $script:TaskPath -TaskName $script:TaskName
+        $m.processi | Should -Be 10
+        $script:Sess.verifica_ip.esito | Should -Be 'ripristinato'
+        $script:Sess.misura_dopo.processi | Should -Be 10
+        $script:Sess.misura_dopo_attesa | Should -BeFalse
     }
 }
 

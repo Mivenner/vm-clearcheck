@@ -144,6 +144,9 @@ function Get-CCStorico {
             # I numeri per il confronto prima/dopo dell'app (stessi campi di Get-CCMeasure).
             misura_prima_valori     = $mPrima
             misura_dopo_valori      = $mDopo
+            # Verifica dell'indirizzo manuale dopo il riavvio (reset di rete).
+            verifica_ip             = (Get-CCProprieta $s 'verifica_ip')
+            verifica_ip_attesa      = (Test-CCVerificaIpInAttesa -Sessione $s)
             voci                    = @($r.voci)
         }
     }
@@ -336,8 +339,21 @@ function New-CCReport {
         $cr = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'critici')
         $av = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'avvisi')
         $stRete = 'OK'; if ($cr -gt 0) { $stRete = 'CRIT' } elseif ($av -gt 0) { $stRete = 'WARN' }
+        # Quale controllo e' fallito, non solo il conteggio.
+        $detRete = ''
+        $dettagliRete = Get-CCProprieta $reteDopo 'dettagli'
+        if ($null -ne $dettagliRete) { $detRete = (@($dettagliRete) | ForEach-Object { [string]$_ }) -join "`n" }
         [void]$sb.Append('<h2>Rete</h2>' + "`n")
-        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo 'Prova rapida della rete' -Messaggio "Problemi gravi: $cr. Avvisi: $av."))
+        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo 'Prova rapida della rete' -Messaggio "Problemi gravi: $cr. Avvisi: $av." -Dettagli $detRete))
+    }
+    $verificaIp = Get-CCProprieta $s 'verifica_ip'
+    if ($null -ne $verificaIp) {
+        $stVerifica = switch ([string](Get-CCProprieta $verificaIp 'esito')) {
+            'errore' { 'CRIT' }
+            'segnalato' { 'WARN' }
+            default { 'OK' }
+        }
+        [void]$sb.Append((New-CCReportRiga -Stato $stVerifica -Titolo 'Verifica indirizzo dopo il riavvio' -Messaggio ([string](Get-CCProprieta $verificaIp 'messaggio'))))
     }
 
     # Dischi (solo nel report tecnico): una lettura fallita non ferma il report.

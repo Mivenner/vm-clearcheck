@@ -51,6 +51,19 @@ beforeEach(() => {
 });
 
 describe('storico', () => {
+  it('storico_mostra_verifica_ip_post_riavvio', async () => {
+    const dati = fx('sessioni');
+    dati.sessioni[0].verifica_ip = {
+      esito: 'ripristinato',
+      messaggio: "L'indirizzo manuale non era presente dopo il riavvio: ripristinato dai valori salvati.",
+      data: '2026-12-09T15:05:00',
+    };
+    dati.sessioni[1].verifica_ip_attesa = true;
+    risposte.sessioni = busta(dati);
+    await apriStorico();
+    expect(schermo().textContent).toContain('ripristinato dai valori salvati');
+    expect(schermo().textContent).toContain('Verifica dell\'indirizzo manuale dopo il riavvio: verrà fatta al prossimo accesso.');
+  });
   it('storico_elenca_sessioni_dalla_piu_recente', async () => {
     await apriStorico();
     const [prima, seconda] = sessioni();
