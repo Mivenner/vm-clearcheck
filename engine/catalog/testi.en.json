@@ -1,0 +1,320 @@
+{
+  "azioni": {
+    "rete-recapito-aggiornamenti": {
+      "titolo": "Share updates only on your local network",
+      "spiegazione": "Limits Windows update sharing to computers on your local network, without sending them to other computers over the Internet."
+    },
+    "popup-cdm-338389": {
+      "titolo": "Turn off: Windows tips and suggestions",
+      "spiegazione": "Windows no longer shows this type of advertising or suggestion message."
+    },
+    "popup-cdm-338388": {
+      "titolo": "Turn off: Suggested programs in the Start menu",
+      "spiegazione": "Windows no longer shows this type of advertising or suggestion message."
+    },
+    "popup-cdm-310093": {
+      "titolo": "Turn off: Welcome message after updates",
+      "spiegazione": "Windows no longer shows this type of advertising or suggestion message."
+    },
+    "popup-cdm-353694": {
+      "titolo": "Turn off: Suggestions in Settings",
+      "spiegazione": "Windows no longer shows this type of advertising or suggestion message."
+    },
+    "popup-cdm-353696": {
+      "titolo": "Turn off: Suggested content in Settings",
+      "spiegazione": "Windows no longer shows this type of advertising or suggestion message."
+    },
+    "popup-app-silenziose": {
+      "titolo": "No automatic installation of recommended apps",
+      "spiegazione": "Windows no longer adds promotional apps to the Start menu on its own."
+    },
+    "popup-suggerimenti-start": {
+      "titolo": "No suggestions in the Start menu",
+      "spiegazione": "The Start menu shows only your programs, with no recommendations."
+    },
+    "popup-sfondo-bloccoschermo": {
+      "titolo": "No advertising on the lock screen",
+      "spiegazione": "The lock screen no longer shows tips and ads."
+    },
+    "popup-id-pubblicitario": {
+      "titolo": "Turn off the advertising ID",
+      "spiegazione": "Programs cannot use a code to show you targeted advertising."
+    },
+    "popup-esperienze-personalizzate": {
+      "titolo": "No personalized tips from Windows",
+      "spiegazione": "Windows does not use diagnostic data to offer tips."
+    },
+    "popup-notifiche-sincronizzazione": {
+      "titolo": "No advertising notices in File Explorer",
+      "spiegazione": "File Explorer no longer shows promotional notices for cloud services."
+    },
+    "lentezza-registrazione-giochi": {
+      "titolo": "Turn off background game recording",
+      "spiegazione": "Windows stops recording your screen while you use the computer: less work for the processor."
+    },
+    "lentezza-cattura-giochi": {
+      "titolo": "Turn off Game Bar video capture",
+      "spiegazione": "The Game Bar no longer captures video in the background."
+    },
+    "lentezza-ritardo-menu": {
+      "titolo": "More responsive menus",
+      "spiegazione": "Menus open right away instead of waiting a fraction of a second."
+    },
+    "avvio-ritardo-programmi": {
+      "titolo": "Start programs without delay",
+      "spiegazione": "Startup programs launch right after you sign in instead of waiting a few seconds."
+    },
+    "lentezza-app-in-background": {
+      "titolo": "Block Microsoft Store apps in the background",
+      "spiegazione": "Microsoft Store apps (for example Mail, Calendar) no longer run in the background: they stop receiving notifications and syncing until you open them. On Windows 11 the effect may be limited."
+    },
+    "popup-suggerimenti-ricerca": {
+      "titolo": "Windows search without suggestions from the Internet",
+      "spiegazione": "The search box searches only on your computer."
+    },
+    "lentezza-trasparenze": {
+      "titolo": "Turn off window transparency",
+      "spiegazione": "Windows and menus without the glass effect: faster on older computers."
+    },
+    "avvio-avvio-rapido": {
+      "titolo": "Turn off Fast Startup",
+      "spiegazione": "Shutdown becomes complete: drivers and networking are reset at every power-on. It can make startup slower. Useful when problems disappear with Restart but not with Shut down."
+    },
+    "servizio-diagtrack": {
+      "titolo": "Turn off sending usage data to Microsoft",
+      "spiegazione": "Stops the service that collects and sends Microsoft information about how you use your computer (telemetry). Less outgoing traffic to Microsoft; the rest of Windows works as before."
+    },
+    "servizio-dmwappushservice": {
+      "titolo": "Turn off the service message service (WAP)",
+      "spiegazione": "Stops a Windows service used only to forward diagnostic data to Microsoft. It can be turned back on at any time."
+    },
+    "servizio-remoteregistry": {
+      "titolo": "Prevent remote changes to settings",
+      "spiegazione": "Turns off the service that lets other computers on the network read or change Windows settings. Fewer open doors, with no effect on normal use."
+    },
+    "servizio-retaildemo": {
+      "titolo": "Turn off the retail demo mode",
+      "spiegazione": "Stops a service designed only for computers on display in stores, which your computer does not need."
+    },
+    "servizio-mapsbroker": {
+      "titolo": "Start only when needed: downloaded maps",
+      "spiegazione": "The offline maps service starts only if a program asks for it, instead of staying on all the time."
+    },
+    "servizio-lfsvc": {
+      "titolo": "Start only when needed: geolocation",
+      "spiegazione": "The service that tells programs your computer's location starts only when needed, instead of staying on all the time."
+    },
+    "servizio-fax": {
+      "titolo": "Start only when needed: fax",
+      "spiegazione": "The Windows fax service starts only if you use it, instead of staying on all the time."
+    },
+    "servizio-wmpnetworksvc": {
+      "titolo": "Start only when needed: media sharing",
+      "spiegazione": "The service that shares Windows Media Player music and video over the network starts only when needed."
+    },
+    "servizio-xblauthmanager": {
+      "titolo": "Start only when needed: Xbox services sign-in",
+      "spiegazione": "The Xbox sign-in service starts only if a game uses it, instead of staying on all the time. Not touched if you use this computer for gaming."
+    },
+    "servizio-xblgamesave": {
+      "titolo": "Start only when needed: Xbox cloud game saves",
+      "spiegazione": "The Xbox game saves service starts only if a game uses it. Not touched if you use this computer for gaming."
+    },
+    "servizio-xboxnetapisvc": {
+      "titolo": "Start only when needed: Xbox networking",
+      "spiegazione": "The Xbox networking service starts only if a game uses it. Not touched if you use this computer for gaming."
+    },
+    "servizio-xboxgipsvc": {
+      "titolo": "Start only when needed: Xbox accessories",
+      "spiegazione": "The service for Xbox controllers and accessories starts only when they are connected. Not touched if you use this computer for gaming."
+    },
+    "servizio-ssdpsrv": {
+      "titolo": "Start only when needed: network device discovery",
+      "spiegazione": "The service that looks for devices on the network (TVs, network printers, etc.) starts only when needed. Not touched if you share files or devices over the network."
+    },
+    "servizio-spooler": {
+      "titolo": "Start only when needed: print spooler",
+      "spiegazione": "The printing service starts only when you print, instead of staying on all the time. Not touched if you use a printer."
+    },
+    "servizio-bthserv": {
+      "titolo": "Start only when needed: Bluetooth support",
+      "spiegazione": "The Bluetooth service starts only when you connect a device. Not touched if you use Bluetooth devices."
+    },
+    "servizio-btagservice": {
+      "titolo": "Start only when needed: Bluetooth audio",
+      "spiegazione": "The service for Bluetooth headphones and speakers starts only when needed. Not touched if you use Bluetooth devices."
+    },
+    "servizio-tabletinput": {
+      "titolo": "Start only when needed: pen and on-screen keyboard",
+      "spiegazione": "The service for pen and touch input starts only when needed. Not touched if the computer has a touchscreen."
+    },
+    "scheda-energia-rete": {
+      "titolo": "Do not turn off network adapters to save power",
+      "spiegazione": "Prevents Windows from turning off the network adapter to save power: adapters that go to sleep to save power can cause connection drops after a few minutes."
+    },
+    "pulizia-temp-utente": {
+      "titolo": "Clear your temporary files",
+      "spiegazione": "Deletes temporary files created by programs in your Temp folder, only those older than 24 hours. It does not touch Downloads, Documents, or Desktop. This cannot be undone, but these are files that programs recreate on their own."
+    },
+    "pulizia-temp-sistema": {
+      "titolo": "Clear Windows temporary files",
+      "spiegazione": "Deletes Windows temporary files older than 24 hours in the system Temp folder. Files in use are left where they are. This cannot be undone, but Windows recreates them when needed."
+    },
+    "pulizia-wu-cache": {
+      "titolo": "Delete Windows updates already downloaded",
+      "spiegazione": "Deletes update files already downloaded by Windows Update. To do this, it briefly stops the update service and restarts it right after. If they are needed again, Windows downloads them again."
+    },
+    "pulizia-do-cache": {
+      "titolo": "Clear the Delivery Optimization cache",
+      "spiegazione": "Deletes the files Windows keeps to share updates with other computers. They free up space, and Windows downloads them again only if needed."
+    },
+    "pulizia-dump": {
+      "titolo": "Delete Windows error reports",
+      "spiegazione": "Deletes the files Windows creates when a program or the system crashes (memory dumps). They are only useful to a technician trying to understand a crash: if you are not looking for the cause of a problem, you can delete them."
+    },
+    "pulizia-miniature": {
+      "titolo": "Clear the thumbnail cache",
+      "spiegazione": "Deletes the image previews Windows keeps aside. File Explorer recreates them on its own, but the first time you open a photo folder it may be a little slower. Files in use are skipped."
+    },
+    "pulizia-cestino": {
+      "titolo": "Empty the Recycle Bin",
+      "spiegazione": "Empties your Recycle Bin. Warning: files in the Recycle Bin are permanently deleted and can no longer be recovered. Check that there is nothing inside that you need."
+    },
+    "rete-flush-dns": {
+      "titolo": "Clear the website name cache (DNS)",
+      "spiegazione": "Deletes the website names your computer remembers. If some websites do not open or go to the wrong place, this puts things back in order on its own."
+    },
+    "rete-flush-arp": {
+      "titolo": "Clear the network device cache",
+      "spiegazione": "Deletes the list of network devices your computer remembers (ARP). It rebuilds itself in a few seconds."
+    },
+    "rete-reset-winhttp": {
+      "titolo": "Reset the proxy for Windows services",
+      "spiegazione": "Removes the proxy (an intermediary for the connection) used by Windows services and Windows Update. Useful if it was set by a program you do not recognize."
+    },
+    "rete-reset-winsock": {
+      "titolo": "Reset Winsock (requires a restart)",
+      "spiegazione": "Restores the catalog Windows uses for networking to its factory state, removing components added by other programs. Antivirus and VPN software may need to be reinstalled."
+    },
+    "rete-reset-ip": {
+      "titolo": "Reset the TCP/IP configuration (requires a restart)",
+      "spiegazione": "Restores the way your computer communicates on the network to its factory configuration. Static IP addresses will need to be entered again."
+    },
+    "prestazioni-effetti-visivi-animazione-finestre": {
+      "titolo": "Turn off window animations",
+      "spiegazione": "Windows open and close without a zoom effect, and the computer responds faster. Takes effect at your next sign-in."
+    },
+    "prestazioni-effetti-visivi-barra-applicazioni": {
+      "titolo": "Turn off taskbar animations",
+      "spiegazione": "The taskbar no longer animates its buttons. Takes effect at your next sign-in."
+    },
+    "prestazioni-effetti-visivi-anteprima-desktop": {
+      "titolo": "Turn off desktop preview",
+      "spiegazione": "Moving the mouse to the edge of the taskbar no longer shows the desktop through transparency. Takes effect at your next sign-in."
+    },
+    "prestazioni-effetti-visivi-selezione-trasparente": {
+      "titolo": "Turn off transparent selection",
+      "spiegazione": "The icon selection rectangle becomes plain, without transparency. Takes effect at your next sign-in."
+    },
+    "prestazioni-widget": {
+      "titolo": "Turn off taskbar widgets",
+      "spiegazione": "Removes the Widgets button (weather and news) and the process that goes with it. On some versions of Windows 11, Windows blocks this change and the button remains."
+    },
+    "prestazioni-copilot": {
+      "titolo": "Hide the Copilot button",
+      "spiegazione": "Removes the Copilot button from the taskbar."
+    },
+    "prestazioni-bing-start": {
+      "titolo": "Start search only on this computer",
+      "spiegazione": "Search from the Start menu no longer queries Bing on the Internet, so it is faster."
+    },
+    "prestazioni-piano-energia": {
+      "titolo": "Use the High performance power plan",
+      "spiegazione": "Sets the Windows power plan to High performance: the processor does not slow down to save power and the computer responds faster. It uses a bit more power, so it is intended for desktop computers. It can be undone and the previous plan returns."
+    },
+    "prestazioni-ibernazione": {
+      "titolo": "Turn off hibernation and free up space",
+      "spiegazione": "Deletes the Windows hibernation file, which takes up several gigabytes on the drive. Warning: it also turns off Fast Startup and you will no longer be able to hibernate the computer. It can be undone and hibernation becomes active again."
+    },
+    "ssd-trim": {
+      "titolo": "Turn on TRIM on the SSD",
+      "spiegazione": "TRIM keeps the SSD fast: it tells the drive which blocks are no longer needed, so it does not slow down over time. It is usually already on; if it is not, this turns it on."
+    },
+    "pulizia-componenti": {
+      "titolo": "Clean up Windows components",
+      "spiegazione": "Deletes old versions of system files that Windows keeps after updates. It usually frees from a few hundred MB to a few GB. It takes 5-15 minutes. It cannot be undone."
+    },
+    "riparazione-dism": {
+      "titolo": "Repair the Windows image (DISM)",
+      "spiegazione": "Checks and repairs core Windows files by downloading the missing pieces from Windows Update. It takes 10-30 minutes and requires Internet access. It cannot be undone."
+    },
+    "riparazione-sfc": {
+      "titolo": "Check and repair Windows files (SFC)",
+      "spiegazione": "Verifies system files and replaces any that are damaged. It takes 10-20 minutes. It cannot be undone."
+    },
+    "ssd-estendi-c": {
+      "titolo": "Extend C: into the drive's free space",
+      "spiegazione": "There is unused space on the drive after C:. C: is enlarged to use all of it. It cannot be undone."
+    }
+  },
+  "domande": {
+    "stampa": {
+      "testo": "Do you use a printer with this computer?",
+      "aiuto": "This helps us avoid touching anything related to printing."
+    },
+    "bluetooth": {
+      "testo": "Do you use Bluetooth devices (headphones, mouse, wireless keyboard)?",
+      "aiuto": "Bluetooth is the wireless connection for headphones, mice, and other devices."
+    },
+    "gioco": {
+      "testo": "Do you use this computer for gaming?",
+      "aiuto": "If you play games, we leave the settings that games need."
+    },
+    "aziendale": {
+      "testo": "Is this a work computer managed by your company?",
+      "aiuto": "Company computers have rules set by the IT department: we do not change them."
+    },
+    "remoto": {
+      "testo": "Does anyone connect to this computer remotely (support, working from home)?",
+      "aiuto": "A remote connection lets a technician, or you, use the computer from another place."
+    },
+    "condivisione": {
+      "testo": "Do you share folders or files with other computers at home or in the office?",
+      "aiuto": "If you share folders over the network, we do not touch the settings that make them work."
+    },
+    "touch": {
+      "testo": "Does the computer have a screen you use with your fingers?",
+      "aiuto": "Touchscreens need some graphics effects."
+    },
+    "fastidi": {
+      "testo": "Which problems do you notice most?",
+      "aiuto": "Choose everything that bothers you: we will start from there."
+    }
+  },
+  "avvio": {
+    "spotify": {
+      "nota": "Spotify opens on its own when the computer starts: it is only needed for listening to music."
+    },
+    "steam": {
+      "nota": "Steam (a game store) opens on its own at startup: it is only needed for gaming."
+    },
+    "discord": {
+      "nota": "Discord (chat for gamers) opens on its own at startup: it is only needed for chatting."
+    },
+    "epic-games-launcher": {
+      "nota": "Epic Games Launcher (a game store) opens on its own at startup: it is only needed for gaming."
+    },
+    "itunes": {
+      "nota": "The iTunes helper for iPhone and iPod opens on its own at startup: it is only needed when an iPhone is connected."
+    },
+    "adobe-updater": {
+      "nota": "Adobe automatic updater (checks on its own for updates to Adobe programs)."
+    },
+    "java-updater": {
+      "nota": "Java automatic updater (checks on its own for Java updates)."
+    },
+    "google-updater": {
+      "nota": "Automatic updater for Google programs, for example Chrome."
+    }
+  }
+}

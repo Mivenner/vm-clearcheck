@@ -1,15 +1,17 @@
 // Lingua dell'interfaccia: i testi stanno in lingue/<codice>.json, qui si sceglie la lingua e si traducono le chiavi.
-// La lingua si rileva da quella di Windows (navigator.language), si puo' forzare dal selettore in fondo alla
-// pagina e la scelta si salva in localStorage. Una chiave mancante ripiega sull'italiano, poi sulla chiave stessa:
-// mai una schermata vuota. Le lingue senza file (l'inglese, per ora) non si possono scegliere.
+// La lingua si rileva da quella di Windows (navigator.language): italiano -> it, inglese -> en, ogni altra
+// lingua -> en (l'inglese e' il ripiego internazionale). Si puo' forzare dal selettore in fondo alla pagina e
+// la scelta manuale vince sempre, salvata in localStorage. Una chiave mancante ripiega sull'italiano, poi
+// sulla chiave stessa: mai una schermata vuota.
 import it from '../lingue/it.json' with { type: 'json' };
+import en from '../lingue/en.json' with { type: 'json' };
 
-const DIZIONARI = { it };
+const DIZIONARI = { it, en };
 export const LINGUA_PREDEFINITA = 'it';
 // Le lingue mostrate dal selettore: disponibile false = voce disabilitata ("in arrivo").
 export const LINGUE = [
   { codice: 'it', nome: 'Italiano', disponibile: true },
-  { codice: 'en', nome: 'English', disponibile: false },
+  { codice: 'en', nome: 'English', disponibile: true },
 ];
 const CHIAVE_SALVATAGGIO = 'vm-clearcheck-lingua';
 
@@ -19,14 +21,15 @@ function rileva() {
     if (salvata && DIZIONARI[salvata]) return salvata;
   } catch { /* localStorage puo' mancare: si va con la lingua del sistema */ }
   const sistema = String(navigator.language ?? '').slice(0, 2).toLowerCase();
-  return DIZIONARI[sistema] ? sistema : LINGUA_PREDEFINITA;
+  if (sistema === 'it') return 'it';
+  return 'en';
 }
 
 let attiva = rileva();
 
 export const linguaCorrente = () => attiva;
 // Per numeri e ordinamenti: la locale BCP 47 della lingua attiva.
-export const locale = () => (attiva === 'it' ? 'it-IT' : attiva);
+export const locale = () => (attiva === 'it' ? 'it-IT' : 'en-US');
 
 // Cambia lingua e la ricorda. False se la lingua non ha un file: resta quella di prima.
 export function impostaLingua(codice) {

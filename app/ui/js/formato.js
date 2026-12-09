@@ -1,5 +1,6 @@
 // Formattazione per numeri, durate e date (le etichette di livello vengono da lingua.js).
-import { t } from './lingua.js';
+// Date e separatore decimale seguono la lingua attiva: it -> GG/MM/AAAA e virgola, en -> MM/DD/YYYY e punto.
+import { t, linguaCorrente } from './lingua.js';
 
 const UNITA = ['B', 'KB', 'MB', 'GB'];
 
@@ -12,7 +13,8 @@ export function byte(n) {
     i++;
   }
   if (i === 0) return `${Math.round(valore)} B`;
-  const testo = valore.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  const sep = linguaCorrente() === 'it' ? ',' : '.';
+  const testo = valore.toFixed(1).replace(/\.0$/, '').replace('.', sep);
   return `${testo} ${UNITA[i]}`;
 }
 
@@ -28,22 +30,27 @@ export function durata(ms) {
 export function data(iso) {
   const d = new Date(iso);
   if (iso == null || Number.isNaN(d.getTime())) return '-';
-  return `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()} ${due(d.getHours())}:${due(d.getMinutes())}`;
+  const giornoTesto = linguaCorrente() === 'it'
+    ? `${due(d.getDate())}/${due(d.getMonth() + 1)}/${d.getFullYear()}`
+    : `${due(d.getMonth() + 1)}/${due(d.getDate())}/${d.getFullYear()}`;
+  return `${giornoTesto} ${due(d.getHours())}:${due(d.getMinutes())}`;
 }
 
-// `AAAA-MM-GG` diventa `GG/MM/AAAA`; un testo diverso resta com'e' (come `data_italiana`
-// in Rust, per i motivi di licenza a codici).
+// `AAAA-MM-GG` diventa `GG/MM/AAAA` in italiano e `MM/DD/YYYY` in inglese; un testo diverso resta
+// com'e' (per i motivi di licenza a codici: la data ISO arriva dal Rust e si mostra nella lingua attiva).
 export function dataItaliana(iso) {
   const testo = iso == null ? '' : String(iso);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(testo);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : testo;
+  if (!m) return testo;
+  return linguaCorrente() === 'it' ? `${m[3]}/${m[2]}/${m[1]}` : `${m[2]}/${m[3]}/${m[1]}`;
 }
 
 // Solo la data di un testo ISO (es. la scadenza della licenza), senza passare dal fuso orario.
 export function giorno(iso) {
   if (iso == null || iso === '') return '-';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+  if (!m) return String(iso);
+  return linguaCorrente() === 'it' ? `${m[3]}/${m[2]}/${m[1]}` : `${m[2]}/${m[3]}/${m[1]}`;
 }
 
 // Livello della licenza: 'gratis', 'casa' o 'tecnico' (deciso in Rust). Senza stato si e' Gratis.

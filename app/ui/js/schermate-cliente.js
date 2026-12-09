@@ -654,10 +654,12 @@ function schermataPrimaDopo(ctx) {
   const righe = righeConfronto(prima, dopo);
   // Le modifiche non partite per Ferma non sono fallite: hanno il loro elenco.
   // Si riconoscono dal codice `fermato_da_te`; le sessioni salvate da versioni vecchie
-  // non hanno il codice e si riconoscono dal testo di allora (ripiego legacy, che vale
-  // finche' `apply.fermatoDaTe` in it.json resta quel testo).
+  // non hanno il codice e si riconoscono dal testo di allora, in italiano ('Fermato da te',
+  // il testo storico salvato nelle sessioni) o nella lingua attiva (ripiego legacy: vale
+  // in entrambe le lingue, cosi' una sessione vecchia si riconosce anche con l'app in inglese).
   const fermata = (v) => v.esito === 'saltato'
-    && (v.codice === 'fermato_da_te' || (!v.codice && v.errore === t('apply.fermatoDaTe')));
+    && (v.codice === 'fermato_da_te'
+      || (!v.codice && (v.errore === 'Fermato da te' || v.errore === t('apply.fermatoDaTe'))));
   const fermate = (sessione.voci ?? []).filter(fermata);
   const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto' && !fermata(v));
   const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, t('primadopo.numeriPrima')))

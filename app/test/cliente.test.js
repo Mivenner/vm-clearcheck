@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
+import { impostaLingua } from '../ui/js/lingua.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import {
   vaiA, costruisciProfilo, scelteNonAnnullabili, applicaScelte, righeConfronto,
@@ -689,6 +690,23 @@ describe('prima-dopo', () => {
     expect(schermo().querySelector('.fallite')).toBeNull();
     expect(schermo().querySelector('.fermate')).toBeTruthy();
     expect(testiVuoti()).toEqual([]);
+  });
+
+  it('prima_dopo_legacy_riconosciuto_anche_in_inglese', () => {
+    // Sessione vecchia con il testo italiano 'Fermato da te' e app in inglese:
+    // il ripiego legacy deve riconoscere la modifica fermata, non fallita.
+    const s = fx('applica');
+    s.voci = [
+      { id_azione: 'a', titolo: 'Done fine', esito: 'fatto', errore: null },
+      { id_azione: 'c', titolo: 'Never started', esito: 'saltato', errore: 'Fermato da te' },
+    ];
+    impostaLingua('en');
+    vaiA(ctxPrimaDopo(s), 'prima-dopo');
+    expect(schermo().querySelector('.fallite')).toBeNull();
+    const fermate = schermo().querySelector('.fermate');
+    expect(fermate).toBeTruthy();
+    expect([...fermate.querySelectorAll('ul > li')].map((l) => l.textContent)).toEqual(['Never started']);
+    impostaLingua('it');
   });
 
   it('prima_dopo_senza_misura_dopo_mostra_i_numeri_di_prima_e_le_penalita', () => {

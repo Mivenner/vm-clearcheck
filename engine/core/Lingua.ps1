@@ -54,13 +54,15 @@ function Get-CCLinguaTabella {
     $tabella
 }
 
-# Un valore da mettere in un segnaposto: i numeri con decimali si scrivono come li scriveva l'operatore
-# -f (cultura corrente, virgola in italiano); tutto il resto come l'interpolazione di PowerShell.
+# Un valore da mettere in un segnaposto: i numeri con decimali si scrivono con la cultura della lingua
+# attiva (virgola in italiano, punto in inglese), come li scriveva l'operatore -f su un Windows di quella
+# lingua; tutto il resto come l'interpolazione di PowerShell.
 function ConvertTo-CCValoreTesto {
     param($Valore)
     if ($null -eq $Valore) { return '' }
     if ($Valore -is [double] -or $Valore -is [float] -or $Valore -is [decimal]) {
-        return ([double]$Valore).ToString([System.Globalization.CultureInfo]::CurrentCulture)
+        $cultura = if ((Get-CCLingua) -eq 'it') { [System.Globalization.CultureInfo]::GetCultureInfo('it-IT') } else { [System.Globalization.CultureInfo]::GetCultureInfo('en-US') }
+        return ([double]$Valore).ToString($cultura)
     }
     [string]$Valore
 }

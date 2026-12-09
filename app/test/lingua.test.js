@@ -44,9 +44,28 @@ describe('lingua', () => {
   });
 
   it('lingua_senza_file_non_si_sceglie', () => {
-    expect(impostaLingua('en')).toBe(false);
+    expect(impostaLingua('fr')).toBe(false);
     expect(linguaCorrente()).toBe('it');
     expect(impostaLingua('it')).toBe(true);
+  });
+
+  it('inglese_si_sceglie_e_traduce', () => {
+    expect(impostaLingua('en')).toBe(true);
+    expect(linguaCorrente()).toBe('en');
+    expect(t('benvenuto.titolo')).toBe('Welcome');
+    expect(t('badge.casa', { nome: 'Mario' })).toBe('Home: Mario');
+    expect(t('apply.fermatoDaTe')).toBe('Stopped by you');
+    expect(t('chiave.che.non.esiste')).toBe('chiave.che.non.esiste');
+    expect(impostaLingua('it')).toBe(true);
+    expect(t('benvenuto.titolo')).toBe('Benvenuto');
+  });
+
+  it('inglese_plurali_e_segnaposto', () => {
+    impostaLingua('en');
+    expect(t('avvio.conferma', { n: 1 })).toContain('1 startup entry');
+    expect(t('avvio.conferma', { n: 4 })).toContain('4 startup entries');
+    expect(t('piano.applica', { n: 3 })).toContain('(3)');
+    impostaLingua('it');
   });
 
   it('applicaTesti_riempie_testo_e_attributi', () => {
