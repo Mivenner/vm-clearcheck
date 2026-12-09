@@ -14,9 +14,29 @@ BeforeAll {
             return $h
         }
         if ($Valore -is [System.Collections.IEnumerable] -and $Valore -isnot [string]) {
-            return @($Valore | ForEach-Object { ConvertTo-TestHashtable $_ })
+            # Accumulo con foreach come in ConvertFrom-TestJsonArray: enumera in entrambe le
+            # versioni senza dipendere dall'enumerazione in pipeline.
+            $elenco = @()
+            foreach ($elemento in $Valore) { $elenco += ConvertTo-TestHashtable $elemento }
+            return $elenco
         }
         $Valore
+    }
+
+    # In Windows PowerShell 5.1 ConvertFrom-Json emette l'array JSON come oggetto singolo nella
+    # pipeline: @(Get-Content ... | ConvertFrom-Json) crea un array annidato di lunghezza 1 e gli
+    # id arrivano come un'unica stringa (i job pwsh 7, che enumerano, passano). Qui si legge il
+    # testo grezzo e si accumula con foreach sull'output di ConvertFrom-Json -InputObject: foreach
+    # enumera tramite enumeratore in entrambe le versioni, quindi ogni elemento del catalogo entra
+    # nell'elenco uno per uno, senza annidamenti. Il chiamante raccoglie con @(...) come prima.
+    function ConvertFrom-TestJsonArray {
+        param([Parameter(Mandatory)][string]$Percorso)
+        $raw = Get-Content -LiteralPath $Percorso -Raw -Encoding UTF8
+        $elenco = @()
+        foreach ($elemento in (ConvertFrom-Json -InputObject $raw)) {
+            if ($null -ne $elemento) { $elenco += $elemento }
+        }
+        $elenco
     }
 
     $script:TabellaIt = ConvertTo-TestHashtable (Get-Content -LiteralPath (Join-Path $script:Engine 'lingue\it.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
@@ -73,7 +93,7 @@ Describe 'Parita delle chiavi dei messaggi' {
 
 Describe 'Parita del catalogo' {
     It 'azioni: id di azioni.json e testi.it.json coincidono, con titolo e spiegazione' {
-        $azioni = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\azioni.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $azioni = @(ConvertFrom-TestJsonArray -Percorso (Join-Path $script:Engine 'catalog\azioni.json'))
         $testi = $script:TestiIt.azioni
         @($azioni | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($a in $azioni) {
@@ -85,7 +105,7 @@ Describe 'Parita del catalogo' {
     }
 
     It 'domande: id di domande.json e testi.it.json coincidono, con testo e aiuto' {
-        $domande = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\domande.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $domande = @(ConvertFrom-TestJsonArray -Percorso (Join-Path $script:Engine 'catalog\domande.json'))
         $testi = $script:TestiIt.domande
         @($domande | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($d in $domande) {
@@ -97,7 +117,7 @@ Describe 'Parita del catalogo' {
     }
 
     It 'avvio: id di avvio-noti.json e testi.it.json coincidono, con la nota' {
-        $noti = @(Get-Content -LiteralPath (Join-Path $script:Engine 'catalog\avvio-noti.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $noti = @(ConvertFrom-TestJsonArray -Percorso (Join-Path $script:Engine 'catalog\avvio-noti.json'))
         $testi = $script:TestiIt.avvio
         @($noti | ForEach-Object { [string]$_.id } | Sort-Object) | Should -Be @(@($testi.Keys) | Sort-Object)
         foreach ($n in $noti) {
