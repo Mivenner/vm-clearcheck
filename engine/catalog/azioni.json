@@ -858,7 +858,7 @@
     "id": "rete-reset-winsock",
     "modulo": "rete",
     "titolo": "Ripristina Winsock (richiede il riavvio)",
-    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima e ripristinati se il reset li cambia.",
+    "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima, ripristinati subito dopo e ricontrollati al primo accesso dopo il riavvio.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {
@@ -874,7 +874,7 @@
     "id": "rete-reset-ip",
     "modulo": "rete",
     "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
-    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima e ripristinati subito dopo, con verifica; da Storico si possono riapplicare.",
+    "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima, ripristinati subito dopo con verifica e ricontrollati al primo accesso dopo il riavvio; da Storico si possono riapplicare.",
     "livello": "avanzata",
     "tipo": "rete-reset",
     "parametri": {

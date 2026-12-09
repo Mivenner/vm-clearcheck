@@ -107,6 +107,13 @@ Describe 'Invoke-CCNetDiagnosi rapida' {
         $q.avvisi | Should -BeOfType [int]
         $q.critici | Should -BeGreaterOrEqual 0
     }
+    It 'Invoke-CCNetQuick dettaglia i controlli falliti, non solo il conteggio' {
+        $q = Invoke-CCNetQuick
+        @($q.dettagli).Count | Should -Be ($q.critici + $q.avvisi)
+        foreach ($d in @($q.dettagli)) {
+            $d | Should -Match '^(Critico|Avviso) - .+: .+'
+        }
+    }
 }
 
 Describe 'File hosts' {
@@ -349,16 +356,20 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
         # Dati grezzi finti con la stessa forma di Get-CCNetDatiIpGrezzi:
         # Ethernet con indirizzo manuale, Wi-Fi in DHCP.
         function New-TestDatiIp {
-            param([ValidateSet('manuale', 'dopo-reset', 'dhcp')][string]$Stato = 'manuale')
+            param([ValidateSet('manuale', 'dopo-reset', 'dhcp', 'apipa')][string]$Stato = 'manuale')
             $guidEth = [guid]'11111111-1111-1111-1111-111111111111'
             $guidWifi = [guid]'22222222-2222-2222-2222-222222222222'
+            $guidBt = [guid]'33333333-3333-3333-3333-333333333333'
             $schede = @(
                 [pscustomobject]@{ Name = 'Ethernet'; InterfaceIndex = 7; InterfaceGuid = $guidEth; Status = 'Up' }
                 [pscustomobject]@{ Name = 'Wi-Fi'; InterfaceIndex = 9; InterfaceGuid = $guidWifi; Status = 'Up' }
+                # Come sul PC vero: Bluetooth scollegata, IPv6 con DHCP disattivato di serie.
+                [pscustomobject]@{ Name = 'Connessione di rete Bluetooth'; InterfaceIndex = 11; InterfaceGuid = $guidBt; Status = 'Disconnected' }
             )
             $dnsReg = @{
                 "{$guidEth}"  = [pscustomobject]@{ server4 = ''; server6 = '' }
                 "{$guidWifi}" = [pscustomobject]@{ server4 = ''; server6 = '' }
+                "{$guidBt}"   = [pscustomobject]@{ server4 = ''; server6 = '' }
             }
             if ($Stato -eq 'manuale') {
                 $dnsReg["{$guidEth}"] = [pscustomobject]@{ server4 = '192.168.1.1,8.8.8.8'; server6 = '' }
@@ -368,7 +379,10 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
                         [pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Disabled' }
                         [pscustomobject]@{ InterfaceIndex = 9; Dhcp = 'Enabled' }
                     )
-                    interfacce6 = @([pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Enabled' })
+                    interfacce6 = @(
+                        [pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Enabled' }
+                        [pscustomobject]@{ InterfaceIndex = 11; Dhcp = 'Disabled' }
+                    )
                     indirizzi4 = @(
                         [pscustomobject]@{ InterfaceIndex = 7; IPAddress = '192.168.1.50'; PrefixLength = 24; PrefixOrigin = 'Manual' }
                         [pscustomobject]@{ InterfaceIndex = 9; IPAddress = '192.168.1.80'; PrefixLength = 24; PrefixOrigin = 'Dhcp' }
@@ -404,6 +418,33 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
                     rotte4 = @([pscustomobject]@{ InterfaceIndex = 9; NextHop = '192.168.1.1' })
                     rotte6 = @()
                     dns4 = @([pscustomobject]@{ InterfaceIndex = 9; ServerAddresses = @('192.168.1.1') })
+                    dns6 = @()
+                    dns_registro = $dnsReg
+                }
+            }
+            if ($Stato -eq 'apipa') {
+                # Stato sul PC vero dopo il riavvio del 2026-12-09: DHCP
+                # disattivato, indirizzo di emergenza APIPA, nessun gateway,
+                # DNS manuali presenti.
+                $dnsReg["{$guidEth}"] = [pscustomobject]@{ server4 = '8.8.8.8,8.8.4.4'; server6 = '' }
+                return [pscustomobject][ordered]@{
+                    schede = $schede
+                    interfacce4 = @(
+                        [pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Disabled' }
+                        [pscustomobject]@{ InterfaceIndex = 9; Dhcp = 'Enabled' }
+                    )
+                    interfacce6 = @([pscustomobject]@{ InterfaceIndex = 7; Dhcp = 'Enabled' })
+                    indirizzi4 = @(
+                        [pscustomobject]@{ InterfaceIndex = 7; IPAddress = '169.254.250.195'; PrefixLength = 16; PrefixOrigin = 'Dhcp' }
+                        [pscustomobject]@{ InterfaceIndex = 9; IPAddress = '192.168.1.80'; PrefixLength = 24; PrefixOrigin = 'Dhcp' }
+                    )
+                    indirizzi6 = @()
+                    rotte4 = @([pscustomobject]@{ InterfaceIndex = 9; NextHop = '192.168.1.1' })
+                    rotte6 = @()
+                    dns4 = @(
+                        [pscustomobject]@{ InterfaceIndex = 7; ServerAddresses = @('8.8.8.8', '8.8.4.4') }
+                        [pscustomobject]@{ InterfaceIndex = 9; ServerAddresses = @('192.168.1.1') }
+                    )
                     dns6 = @()
                     dns_registro = $dnsReg
                 }
@@ -486,7 +527,7 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
             $script:OpsEseguite += $Operazione
         }
         $dettaglio = Restore-CCNetFotografiaIp -Fotografia (Get-TestFoto) -TentativiVerifica 1 -PausaVerifica 0
-        $dettaglio.messaggio | Should -BeLike '*192.168.1.50*ripristinato*Ethernet*'
+        $dettaglio.messaggio | Should -BeLike '*192.168.1.50*riapplicato e verificato*Ethernet*'
         $script:OpsEseguite.Count | Should -BeGreaterThan 0
         @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
     }
@@ -544,7 +585,7 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
         Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
         $dettaglio = Invoke-CCNetApplica -Azione (New-CCNetAzione -Operazione 'reset-ip')
         $dettaglio.avviso | Should -BeLike '*codice 1*ripristinata e verificata*'
-        $dettaglio.messaggio | Should -BeLike '*192.168.1.50*ripristinato*'
+        $dettaglio.messaggio | Should -BeLike '*192.168.1.50*riapplicato e verificato*'
     }
 
     It 'reset-ip su PC solo DHCP con codice 1: errore come prima' {
@@ -610,13 +651,113 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
     It 'piano: con IP manuale la spiegazione dichiara salvataggio e ripristino' {
         Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'manuale' }
         $az = New-CCNetAzione -Operazione 'reset-ip'
-        $az.spiegazione | Should -BeLike '*192.168.1.50*salvata prima del reset e ripristinata subito dopo*'
+        $az.spiegazione | Should -BeLike '*192.168.1.50*salvata prima del reset, ripristinata subito dopo e ricontrollata dopo il riavvio*'
     }
 
     It 'piano: senza IP manuale nessun indirizzo inventato nella spiegazione' {
         Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'dhcp' }
         $az = New-CCNetAzione -Operazione 'reset-ip'
-        $az.spiegazione | Should -BeLike '*salvati prima e ripristinati subito dopo*'
+        $az.spiegazione | Should -BeLike '*salvati prima, ripristinati subito dopo con verifica e ricontrollati al primo accesso dopo il riavvio*'
         $az.spiegazione | Should -Not -BeLike '*Su questo PC*'
+    }
+
+    It 'fotografia: scheda con solo DHCP IPv6 disattivato non e manuale, niente righe vuote' {
+        $foto = Get-TestFoto
+        @($foto.schede | Where-Object { $_.nome -like '*Bluetooth*' }).Count | Should -Be 0
+        @(Get-CCNetSchedeManuali -Fotografia $foto).Count | Should -Be 1
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'manuale' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $dettaglio = Restore-CCNetFotografiaIp -Fotografia $foto -Forza -TentativiVerifica 1 -PausaVerifica 0
+        $dettaglio.messaggio | Should -BeLike '*Ethernet*'
+        $dettaglio.messaggio | Should -Not -BeLike '*Bluetooth*'
+        $dettaglio.messaggio | Should -Not -BeLike "*verificato: .*"
+    }
+
+    It 'riapplicazione forzata dopo reset: lo stato in funzione non basta (caso EULALIA)' {
+        # Dopo netsh lo stato in funzione mostra ancora il vecchio indirizzo
+        # fino al riavvio: con -Forza la riapplicazione avviene comunque.
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'manuale' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $dettaglio = Restore-CCNetFotografiaIp -Fotografia (Get-TestFoto) -Forza -TentativiVerifica 1 -PausaVerifica 0
+        @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
+        $dettaglio.messaggio | Should -BeLike '*riapplicato e verificato*'
+        $dettaglio.messaggio | Should -Not -BeLike "*gia' presente*"
+    }
+
+    It 'reset-ip con stato in funzione intatto: la riapplicazione avviene comunque' {
+        Mock -ModuleName VMClearCheck Invoke-CCNetComandoCodice { 1 }
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'manuale' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $dettaglio = Invoke-CCNetApplica -Azione (New-CCNetAzione -Operazione 'reset-ip')
+        @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
+        $dettaglio.messaggio | Should -BeLike '*riapplicato e verificato*'
+        $dettaglio.avviso | Should -BeLike '*codice 1*'
+    }
+
+    It 'secondo tentativo: verifica fallita al primo giro, riuscita al secondo' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
+            $script:ChiamateDati++
+            if ($script:ChiamateDati -eq 1) { New-TestDatiIp -Stato 'dopo-reset' } else { New-TestDatiIp -Stato 'manuale' }
+        }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $dettaglio = Restore-CCNetFotografiaIp -Fotografia (Get-TestFoto) -Forza -TentativiVerifica 1 -PausaVerifica 0
+        @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 2
+        $dettaglio.messaggio | Should -BeLike '*riapplicato e verificato*'
+    }
+
+    It 'entrambi i tentativi falliscono: errore onesto con i valori' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'dopo-reset' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $errore = $null
+        try { Restore-CCNetFotografiaIp -Fotografia (Get-TestFoto) -Forza -TentativiVerifica 1 -PausaVerifica 0 } catch { $errore = $_.Exception.Message }
+        $errore | Should -BeLike '*reimpostare a mano*192.168.1.50*'
+        @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 2
+    }
+
+    It 'verifica post-riavvio: indirizzo presente, nessuna azione' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'manuale' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $r = Invoke-CCVerificaIpPostRiavvio -Fotografia (Get-TestFoto)
+        $r.esito | Should -Be 'ok'
+        $r.messaggio | Should -BeLike '*presente e verificato*192.168.1.50*'
+        $script:OpsEseguite.Count | Should -Be 0
+    }
+
+    It 'verifica post-riavvio: APIPA dopo il riavvio, indirizzo riapplicato dai valori salvati' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
+            $script:ChiamateDati++
+            if ($script:ChiamateDati -eq 1) { New-TestDatiIp -Stato 'apipa' } else { New-TestDatiIp -Stato 'manuale' }
+        }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $r = Invoke-CCVerificaIpPostRiavvio -Fotografia (Get-TestFoto)
+        $r.esito | Should -Be 'ripristinato'
+        $r.messaggio | Should -BeLike '*non era presente dopo il riavvio*ripristinato dai valori salvati*192.168.1.50*'
+        @($script:OpsEseguite | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
+    }
+
+    It 'verifica post-riavvio: DHCP con indirizzo valido, solo segnalazione' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'dhcp' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $r = Invoke-CCVerificaIpPostRiavvio -Fotografia (Get-TestFoto)
+        $r.esito | Should -Be 'segnalato'
+        $r.messaggio | Should -BeLike "*DHCP con indirizzo valido*non e' stata forzata*192.168.1.50*"
+        $script:OpsEseguite.Count | Should -Be 0
+    }
+
+    It 'verifica post-riavvio: riapplicazione fallita, errore con i valori' {
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { New-TestDatiIp -Stato 'apipa' }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) throw 'accesso negato' }
+        $r = Invoke-CCVerificaIpPostRiavvio -Fotografia (Get-TestFoto)
+        $r.esito | Should -Be 'errore'
+        $r.messaggio | Should -BeLike '*non e'' stato possibile ripristinarlo*reimpostare a mano*192.168.1.50*'
+    }
+
+    It 'verifica post-riavvio: scheda sparita, solo segnalazione' {
+        $dati = New-TestDatiIp -Stato 'dhcp'
+        $dati.schede = @($dati.schede | Where-Object { $_.Name -ne 'Ethernet' })
+        $scheda = @(Get-CCNetSchedeManuali -Fotografia (Get-TestFoto))[0]
+        $decisione = Get-CCNetDecisionePostRiavvio -Scheda $scheda -Dati $dati
+        $decisione.decisione | Should -Be 'segnala'
+        $decisione.motivo | Should -BeLike '*non trovata*'
     }
 }
