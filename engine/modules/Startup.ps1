@@ -8,7 +8,16 @@ function Get-CCAvvioNoti {
     [CmdletBinding()]
     param([string]$Percorso)
     if (-not $Percorso) { $Percorso = Join-Path $script:CCRoot 'catalog\avvio-noti.json' }
-    @(Read-CCJson -Percorso $Percorso)
+    $noti = @(Read-CCJson -Percorso $Percorso)
+    # La nota sta in catalog/testi.<lingua>.json (sezione avvio, per id): si fonde qui, con ripiego
+    # italiano; una nota gia' presente nella voce (cataloghi di prova) resta se nei testi non c'e'.
+    $cartella = Split-Path -Parent $Percorso
+    foreach ($n in $noti) {
+        if ($null -eq $n -or -not $n.id) { continue }
+        $nota = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'avvio' -Id ([string]$n.id) -Campo 'nota'
+        if ($null -ne $nota) { $n | Add-Member -NotePropertyName nota -NotePropertyValue $nota -Force }
+    }
+    $noti
 }
 
 function ConvertTo-CCIdAscii {
@@ -188,7 +197,7 @@ function Get-CCStartupItems {
                             -Attiva (-not (Test-CCAvvioDisattivata $byte)) -Approvato $s.Approvato -Radice $s.Radice -Noti $noti))
             }
         }
-        catch { Write-CCAvviso "Chiave Run non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.runNonLetta' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
 
     # 2) Cartelle Esecuzione automatica
@@ -214,7 +223,7 @@ function Get-CCStartupItems {
                 $null = $voci.Add($v)
             }
         }
-        catch { Write-CCAvviso "Cartella di avvio non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.cartellaNonLetta' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
 
     # 3) Attivita' pianificate non Microsoft con trigger all'accesso o all'avvio
@@ -234,7 +243,7 @@ function Get-CCStartupItems {
                         -Attiva ([string]$t.State -ne 'Disabled') -PercorsoTask ([string]$t.TaskPath) -Noti $noti))
         }
     }
-    catch { Write-CCAvviso "Attivita' pianificate non lette: $($_.Exception.Message)" }
+    catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.attivitaNonLette' -Valori @{ errore = [string]$_.Exception.Message }) }
 
     # 4) Servizi di terzi con avvio automatico (mai quelli di Windows ne' quelli protetti)
     if (-not $SenzaServizi) {
@@ -252,7 +261,7 @@ function Get-CCStartupItems {
                 $null = $voci.Add($v)
             }
         }
-        catch { Write-CCAvviso "Servizi non letti: $($_.Exception.Message)" }
+        catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.serviziNonLetti' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
     foreach ($x in $voci) { $x }
 }
@@ -329,7 +338,7 @@ Register-CCExecutor -Tipo 'attivita' -Reversibile $true `
     -Apply {
         param($Azione)
         $p = $Azione.parametri
-        if (Test-CCAttivitaPropria -Percorso ([string]$p.percorso)) { throw "le attivita' di VM ClearCheck non si disattivano" }
+        if (Test-CCAttivitaPropria -Percorso ([string]$p.percorso)) { throw (Get-CCTesto -Chiave 'avvio.attivitaPropria') }
         $null = Disable-ScheduledTask -TaskPath (Format-CCTaskPath ([string]$p.percorso)) -TaskName ([string]$p.nome) -ErrorAction Stop
     } `
     -Restore {
@@ -381,15 +390,15 @@ function New-CCAvvioAzioni {
         # I servizi protetti non si propongono mai (scelta voluta, non un errore da segnalare).
         if ([string]$v.origine -eq 'servizio-terzi' -and $script:CCServiziProtetti -contains $nome) { continue }
         $id = Get-CCAvvioId -Origine ([string]$v.origine) -Approvato ([string]$v.approvato) -Nome $nome -PercorsoTask ([string]$v.percorso_task)
-        $generica = "Questo programma parte da solo quando accendi il computer e lo rallenta. Disattivandolo il computer si avvia piu' in fretta; il programma si apre comunque quando serve e si puo' riattivare in qualsiasi momento."
+        $generica = Get-CCTesto -Chiave 'avvio.azione.spiegazioneGenerica'
         $spiegazione = $generica
-        if ($null -ne $nota -and [string]$nota.nota) { $spiegazione = ([string]$nota.nota) + ' ' + $generica }
+        if ($null -ne $nota -and [string]$nota.nota) { $spiegazione = Get-CCTesto -Chiave 'avvio.azione.spiegazioneConNota' -Valori @{ nota = [string]$nota.nota; generica = $generica } }
         $azione = $null
         switch ([string]$v.origine) {
             'servizio-terzi' {
                 $azione = [pscustomobject]@{
-                    id = $id; modulo = 'avvio'; titolo = "Avvio manuale del servizio $nome"
-                    spiegazione = "Questo servizio di un programma non Microsoft parte da solo all'accensione. Passandolo ad avvio manuale parte solo quando serve. " + $(if ($null -ne $nota) { [string]$nota.nota } else { '' })
+                    id = $id; modulo = 'avvio'; titolo = (Get-CCTesto -Chiave 'avvio.azione.servizioTitolo' -Valori @{ nome = $nome })
+                    spiegazione = (Get-CCTesto -Chiave 'avvio.azione.servizioSpiegazione' -Valori @{ nota = $(if ($null -ne $nota) { [string]$nota.nota } else { '' }) })
                     livello = 'avanzata'; tipo = 'servizio'
                     parametri = [pscustomobject]@{ nome = $nome; avvio = 'Manual' }
                     bloccata_da = @(); sintomi = @(); riavvio = $false
@@ -397,7 +406,7 @@ function New-CCAvvioAzioni {
             }
             'attivita' {
                 $azione = [pscustomobject]@{
-                    id = $id; modulo = 'avvio'; titolo = "Non avviare l'attivita' $nome all'accesso"
+                    id = $id; modulo = 'avvio'; titolo = (Get-CCTesto -Chiave 'avvio.azione.attivitaTitolo' -Valori @{ nome = $nome })
                     spiegazione = $spiegazione; livello = $livello; tipo = 'attivita'
                     parametri = [pscustomobject]@{ percorso = [string]$v.percorso_task; nome = $nome }
                     bloccata_da = @(); sintomi = @(); riavvio = $false
@@ -406,7 +415,7 @@ function New-CCAvvioAzioni {
             default {
                 if ($v.approvato -and $v.radice) {
                     $azione = [pscustomobject]@{
-                        id = $id; modulo = 'avvio'; titolo = "Non avviare $nome all'accensione"
+                        id = $id; modulo = 'avvio'; titolo = (Get-CCTesto -Chiave 'avvio.azione.titolo' -Valori @{ nome = $nome })
                         spiegazione = $spiegazione; livello = $livello; tipo = 'avvio-run'
                         parametri = [pscustomobject]@{ approvato = [string]$v.approvato; radice = [string]$v.radice; nome = $nome }
                         bloccata_da = @(); sintomi = @(); riavvio = $false

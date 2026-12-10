@@ -201,10 +201,10 @@ function Get-CCInstalledApps {
                             segnali                = @(Get-CCSegnaliDesktop -Nome $nome -Editore $editore -InstallatoIl $data -Regole $regole -NomiAntivirus $nomiAv)
                         })
                 }
-                catch { Write-CCAvviso "Voce non letta: $($_.Exception.Message)" }
+                catch { Write-CCAvviso (Get-CCTesto -Chiave 'programmi.voceNonLetta' -Valori @{ errore = [string]$_.Exception.Message }) }
             }
         }
-        catch { Write-CCAvviso "Chiave non letta: $($_.Exception.Message)" }
+        catch { Write-CCAvviso (Get-CCTesto -Chiave 'programmi.chiaveNonLetta' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
 
     if (-not $SoloDesktop) {
@@ -229,7 +229,7 @@ function Get-CCInstalledApps {
                     })
             }
         }
-        catch { Write-CCAvviso "Pacchetti dello Store non letti: $($_.Exception.Message)" }
+        catch { Write-CCAvviso (Get-CCTesto -Chiave 'programmi.storeNonLetti' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
     foreach ($x in $risultato) { $x }
 }
@@ -246,7 +246,7 @@ Register-CCExecutor -Tipo 'appx' -Reversibile $false `
     -Apply {
         param($Azione)
         $trovati = @(Get-AppxPackage -Name ([string]$Azione.parametri.pacchetto) -ErrorAction Stop)
-        if ($trovati.Count -eq 0) { throw "Pacchetto non installato: $($Azione.parametri.pacchetto)" }
+        if ($trovati.Count -eq 0) { throw (Get-CCTesto -Chiave 'programmi.pacchettoNonInstallato' -Valori @{ pacchetto = [string]$Azione.parametri.pacchetto }) }
         foreach ($t in $trovati) { Remove-AppxPackage -Package ([string]$t.PackageFullName) -ErrorAction Stop }
     } `
     -Restore {
@@ -295,15 +295,15 @@ Register-CCExecutor -Tipo 'disinstalla' -Reversibile $false `
     -Apply {
         param($Azione)
         $a = Find-CCAppPerId -Id ([string]$Azione.parametri.id)
-        if ($null -eq $a) { throw "Programma non trovato: $($Azione.parametri.id)" }
+        if ($null -eq $a) { throw (Get-CCTesto -Chiave 'programmi.nonTrovato' -Valori @{ id = [string]$Azione.parametri.id }) }
         $stringa = $a.disinstalla_silenziosa
         if (-not $stringa) { $stringa = $a.disinstalla }
         $cmd = ConvertTo-CCComandoDisinstalla -Stringa ([string]$stringa)
-        if ($null -eq $cmd -or -not $cmd.File) { throw "Il programma $($a.nome) non ha un programma di rimozione." }
+        if ($null -eq $cmd -or -not $cmd.File) { throw (Get-CCTesto -Chiave 'programmi.senzaRimozione' -Valori @{ nome = [string]$a.nome }) }
         if ($cmd.Argomenti) { $proc = Start-Process -FilePath $cmd.File -ArgumentList $cmd.Argomenti -WindowStyle Normal -Wait -PassThru -ErrorAction Stop }
         else { $proc = Start-Process -FilePath $cmd.File -WindowStyle Normal -Wait -PassThru -ErrorAction Stop }
         if ($null -ne $proc -and $null -ne $proc.ExitCode -and @(0, 3010, 1641) -notcontains [int]$proc.ExitCode) {
-            throw "La rimozione e' terminata con codice $($proc.ExitCode)."
+            throw (Get-CCTesto -Chiave 'programmi.rimozioneCodice' -Valori @{ codice = [int]$proc.ExitCode })
         }
     } `
     -Restore {
@@ -349,15 +349,15 @@ function New-CCAppsAzioni {
             # stata installata apposta (Netflix, Spotify...) e la decide il tecnico.
             if ($elencoPredisposti -contains $pacchetto) {
                 $livello = 'sicura'
-                $spiegazione = "Questa app e' preinstallata con Windows (pubblicita', giochi o programmi non piu' aggiornati) e di solito non serve. Viene tolta solo per il tuo utente; se la rivuoi, si reinstalla gratis dallo Store di Microsoft."
+                $spiegazione = Get-CCTesto -Chiave 'programmi.appx.spiegazionePredisposta'
             }
             else {
                 $livello = 'avanzata'
-                $spiegazione = "Questa app non risulta arrivata con Windows: potrebbe essere stata installata apposta. Toglierla solo se chi usa il computer conferma che non la usa. Viene tolta solo per l'utente corrente; si reinstalla gratis dallo Store di Microsoft."
+                $spiegazione = Get-CCTesto -Chiave 'programmi.appx.spiegazioneNonPredisposta'
             }
             $azione = [pscustomobject]@{
                 id = 'app-appx-' + (ConvertTo-CCIdAscii -Testo $pacchetto); modulo = 'programmi'
-                titolo = "Rimuovi l'app $leggibile"
+                titolo = (Get-CCTesto -Chiave 'programmi.appx.titolo' -Valori @{ nome = $leggibile })
                 spiegazione = $spiegazione
                 livello = $livello; tipo = 'appx'
                 parametri = [pscustomobject]@{ pacchetto = $pacchetto }
@@ -369,16 +369,17 @@ function New-CCAppsAzioni {
             if ($Modalita -ne 'tecnico') { continue }
             if (-not ($app.disinstalla -or $app.disinstalla_silenziosa)) { continue }
             $motivi = @()
-            if ($segnali -contains 'da-evitare') { $motivi += "e' un programma di quelli che promettono di velocizzare il computer ma di solito lo rallentano o lo danneggiano" }
-            if ($segnali -contains 'abbandonato') { $motivi += "non e' piu' supportato dal produttore e non riceve correzioni di sicurezza" }
-            if ($segnali -contains 'antivirus-doppio') { $motivi += "e' un secondo antivirus attivo insieme a un altro: due antivirus insieme si ostacolano e rallentano il computer" }
+            if ($segnali -contains 'da-evitare') { $motivi += (Get-CCTesto -Chiave 'programmi.motivo.daEvitare') }
+            if ($segnali -contains 'abbandonato') { $motivi += (Get-CCTesto -Chiave 'programmi.motivo.abbandonato') }
+            if ($segnali -contains 'antivirus-doppio') { $motivi += (Get-CCTesto -Chiave 'programmi.motivo.antivirusDoppio') }
             if ($motivi.Count -eq 0) { continue }
             $azione = [pscustomobject]@{
                 id = [string]$app.id; modulo = 'programmi'
-                titolo = "Disinstalla $nome"
-                spiegazione = 'Consigliato per la rimozione perche'' ' + ($motivi -join '; ') + '. Non si puo'' annullare dallo Storico: per riaverlo va reinstallato.'
+                titolo = (Get-CCTesto -Chiave 'programmi.disinstalla.titolo' -Valori @{ nome = $nome })
+                spiegazione = (Get-CCTesto -Chiave 'programmi.disinstalla.spiegazione' -Valori @{ motivi = ($motivi -join '; ') })
                 livello = 'avanzata'; tipo = 'disinstalla'
-                parametri = [pscustomobject]@{ id = [string]$app.id }
+                # nome: l'avanzamento dell'applica lo passa all'app senza ricavarlo dal titolo tradotto.
+                parametri = [pscustomobject]@{ id = [string]$app.id; nome = $nome }
                 bloccata_da = @(); sintomi = @(); riavvio = $false
             }
         }

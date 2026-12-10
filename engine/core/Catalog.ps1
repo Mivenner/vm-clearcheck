@@ -14,7 +14,7 @@ $script:CCVpnRx = 'TAP-|TUN|WireGuard|Wintun|Fortinet|FortiClient|AnyConnect|Cis
 
 function Read-CCJson {
     param([Parameter(Mandatory)][string]$Percorso)
-    if (-not (Test-Path -LiteralPath $Percorso)) { throw "File non trovato: $Percorso" }
+    if (-not (Test-Path -LiteralPath $Percorso)) { throw (Get-CCTesto -Chiave 'catalogo.fileNonTrovato' -Valori @{ percorso = $Percorso }) }
     $testo = Get-Content -LiteralPath $Percorso -Encoding UTF8 -Raw
     if ([string]::IsNullOrWhiteSpace($testo)) { return }
     # ConvertFrom-Json -InputObject emette l'array come un unico oggetto: lo si scompone esplicitamente.
@@ -35,17 +35,21 @@ function ConvertTo-CCList {
 function Assert-CCAzione {
     param([Parameter(Mandatory)]$Azione)
     $id = [string]$Azione.id
-    if ([string]::IsNullOrWhiteSpace($id)) { throw 'Azione senza id nel catalogo.' }
-    if ($script:CCLivelliValidi -notcontains [string]$Azione.livello) { throw "Azione ${id}: livello non valido '$($Azione.livello)'." }
-    if ($script:CCModuliValidi -notcontains [string]$Azione.modulo) { throw "Azione ${id}: modulo non valido '$($Azione.modulo)'." }
-    if ($Azione.PSObject.Properties['lunga'] -and $Azione.lunga -isnot [bool]) { throw "Azione ${id}: 'lunga' deve essere vero o falso." }
+    if ([string]::IsNullOrWhiteSpace($id)) { throw (Get-CCTesto -Chiave 'catalogo.azioneSenzaId') }
+    if ($script:CCLivelliValidi -notcontains [string]$Azione.livello) { throw (Get-CCTesto -Chiave 'catalogo.livelloNonValido' -Valori @{ id = $id; livello = [string]$Azione.livello }) }
+    if ($script:CCModuliValidi -notcontains [string]$Azione.modulo) { throw (Get-CCTesto -Chiave 'catalogo.moduloNonValido' -Valori @{ id = $id; modulo = [string]$Azione.modulo }) }
+    if ($Azione.PSObject.Properties['lunga'] -and $Azione.lunga -isnot [bool]) { throw (Get-CCTesto -Chiave 'catalogo.lungaNonBooleano' -Valori @{ id = $id }) }
+    # I testi (titolo e spiegazione) devono esserci: per il catalogo li fonde Get-CCCatalog dai file
+    # testi.<lingua>.json (lingua attiva, ripiego italiano); le azioni generate li portano con se'.
+    if ([string]::IsNullOrWhiteSpace([string]$Azione.titolo)) { throw (Get-CCTesto -Chiave 'catalogo.senzaTitolo' -Valori @{ id = $id }) }
+    if ([string]::IsNullOrWhiteSpace([string]$Azione.spiegazione)) { throw (Get-CCTesto -Chiave 'catalogo.senzaSpiegazione' -Valori @{ id = $id }) }
     $par = $Azione.parametri
     if ([string]$Azione.tipo -eq 'servizio' -and $null -ne $par -and $par.PSObject.Properties['nome']) {
-        if ($script:CCServiziProtetti -contains [string]$par.nome) { throw "Azione ${id}: il servizio '$($par.nome)' e' protetto e non si puo' toccare." }
+        if ($script:CCServiziProtetti -contains [string]$par.nome) { throw (Get-CCTesto -Chiave 'catalogo.servizioProtetto' -Valori @{ id = $id; nome = [string]$par.nome }) }
     }
     $ex = Get-CCExecutor -Tipo ([string]$Azione.tipo)
-    if ($null -eq $ex) { throw "Azione ${id}: tipo '$($Azione.tipo)' non registrato." }
-    if ([string]$Azione.livello -eq 'sicura' -and -not $ex.Reversibile -and $script:CCTipiSicuriConferma -notcontains [string]$Azione.tipo) { throw "Azione ${id}: un'azione sicura richiede un esecutore reversibile." }
+    if ($null -eq $ex) { throw (Get-CCTesto -Chiave 'catalogo.tipoNonRegistrato' -Valori @{ id = $id; tipo = [string]$Azione.tipo }) }
+    if ([string]$Azione.livello -eq 'sicura' -and -not $ex.Reversibile -and $script:CCTipiSicuriConferma -notcontains [string]$Azione.tipo) { throw (Get-CCTesto -Chiave 'catalogo.sicuraNonReversibile' -Valori @{ id = $id }) }
 }
 
 function Test-CCCatalogoAzioni {
@@ -54,9 +58,63 @@ function Test-CCCatalogoAzioni {
     foreach ($a in $Azioni) {
         Assert-CCAzione -Azione $a
         $k = ([string]$a.id).ToLowerInvariant()
-        if ($visti.ContainsKey($k)) { throw "Id duplicato nel catalogo: $($a.id)" }
+        if ($visti.ContainsKey($k)) { throw (Get-CCTesto -Chiave 'catalogo.idDuplicato' -Valori @{ id = [string]$a.id }) }
         $visti[$k] = $true
     }
+}
+
+# I testi del catalogo (titoli, spiegazioni, domande, note di avvio) stanno in catalog/testi.<lingua>.json,
+# separati dai dati: azioni.json, domande.json e avvio-noti.json non li contengono piu'. I loader li
+# fondono negli oggetti con ripiego lingua attiva -> italiano, cosi' il codice a valle non cambia.
+$script:CCTestiCatalogoCache = @{}
+
+function Get-CCTestiCatalogo {
+    param([string]$Cartella, [string]$Codice)
+    $file = Join-Path $Cartella ('testi.' + $Codice + '.json')
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        $file = Join-Path $script:CCRoot ('catalog\testi.' + $Codice + '.json')
+    }
+    if ($script:CCTestiCatalogoCache.ContainsKey($file)) { return $script:CCTestiCatalogoCache[$file] }
+    $testi = $null
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        try { $testi = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($file, (New-Object System.Text.UTF8Encoding($false, $true)))) } catch { $testi = $null }
+    }
+    $script:CCTestiCatalogoCache[$file] = $testi
+    $testi
+}
+
+# Il testo di catalogo di un id (sezione azioni/domande/avvio): lingua attiva, poi italiano, poi $null.
+function Get-CCTestoCatalogo {
+    param([string]$Cartella, [string]$Sezione, [string]$Id, [string]$Campo)
+    foreach ($codice in @((Get-CCLingua), 'it')) {
+        $testi = Get-CCTestiCatalogo -Cartella $Cartella -Codice $codice
+        if ($null -eq $testi) { continue }
+        $sez = $testi.PSObject.Properties[$Sezione]
+        if ($null -eq $sez -or $null -eq $sez.Value) { continue }
+        $voce = $sez.Value.PSObject.Properties[$Id]
+        if ($null -eq $voce -or $null -eq $voce.Value) { continue }
+        $campoVoce = $voce.Value.PSObject.Properties[$Campo]
+        if ($null -ne $campoVoce -and $null -ne $campoVoce.Value) { return [string]$campoVoce.Value }
+    }
+    $null
+}
+
+# Il testo di un'opzione di domanda (domande.<id>.opzioni.<opzione>): stessa catena di ripiego.
+function Get-CCTestoCatalogoOpzione {
+    param([string]$Cartella, [string]$Id, [string]$Opzione)
+    foreach ($codice in @((Get-CCLingua), 'it')) {
+        $testi = Get-CCTestiCatalogo -Cartella $Cartella -Codice $codice
+        if ($null -eq $testi) { continue }
+        $sez = $testi.PSObject.Properties['domande']
+        if ($null -eq $sez -or $null -eq $sez.Value) { continue }
+        $voce = $sez.Value.PSObject.Properties[$Id]
+        if ($null -eq $voce -or $null -eq $voce.Value) { continue }
+        $opzioni = $voce.Value.PSObject.Properties['opzioni']
+        if ($null -eq $opzioni -or $null -eq $opzioni.Value) { continue }
+        $testo = $opzioni.Value.PSObject.Properties[$Opzione]
+        if ($null -ne $testo -and $null -ne $testo.Value) { return [string]$testo.Value }
+    }
+    $null
 }
 
 function Get-CCCatalog {
@@ -64,6 +122,13 @@ function Get-CCCatalog {
     param([string]$Percorso)
     if (-not $Percorso) { $Percorso = Join-Path $script:CCRoot 'catalog\azioni.json' }
     $azioni = @(Read-CCJson -Percorso $Percorso)
+    $cartella = Split-Path -Parent $Percorso
+    foreach ($a in $azioni) {
+        $titolo = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'azioni' -Id ([string]$a.id) -Campo 'titolo'
+        if ($null -ne $titolo) { $a | Add-Member -NotePropertyName titolo -NotePropertyValue $titolo -Force }
+        $spiegazione = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'azioni' -Id ([string]$a.id) -Campo 'spiegazione'
+        if ($null -ne $spiegazione) { $a | Add-Member -NotePropertyName spiegazione -NotePropertyValue $spiegazione -Force }
+    }
     Test-CCCatalogoAzioni -Azioni $azioni
     $azioni
 }
@@ -88,7 +153,7 @@ function Get-CCVerificaAzione {
     param([Parameter(Mandatory)]$Azione)
     $esito = [pscustomobject]@{ Applicabile = $false; Stato = $null; Errore = $null }
     $ex = Get-CCExecutor -Tipo ([string]$Azione.tipo)
-    if ($null -eq $ex) { $esito.Errore = "tipo '$($Azione.tipo)' non registrato"; return $esito }
+    if ($null -eq $ex) { $esito.Errore = Get-CCTesto -Chiave 'catalogo.tipoNonRegistratoBreve' -Valori @{ tipo = [string]$Azione.tipo }; return $esito }
     try {
         $stato = & $ex.GetState $Azione
         $esito.Stato = $stato
@@ -133,19 +198,19 @@ function Get-CCPlan {
         $extra = @()
         try { $extra = @(& $script:CCPlanSources[$nome] $Profilo $Modalita) }
         catch {
-            $null = $segnalati.Add("Fonte del piano '$nome' non disponibile: $($_.Exception.Message)")
+            $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.fonteNonDisponibile' -Valori @{ nome = $nome; errore = [string]$_.Exception.Message }))
             $extra = @()
         }
         foreach ($a in $extra) {
             if ($null -eq $a) { continue }
             try { Assert-CCAzione -Azione $a }
             catch {
-                $null = $segnalati.Add("Azione scartata (fonte '$nome'): $($_.Exception.Message)")
+                $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.azioneScartata' -Valori @{ nome = $nome; errore = [string]$_.Exception.Message }))
                 continue
             }
             $k = ([string]$a.id).ToLowerInvariant()
             if ($visti.ContainsKey($k)) {
-                $null = $segnalati.Add("Azione scartata (fonte '$nome'): id duplicato $($a.id)")
+                $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.azioneScartataDuplicato' -Valori @{ nome = $nome; id = [string]$a.id }))
                 continue
             }
             $visti[$k] = $true
@@ -164,7 +229,7 @@ function Get-CCPlan {
         if ($bloccata.Count -gt 0) { continue }
         $verifica = Get-CCVerificaAzione -Azione $a
         if ($verifica.Errore) {
-            $null = $segnalati.Add("Azione $($a.id) non controllata: $($verifica.Errore)")
+            $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.azioneNonControllata' -Valori @{ id = [string]$a.id; errore = [string]$verifica.Errore }))
             continue
         }
         if (-not $verifica.Applicabile) { continue }
@@ -262,13 +327,25 @@ function Get-CCQuestions {
     $auto = Get-CCAutoProfile
     $mappa = @{ stampanti = 'stampa'; bluetooth = 'bluetooth'; dominio = 'dominio'; vpn = 'vpn'
         touch = 'touch'; condivisione = 'condivisione'; remoto = 'remoto' }
+    $cartella = Split-Path -Parent $Percorso
     foreach ($q in @(Read-CCJson -Percorso $Percorso)) {
         $sugg = $null
         $rileva = [string]$q.rileva
         if ($rileva -and $mappa.ContainsKey($rileva)) { $sugg = [bool]$auto.($mappa[$rileva]) }
+        $testo = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'domande' -Id ([string]$q.id) -Campo 'testo'
+        if ($null -eq $testo) { $testo = [string]$q.testo }
+        if (-not $testo) { $testo = [string]$q.id }
+        $aiuto = Get-CCTestoCatalogo -Cartella $cartella -Sezione 'domande' -Id ([string]$q.id) -Campo 'aiuto'
+        if ($null -eq $aiuto) { $aiuto = [string]$q.aiuto }
+        $opzioni = @($q.opzioni | ForEach-Object {
+            $testoOpzione = Get-CCTestoCatalogoOpzione -Cartella $cartella -Id ([string]$q.id) -Opzione ([string]$_.id)
+            if ($null -eq $testoOpzione) { $testoOpzione = [string]$_.testo }
+            if (-not $testoOpzione) { $testoOpzione = [string]$_.id }
+            [pscustomobject][ordered]@{ id = [string]$_.id; testo = $testoOpzione; sintomo = $_.sintomo }
+        })
         [pscustomobject][ordered]@{
-            id = [string]$q.id; testo = [string]$q.testo; aiuto = [string]$q.aiuto; tipo = [string]$q.tipo
-            etichetta_se_si = $q.etichetta_se_si; opzioni = @($q.opzioni); rileva = $q.rileva
+            id = [string]$q.id; testo = $testo; aiuto = $aiuto; tipo = [string]$q.tipo
+            etichetta_se_si = $q.etichetta_se_si; opzioni = $opzioni; rileva = $q.rileva
             suggerimento = $sugg
         }
     }

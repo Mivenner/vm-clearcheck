@@ -1,10 +1,42 @@
 [
-  { "modello": "(?i)spotify", "nota": "Spotify si apre da solo all'accensione del computer: serve solo per ascoltare musica.", "livello": "sicura" },
-  { "modello": "(?i)^steam( client bootstrapper)?$|[\\\\/]steam\\.exe$", "nota": "Steam (negozio di giochi) si apre da solo all'accensione: serve solo per giocare.", "livello": "sicura" },
-  { "modello": "(?i)discord", "nota": "Discord (chat per giocatori) si apre da solo all'accensione: serve solo per chattare.", "livello": "sicura" },
-  { "modello": "(?i)epic ?games ?launcher|epicgameslauncher", "nota": "Epic Games Launcher (negozio di giochi) si apre da solo all'accensione: serve solo per giocare.", "livello": "sicura" },
-  { "modello": "(?i)ituneshelper|ipodservice", "nota": "L'assistente di iTunes per iPhone e iPod si apre da solo all'accensione: serve solo quando si collega un iPhone.", "livello": "sicura" },
-  { "modello": "(?i)adobe.*(updat|gcinvoker)|adobeaamupdater|adobegcinvoker", "nota": "aggiornamento automatico di Adobe (controlla da solo le novita' dei programmi Adobe).", "livello": "avanzata" },
-  { "modello": "(?i)jusched|sunjavaupdatesched|java.*updat", "nota": "aggiornamento automatico di Java (controlla da solo le novita' di Java).", "livello": "avanzata" },
-  { "modello": "(?i)googleupdate|google update|googleupdater", "nota": "aggiornamento automatico dei programmi Google, per esempio Chrome.", "livello": "avanzata" }
+  {
+    "id": "spotify",
+    "modello": "(?i)spotify",
+    "livello": "sicura"
+  },
+  {
+    "id": "steam",
+    "modello": "(?i)^steam( client bootstrapper)?$|[\\\\/]steam\\.exe$",
+    "livello": "sicura"
+  },
+  {
+    "id": "discord",
+    "modello": "(?i)discord",
+    "livello": "sicura"
+  },
+  {
+    "id": "epic-games-launcher",
+    "modello": "(?i)epic ?games ?launcher|epicgameslauncher",
+    "livello": "sicura"
+  },
+  {
+    "id": "itunes",
+    "modello": "(?i)ituneshelper|ipodservice",
+    "livello": "sicura"
+  },
+  {
+    "id": "adobe-updater",
+    "modello": "(?i)adobe.*(updat|gcinvoker)|adobeaamupdater|adobegcinvoker",
+    "livello": "avanzata"
+  },
+  {
+    "id": "java-updater",
+    "modello": "(?i)jusched|sunjavaupdatesched|java.*updat",
+    "livello": "avanzata"
+  },
+  {
+    "id": "google-updater",
+    "modello": "(?i)googleupdate|google update|googleupdater",
+    "livello": "avanzata"
+  }
 ]

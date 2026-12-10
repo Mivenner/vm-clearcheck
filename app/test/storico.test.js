@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
+import { impostaLingua } from '../ui/js/lingua.js';
 import '../ui/js/storico.js';
 import { etichettaSessione, conteggioSessione, titoliSessione } from '../ui/js/storico.js';
 
@@ -74,6 +75,20 @@ describe('storico', () => {
     expect(seconda.textContent).toContain('2 modifiche');
   });
 
+  it('storico_in_inglese_mostra_undo', async () => {
+    // Sdoppiamento 2026-12-09: nello Storico l'annullamento resta «Undo» (mai «Cancel»).
+    impostaLingua('en');
+    try {
+      await apriStorico();
+      const v = voce('Niente suggerimenti nel menu Start');
+      expect(bottone('Undo', v)).toBeTruthy();
+      expect(bottone('Undo the whole session', sessioni()[0])).toBeTruthy();
+      expect(bottone('Cancel', schermo())).toBeUndefined();
+    } finally {
+      impostaLingua('it');
+    }
+  });
+
   it('storico_marca_non_annullabili', async () => {
     await apriStorico();
     const pulizia = voce("Svuota i file temporanei dell'utente");
@@ -103,7 +118,7 @@ describe('storico', () => {
     bottone('Annulla', voce('Niente suggerimenti nel menu Start')).click();
     bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
-    expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
+    expect(chiamate('ripristina')[0]).toEqual({ tipo: 'ripristina', lingua: 'it', sessione: '20261205-102030-a1b2', voce: 'popup-suggerimenti-start' });
     await vi.waitFor(() => expect(chiamate('sessioni')).toHaveLength(2));
     await vi.waitFor(() => expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('annullata'));
     expect(schermo().querySelector('.esiti-ripristino').textContent).toContain('Niente suggerimenti nel menu Start');
@@ -117,7 +132,7 @@ describe('storico', () => {
     bottone("Sì").click();
     await vi.waitFor(() => expect(chiamate('ripristina')).toHaveLength(1));
     const r = chiamate('ripristina')[0];
-    expect(r).toEqual({ tipo: 'ripristina', sessione: '20261205-102030-a1b2' });
+    expect(r).toEqual({ tipo: 'ripristina', lingua: 'it', sessione: '20261205-102030-a1b2' });
     expect('voce' in r).toBe(false);
   });
 

@@ -3,6 +3,7 @@
 // testo(valore, riga) da' il contenuto della cella (testo o nodo), altrimenti il valore come testo.
 // I numeri si ordinano come numeri, il resto con localeCompare in italiano; i valori vuoti restano in fondo.
 import { el } from './dom.js';
+import { t, locale } from './lingua.js';
 
 const vuoto = (v) => v == null || v === '';
 
@@ -12,7 +13,7 @@ function valoreDi(colonna, riga) {
 
 function confronta(a, b) {
   if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b), 'it');
+  return String(a).localeCompare(String(b), locale());
 }
 
 function cella(colonna, riga) {
@@ -44,7 +45,7 @@ export function tabella(colonne, righe) {
       // Il contenuto sta in un blocco con larghezza minima e massima: nessuna colonna si prende tutto lo spazio
       // e le parole brevi non si spezzano lettera per lettera.
       ? ordinate.map((r) => el('tr', {}, colonne.map((c) => el('td', {}, el('div', { class: 'cella' }, cella(c, r))))))
-      : [el('tr', {}, el('td', { colspan: colonne.length }, 'Nessun elemento.'))]));
+      : [el('tr', {}, el('td', { colspan: colonne.length }, t('tabella.nessunElemento')))]));
     intestazioni.forEach((th, i) => {
       th.setAttribute('aria-sort', i !== attiva ? 'none' : (crescente ? 'ascending' : 'descending'));
     });

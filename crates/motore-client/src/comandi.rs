@@ -78,6 +78,9 @@ pub struct Contesto {
     pub modalita: Modalita,
     /// Nome del tecnico preso dalla licenza valida (mai scritto a mano).
     pub tecnico: Option<String>,
+    /// Codice della lingua dei testi del motore (`it`, `en`, ...), dalla lingua attiva
+    /// dell'interfaccia. Vuota vale `it` (vedi [`argomenti`]).
+    pub lingua: String,
 }
 
 /// Gli argomenti del motore da mettere dopo `-File <script>`.
@@ -92,6 +95,10 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         }
         .into(),
     );
+    // La lingua va sempre al motore: i suoi testi (busta, rapporti, sessioni) seguono
+    // la lingua attiva dell'interfaccia.
+    a.push("-Lingua".into());
+    a.push(lingua_valida(&c.lingua)?);
     match r {
         Richiesta::Versione
         | Richiesta::Domande
@@ -194,6 +201,27 @@ pub fn richiede_admin(r: &Richiesta) -> bool {
             | Richiesta::Salute
             | Richiesta::Migrazione { .. }
     )
+}
+
+/// Il codice lingua da passare al motore: vuoto vale `it`. La forma e' quella di un
+/// codice BCP 47 corto (`it`, `en`, `pt-BR`): un testo libero potrebbe cominciare con
+/// un trattino e diventare un parametro del motore.
+fn lingua_valida(lingua: &str) -> Result<String, ErroreMotore> {
+    if lingua.is_empty() {
+        return Ok("it".into());
+    }
+    let mut parti = lingua.split('-');
+    let primaria = parti.next().unwrap_or_default();
+    let valida = (2..=3).contains(&primaria.len())
+        && primaria.chars().all(|c| c.is_ascii_alphabetic())
+        && parti.all(|p| (2..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric()));
+    if valida {
+        Ok(lingua.to_string())
+    } else {
+        Err(ErroreMotore::ParametroNonValido(format!(
+            "lingua non valida: {lingua:?}."
+        )))
+    }
 }
 
 fn nome_comando(r: &Richiesta) -> &'static str {
@@ -348,6 +376,7 @@ mod test {
         Contesto {
             modalita: Modalita::Cliente,
             tecnico: None,
+            lingua: "it".into(),
         }
     }
 
@@ -355,6 +384,7 @@ mod test {
         Contesto {
             modalita: Modalita::Casa,
             tecnico: None,
+            lingua: "it".into(),
         }
     }
 
@@ -362,6 +392,7 @@ mod test {
         Contesto {
             modalita: Modalita::Tecnico,
             tecnico: Some("Mario Bianchi".into()),
+            lingua: "it".into(),
         }
     }
 
@@ -408,7 +439,7 @@ mod test {
                 "-Comando",
                 "report",
                 "-Modalita",
-                "cliente",
+                "cliente", "-Lingua", "it",
                 "-Sessione",
                 SESSIONE,
                 "-Cliente",
@@ -423,6 +454,7 @@ mod test {
         let c = Contesto {
             modalita: Modalita::Cliente,
             tecnico: Some("Mario Bianchi".into()),
+            lingua: "it".into(),
         };
         let a = argomenti(&report("Bar Rossi"), &c).unwrap();
         assert!(!a.iter().any(|x| x == "-Tecnico"));
@@ -439,7 +471,7 @@ mod test {
                 "-Comando",
                 "report",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Sessione",
                 SESSIONE,
                 "-Cliente",
@@ -461,6 +493,7 @@ mod test {
         let c = Contesto {
             modalita: Modalita::Cliente,
             tecnico: Some("Mario Bianchi".into()),
+            lingua: "it".into(),
         };
         assert_eq!(
             argomenti(&report_diagnosi("Bar Rossi"), &c).unwrap(),
@@ -468,7 +501,7 @@ mod test {
                 "-Comando",
                 "report-diagnosi",
                 "-Modalita",
-                "cliente",
+                "cliente", "-Lingua", "it",
                 "-Cliente",
                 "Bar Rossi",
                 "-Semplice",
@@ -481,7 +514,7 @@ mod test {
                 "-Comando",
                 "report-diagnosi",
                 "-Modalita",
-                "cliente",
+                "cliente", "-Lingua", "it",
                 "-Semplice",
             ])
         );
@@ -495,7 +528,7 @@ mod test {
                 "-Comando",
                 "report-diagnosi",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Tecnico",
                 "Mario Bianchi",
             ])
@@ -503,6 +536,7 @@ mod test {
         let senza_nome = Contesto {
             modalita: Modalita::Tecnico,
             tecnico: None,
+            lingua: "it".into(),
         };
         assert!(non_valido(argomenti(&report_diagnosi(""), &senza_nome)));
         assert!(non_valido(argomenti(
@@ -521,6 +555,7 @@ mod test {
         let c = Contesto {
             modalita: Modalita::Tecnico,
             tecnico: None,
+            lingua: "it".into(),
         };
         assert!(non_valido(argomenti(&report("Bar Rossi"), &c)));
     }
@@ -572,6 +607,10 @@ mod test {
                 let n = a.iter().filter(|x| x.as_str() == "-Modalita").count();
                 assert_eq!(n, 1, "{r:?}");
                 assert_eq!(valore_di(&a, "-Modalita").as_deref(), Some(atteso), "{r:?}");
+                // La lingua va sempre al motore, una volta sola.
+                let n = a.iter().filter(|x| x.as_str() == "-Lingua").count();
+                assert_eq!(n, 1, "{r:?}");
+                assert_eq!(valore_di(&a, "-Lingua").as_deref(), Some("it"), "{r:?}");
             }
         }
     }
@@ -634,11 +673,11 @@ mod test {
         let c = tecnico();
         assert_eq!(
             argomenti(&Richiesta::Rete { completa: true }, &c).unwrap(),
-            s(&["-Comando", "rete", "-Modalita", "tecnico", "-Completa"])
+            s(&["-Comando", "rete", "-Modalita", "tecnico", "-Lingua", "it", "-Completa"])
         );
         assert_eq!(
             argomenti(&Richiesta::Rete { completa: false }, &c).unwrap(),
-            s(&["-Comando", "rete", "-Modalita", "tecnico"])
+            s(&["-Comando", "rete", "-Modalita", "tecnico", "-Lingua", "it"])
         );
         assert_eq!(
             argomenti(
@@ -653,7 +692,7 @@ mod test {
                 "-Comando",
                 "monitora",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Minuti",
                 "15",
                 "-Intervallo",
@@ -672,7 +711,7 @@ mod test {
                 "-Comando",
                 "piano",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Profilo",
                 PROFILO
             ])
@@ -692,7 +731,7 @@ mod test {
                 "-Comando",
                 "applica",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Azioni",
                 "svc.sysmain,avvio.onedrive",
                 "-Profilo",
@@ -712,7 +751,7 @@ mod test {
                 "-Comando",
                 "ripristina",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Sessione",
                 SESSIONE,
                 "-Voce",
@@ -732,7 +771,7 @@ mod test {
                 "-Comando",
                 "ripristina",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Sessione",
                 SESSIONE
             ])
@@ -750,7 +789,7 @@ mod test {
                 "-Comando",
                 "importa-licenza",
                 "-Modalita",
-                "tecnico",
+                "tecnico", "-Lingua", "it",
                 "-Licenza",
                 LICENZA,
                 "-Livello",
@@ -770,7 +809,7 @@ mod test {
                 &cliente()
             )
             .unwrap(),
-            s(&["-Comando", "piano", "-Modalita", "cliente"])
+            s(&["-Comando", "piano", "-Modalita", "cliente", "-Lingua", "it"])
         );
         assert_eq!(
             argomenti(
@@ -787,7 +826,7 @@ mod test {
                 "-Comando",
                 "applica",
                 "-Modalita",
-                "cliente",
+                "cliente", "-Lingua", "it",
                 "-Azioni",
                 "a"
             ])
@@ -800,6 +839,7 @@ mod test {
         let vuoto_in_licenza = Contesto {
             modalita: Modalita::Cliente,
             tecnico: Some(String::new()),
+            lingua: "it".into(),
         };
         for cl in ["", "Bar Rossi"] {
             for c in [cliente(), tecnico(), vuoto_in_licenza.clone()] {
@@ -821,6 +861,7 @@ mod test {
         let c = Contesto {
             modalita: Modalita::Tecnico,
             tecnico: Some(String::new()),
+            lingua: "it".into(),
         };
         assert!(non_valido(argomenti(&report("Bar Rossi"), &c)));
     }
@@ -851,6 +892,35 @@ mod test {
             livello: "tecnico".into(),
         };
         assert!(non_valido(argomenti(&vuota, &c)));
+    }
+
+    #[test]
+    fn lingua_del_contesto_passa_al_motore() {
+        let mut c = cliente();
+        c.lingua = "en".into();
+        let a = argomenti(&Richiesta::Misura, &c).unwrap();
+        assert_eq!(valore_di(&a, "-Lingua").as_deref(), Some("en"));
+        c.lingua = "pt-BR".into();
+        let a = argomenti(&Richiesta::Misura, &c).unwrap();
+        assert_eq!(valore_di(&a, "-Lingua").as_deref(), Some("pt-BR"));
+    }
+
+    #[test]
+    fn lingua_vuota_vale_it() {
+        let mut c = cliente();
+        c.lingua = String::new();
+        let a = argomenti(&Richiesta::Misura, &c).unwrap();
+        assert_eq!(valore_di(&a, "-Lingua").as_deref(), Some("it"));
+    }
+
+    #[test]
+    fn lingua_non_valida_rifiutata() {
+        // Un codice che comincia con un trattino diventerebbe un parametro del motore.
+        for lingua in ["-Lingua", "i", "italiano!", "it ", "e n", "123", "it-", "-"] {
+            let mut c = cliente();
+            c.lingua = lingua.into();
+            assert!(non_valido(argomenti(&Richiesta::Misura, &c)), "{lingua:?}");
+        }
     }
 
     #[test]
@@ -1043,7 +1113,7 @@ mod test {
                 "-Comando",
                 "applica",
                 "-Modalita",
-                "cliente",
+                "cliente", "-Lingua", "it",
                 "-Azioni",
                 "a",
                 "-Profilo",

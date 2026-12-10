@@ -9,12 +9,13 @@ import { barreConfronto } from './grafici.js';
 import {
   registraSchermata, vaiA, chiedi, ancoraSu, barraAvanzamento, righeConfronto, sostituisci, bottone,
 } from './schermate-cliente.js';
+import { t } from './lingua.js';
 
 const PASSO = 'confronto';
 const INTERVALLO_MS = 15000;
 const GIRI = (15 * 60 * 1000) / INTERVALLO_MS;
-const TITOLO = 'Prima e dopo il riavvio';
-const NON_PRONTO = "Il confronto non e' ancora pronto: lo trovi nello Storico appena la misura dopo il riavvio sara' completata.";
+const TITOLO = () => t('confronto.titolo');
+const NON_PRONTO = () => t('confronto.nonPronto');
 
 const OROLOGIO = {
   ogni: (f, ms) => setInterval(f, ms),
@@ -54,35 +55,35 @@ export function schermataConfronto(ctx, sessione, orologio = ctx.orologio ?? ORO
 
   function attesa() {
     sostituisci(corpo,
-      el('h1', {}, TITOLO),
-      el('p', {}, 'Sto completando il confronto dopo il riavvio...'),
-      barraAvanzamento({ indeterminata: true, etichetta: 'Confronto dopo il riavvio' }).nodo);
+      el('h1', {}, TITOLO()),
+      el('p', {}, t('confronto.completo')),
+      barraAvanzamento({ indeterminata: true, etichetta: t('confronto.etichettaBarra') }).nodo);
   }
 
   function nonPronto() {
     ferma();
     sostituisci(corpo,
-      el('h1', {}, TITOLO),
-      el('p', {}, NON_PRONTO),
-      el('div', { class: 'azioni' }, bottone('Apri lo Storico', apriStorico)));
+      el('h1', {}, TITOLO()),
+      el('p', {}, NON_PRONTO()),
+      el('div', { class: 'azioni' }, bottone(t('comune.apriStorico'), apriStorico)));
   }
 
   // Lo stesso confronto dello storico (righeConfronto + barreConfronto), con le altre sessioni appena pronte.
   function mostraConfronto(s, altre) {
     const righe = righeConfronto(s.misura_prima_valori, s.misura_dopo_valori);
     sostituisci(corpo,
-      el('h1', {}, TITOLO),
-      el('p', {}, `Sessione del ${data(s.creata)}`, s.descrizione ? `: ${s.descrizione}` : ''),
-      righe.length ? barreConfronto(righe) : el('p', {}, 'I numeri del confronto non sono disponibili.'),
+      el('h1', {}, TITOLO()),
+      el('p', {}, t('confronto.sessioneDel', { data: data(s.creata) }), s.descrizione ? `: ${s.descrizione}` : ''),
+      righe.length ? barreConfronto(righe) : el('p', {}, t('confronto.numeriNonDisponibili')),
       altre.length
         ? el('div', { class: 'altre-sessioni' },
-          el('p', {}, 'Anche queste modifiche hanno il confronto dopo il riavvio:'),
+          el('p', {}, t('confronto.altre')),
           el('ul', {}, altre.map((a) => el('li', {},
-            bottone(`Confronto della sessione del ${data(a.creata)}`,
+            bottone(t('confronto.bottoneSessione', { data: data(a.creata) }),
               () => mostraConfronto(a, [s, ...altre.filter((x) => x !== a)]), { class: 'secondario piccolo' }),
             a.descrizione ? el('span', { class: 'nota' }, ` ${a.descrizione}`) : null))))
         : null,
-      el('div', { class: 'azioni' }, bottone('Apri lo Storico', apriStorico, { class: 'secondario' })));
+      el('div', { class: 'azioni' }, bottone(t('comune.apriStorico'), apriStorico, { class: 'secondario' })));
   }
 
   function esamina(sessioni) {

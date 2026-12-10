@@ -66,9 +66,72 @@ impl fmt::Display for ErroreLicenza {
 
 impl std::error::Error for ErroreLicenza {}
 
+impl ErroreLicenza {
+    /// Il codice stabile dell'errore: l'interfaccia compone il testo nella sua lingua
+    /// da codice, data e dettaglio, senza confrontare il testo italiano.
+    pub fn codice(&self) -> &'static str {
+        match self {
+            ErroreLicenza::Formato(_) => "formato",
+            ErroreLicenza::Firma => "firma",
+            ErroreLicenza::Scaduta(_) => "scaduta",
+            ErroreLicenza::NonAncoraValida(_) => "non_ancora_valida",
+            ErroreLicenza::ChiaveMancante => "chiave_mancante",
+            ErroreLicenza::TroppoGrande => "troppo_grande",
+        }
+    }
+
+    /// La data ISO (`AAAA-MM-GG`) dell'errore, per `scaduta` e `non_ancora_valida`.
+    pub fn data(&self) -> Option<&str> {
+        match self {
+            ErroreLicenza::Scaduta(d) | ErroreLicenza::NonAncoraValida(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// Il dettaglio dell'errore di formato (testo tecnico, non tradotto).
+    pub fn dettaglio(&self) -> Option<&str> {
+        match self {
+            ErroreLicenza::Formato(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// L'errore come motivo per l'interfaccia.
+    pub fn motivo(&self) -> MotivoLicenza {
+        MotivoLicenza {
+            codice: self.codice().to_string(),
+            data: self.data().map(str::to_string),
+            dettaglio: self.dettaglio().map(str::to_string),
+        }
+    }
+}
+
+/// Perche' una licenza non e' attiva, in codici: l'interfaccia lo traduce.
+/// Serializzato come oggetto `{codice, data, dettaglio}` (`data` e `dettaglio`
+/// possono essere null).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MotivoLicenza {
+    pub codice: String,
+    /// Data ISO `AAAA-MM-GG`, quando il motivo ne ha una (scadenza, inizio validita').
+    pub data: Option<String>,
+    /// Dettaglio tecnico, per il solo codice `formato`.
+    pub dettaglio: Option<String>,
+}
+
+impl MotivoLicenza {
+    /// Nessuna licenza trovata: non e' un problema, l'interfaccia non lo segnala.
+    pub fn nessuna() -> Self {
+        MotivoLicenza {
+            codice: "nessuna".to_string(),
+            data: None,
+            dettaglio: None,
+        }
+    }
+}
+
 pub struct EsitoRicerca {
     pub licenza: Option<(DatiLicenza, PathBuf)>,
-    pub motivo: Option<String>,
+    pub motivo: Option<MotivoLicenza>,
 }
 
 const CHIAVE_PUBBLICA_B64: &str = include_str!("../chiave-pubblica.txt");
@@ -292,13 +355,16 @@ pub fn cerca(
         // Ripiego su Casa con una Tecnico non valida: si dice perche' le funzioni
         // Tecnico sono bloccate, invece di farlo in silenzio.
         let motivo = match (livello_di(dati), &errore_tecnico) {
-            (Livello::Casa, Some(ErroreLicenza::Scaduta(d))) => Some(format!(
-                "La licenza Tecnico e' scaduta il {}: ora e' attiva la licenza Casa.",
-                data_italiana(d)
-            )),
-            (Livello::Casa, Some(_)) => Some(
-                "La licenza Tecnico non e' valida: ora e' attiva la licenza Casa.".to_string(),
-            ),
+            (Livello::Casa, Some(ErroreLicenza::Scaduta(d))) => Some(MotivoLicenza {
+                codice: "tecnico_scaduta_casa_attiva".to_string(),
+                data: Some(d.clone()),
+                dettaglio: None,
+            }),
+            (Livello::Casa, Some(_)) => Some(MotivoLicenza {
+                codice: "tecnico_non_valida_casa_attiva".to_string(),
+                data: None,
+                dettaglio: None,
+            }),
             _ => None,
         };
         return EsitoRicerca {
@@ -309,8 +375,8 @@ pub fn cerca(
     EsitoRicerca {
         licenza: None,
         motivo: Some(match primo_errore {
-            Some(e) => e.to_string(),
-            None => "Nessuna licenza tecnico trovata.".to_string(),
+            Some(e) => e.motivo(),
+            None => MotivoLicenza::nessuna(),
         }),
     }
 }
@@ -544,7 +610,14 @@ mod tests {
         );
         let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
         assert!(e.licenza.is_none());
-        assert_eq!(e.motivo.as_deref(), Some("Licenza scaduta il 01/01/2025."));
+        assert_eq!(
+            e.motivo,
+            Some(MotivoLicenza {
+                codice: "scaduta".into(),
+                data: Some("2025-01-01".into()),
+                dettaglio: None,
+            })
+        );
     }
 
     #[test]
@@ -555,7 +628,11 @@ mod tests {
         std::fs::write(exe.path().join("tecnico.lic"), vec![b'x'; 16385]).unwrap();
         let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
         assert!(e.licenza.is_none());
-        assert_eq!(e.motivo, Some(ErroreLicenza::TroppoGrande.to_string()));
+        assert_eq!(e.motivo, Some(ErroreLicenza::TroppoGrande.motivo()));
+        assert_eq!(
+            e.motivo.unwrap().codice,
+            "troppo_grande"
+        );
     }
 
     #[test]
@@ -595,10 +672,8 @@ mod tests {
         let dat = tempfile::tempdir().unwrap();
         let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
         assert!(e.licenza.is_none());
-        assert_eq!(
-            e.motivo.as_deref(),
-            Some("Nessuna licenza tecnico trovata.")
-        );
+        assert_eq!(e.motivo, Some(MotivoLicenza::nessuna()));
+        assert_eq!(e.motivo.unwrap().codice, "nessuna");
     }
 
     fn con_permessi(permessi: &[&str]) -> DatiLicenza {
@@ -657,10 +732,103 @@ mod tests {
         let (d, p) = e.licenza.unwrap();
         assert_eq!(livello_di(&d), Livello::Casa);
         assert_eq!(p, casa);
-        // Il ripiego su Casa si spiega: la Tecnico e' scaduta.
+        // Il ripiego su Casa si spiega: la Tecnico e' scaduta (codice e data ISO).
         assert_eq!(
-            e.motivo.as_deref(),
-            Some("La licenza Tecnico e' scaduta il 01/01/2025: ora e' attiva la licenza Casa.")
+            e.motivo,
+            Some(MotivoLicenza {
+                codice: "tecnico_scaduta_casa_attiva".into(),
+                data: Some("2025-01-01".into()),
+                dettaglio: None,
+            })
+        );
+    }
+
+    #[test]
+    fn cerca_tecnico_non_valida_ripiega_su_casa() {
+        let k = pubblica(&SEME);
+        let exe = tempfile::tempdir().unwrap();
+        let dat = tempfile::tempdir().unwrap();
+        // Una Tecnico con la firma di un'altra chiave: non valida, non scaduta.
+        scrivi(
+            &exe.path().join("tecnico.lic"),
+            &emetti(&[8u8; 32], &dati("2026-01-01", "2027-01-01")),
+        );
+        let casa = dat.path().join("licenze").join("casa.lic");
+        scrivi(&casa, &emetti(&SEME, &con_permessi(&["casa"])));
+        let e = cerca(exe.path(), dat.path(), Some(&k), OGGI);
+        assert_eq!(livello_di(&e.licenza.unwrap().0), Livello::Casa);
+        assert_eq!(
+            e.motivo,
+            Some(MotivoLicenza {
+                codice: "tecnico_non_valida_casa_attiva".into(),
+                data: None,
+                dettaglio: None,
+            })
+        );
+    }
+
+    #[test]
+    fn codici_data_e_dettaglio_degli_errori() {
+        // Ogni errore ha il suo codice stabile; il Display resta l'italiano di sempre
+        // (lo usa la CLI nuova-licenza).
+        let casi = [
+            (
+                ErroreLicenza::Formato("contenuto illeggibile".into()),
+                "formato",
+                None,
+                Some("contenuto illeggibile"),
+                "File di licenza non valido: contenuto illeggibile.",
+            ),
+            (
+                ErroreLicenza::Firma,
+                "firma",
+                None,
+                None,
+                "Firma della licenza non valida.",
+            ),
+            (
+                ErroreLicenza::Scaduta("2026-12-04".into()),
+                "scaduta",
+                Some("2026-12-04"),
+                None,
+                "Licenza scaduta il 04/12/2026.",
+            ),
+            (
+                ErroreLicenza::NonAncoraValida("2026-12-07".into()),
+                "non_ancora_valida",
+                Some("2026-12-07"),
+                None,
+                "Licenza non ancora valida: valida dal 07/12/2026.",
+            ),
+            (
+                ErroreLicenza::ChiaveMancante,
+                "chiave_mancante",
+                None,
+                None,
+                "Questa versione non contiene la chiave pubblica per verificare le licenze.",
+            ),
+            (
+                ErroreLicenza::TroppoGrande,
+                "troppo_grande",
+                None,
+                None,
+                "File di licenza troppo grande.",
+            ),
+        ];
+        for (errore, codice, data, dettaglio, testo) in casi {
+            assert_eq!(errore.codice(), codice, "{errore:?}");
+            assert_eq!(errore.data(), data, "{errore:?}");
+            assert_eq!(errore.dettaglio(), dettaglio, "{errore:?}");
+            assert_eq!(errore.to_string(), testo, "{errore:?}");
+            let motivo = errore.motivo();
+            assert_eq!(motivo.codice, codice);
+            assert_eq!(motivo.data.as_deref(), data);
+            assert_eq!(motivo.dettaglio.as_deref(), dettaglio);
+        }
+        // La forma JSON che legge l'interfaccia: {codice, data, dettaglio}.
+        assert_eq!(
+            serde_json::to_value(ErroreLicenza::Scaduta("2026-12-04".into()).motivo()).unwrap(),
+            serde_json::json!({"codice": "scaduta", "data": "2026-12-04", "dettaglio": null})
         );
     }
 

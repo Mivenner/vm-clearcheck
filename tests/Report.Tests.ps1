@@ -182,6 +182,18 @@ Describe 'New-CCReport' {
         $h = Get-Content -LiteralPath (New-CCReport -Sessione $script:IdRep -Semplice).html -Raw -Encoding UTF8
         $h | Should -Not -Match '<h2>Dischi</h2>'
     }
+    It 'la sezione Rete nomina le operazioni sospette dai dettagli della misura' {
+        $id = '20261204-122000-ef56'
+        $s = Save-TestSessioneRep -Id $id
+        $s.misura_dopo = New-TestMisuraRep -Valori @{ rete = [pscustomobject][ordered]@{ critici = 1; avvisi = 0; dettagli = @('Critico - Operazioni pianificate: 2 operazioni con comandi sospetti', '  - \InetHealth: conhost.exe --headless <b>powershell</b>', '  - \exodusUpdate: C:\Users\Michele\AppData\Roaming\exodusUpdater\exodus.exe') } }
+        Save-CCSession -Sessione $s
+        $h = Get-Content -LiteralPath (New-CCReport -Sessione $id).html -Raw -Encoding UTF8
+        $h | Should -Match 'Prova rapida della rete'
+        $h | Should -Match 'InetHealth: conhost\.exe'
+        $h | Should -Match 'exodusUpdate: C:\\Users\\Michele'
+        $h | Should -Match '&lt;b&gt;powershell&lt;/b&gt;'
+        $h | Should -Not -Match '<b>powershell</b>'
+    }
     It 'senza la misura dopo il report si fa lo stesso' {
         $id = '20261204-121000-cd34'
         $s = Save-TestSessioneRep -Id $id

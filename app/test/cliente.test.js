@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
+import { impostaLingua } from '../ui/js/lingua.js';
 import { creaFlusso } from '../ui/js/flusso.js';
 import {
   vaiA, costruisciProfilo, scelteNonAnnullabili, applicaScelte, righeConfronto,
-  schermataPiano, etichettaLunga, SINTOMO_INTERNET, MESSAGGIO_UAC, passiNumerati,
+  schermataPiano, etichettaLunga, SINTOMO_INTERNET, passiNumerati,
 } from '../ui/js/schermate-cliente.js';
 
 const CARTELLA = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -383,7 +384,7 @@ describe('piano', () => {
   });
 
   it('piano_uac_rifiutato_torna_al_piano_con_scelte', async () => {
-    risposte.applica = new Error(MESSAGGIO_UAC);
+    risposte.applica = new Error('uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.');
     const ctx = await apriPiano();
     interruttori()[2].click();
     bottone('Applica le modifiche scelte').click();
@@ -435,7 +436,7 @@ describe('piano', () => {
     expect(schermo().textContent).toContain('Controllo approfondito di internet');
     bottone('Diagnosi completa').click();
     await vi.waitFor(() => expect(schermo().querySelectorAll('.risultati-rete li')).toHaveLength(3));
-    expect(chiamate('rete')[0]).toEqual({ tipo: 'rete', completa: true });
+    expect(chiamate('rete')[0]).toEqual({ tipo: 'rete', lingua: 'it', completa: true });
     const testo = schermo().querySelector('.risultati-rete').textContent;
     for (const s of ['OK', 'WARN', 'CRIT']) expect(testo).toContain(s);
     expect(testiVuoti()).toEqual([]);
@@ -443,7 +444,7 @@ describe('piano', () => {
     expect(schermo().querySelector('.risultati-rete b')).toBeNull();
     bottone('Controlla per 5 minuti').click();
     await vi.waitFor(() => expect(chiamate('monitora')).toHaveLength(1));
-    expect(chiamate('monitora')[0]).toEqual({ tipo: 'monitora', minuti: 5, intervallo: 30 });
+    expect(chiamate('monitora')[0]).toEqual({ tipo: 'monitora', lingua: 'it', minuti: 5, intervallo: 30 });
   });
 
   it('piano_controllo_rete_in_corso_spegne_applica_e_ogni_bottone', async () => {
@@ -492,7 +493,7 @@ describe('applico', () => {
     const esito = await applicaScelte(ctx);
     expect(esito.ok).toBe(true);
     // Le azioni nell'ordine del piano.
-    expect(chiamate('applica')[0]).toEqual({ tipo: 'applica', azioni: ['pulizia-cestino', 'rete-flush-dns'], profilo: { etichette: ['stampa'], sintomi: [] } });
+    expect(chiamate('applica')[0]).toEqual({ tipo: 'applica', lingua: 'it', azioni: ['pulizia-cestino', 'rete-flush-dns'], profilo: { etichette: ['stampa'], sintomi: [] } });
     expect(ctx.dati.sessione.id).toBe('20261205-102030-a1b2');
     expect(ctx.dati.punteggioDopo.punteggio).toBe(48);
   });
@@ -505,7 +506,7 @@ describe('applico', () => {
     });
     await applicaScelte(ctx);
     expect(chiamate('applica')[0]).toEqual({
-      tipo: 'applica', azioni: ['rete-flush-dns'], profilo: { etichette: [], sintomi: [] }, misura_prima: prima.misura,
+      tipo: 'applica', lingua: 'it', azioni: ['rete-flush-dns'], profilo: { etichette: [], sintomi: [] }, misura_prima: prima.misura,
     });
   });
 
@@ -516,11 +517,20 @@ describe('applico', () => {
   });
 
   it('applicaScelte_uac', async () => {
-    risposte.applica = new Error(MESSAGGIO_UAC);
+    risposte.applica = new Error('uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.');
     const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] } });
     const esito = await applicaScelte(ctx);
-    expect(esito).toMatchObject({ ok: false, uac: true, errori: [MESSAGGIO_UAC] });
+    expect(esito).toMatchObject({ ok: false, uac: true, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
     expect(ctx.dati.sessione).toBeUndefined();
+  });
+
+  it('applicaScelte_uac_da_busta_con_codice', async () => {
+    // Anche se il codice arriva dentro gli errori della busta, decide il codice e il
+    // testo mostrato e' quello dell'interfaccia, senza prefisso.
+    risposte.applica = busta(null, { ok: false, errori: ['uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.'] });
+    const ctx = nuovoCtx({ piano: fx('piano'), scelte: new Set(['rete-flush-dns']), profilo: { etichette: [], sintomi: [] } });
+    const esito = await applicaScelte(ctx);
+    expect(esito).toMatchObject({ ok: false, uac: true, errori: ['Serve il permesso di amministratore: nessuna modifica fatta.'] });
   });
 
   it('applico_mostra_barra_e_va_al_prima_dopo', async () => {
@@ -656,16 +666,23 @@ describe('prima-dopo', () => {
     s.voci = [
       { id_azione: 'a', titolo: 'Fatta bene', esito: 'fatto', errore: null },
       { id_azione: 'b', titolo: 'Andata male', esito: 'errore', errore: 'Accesso negato' },
+      // Sessione di una versione vecchia: niente codice, si riconosce dal testo (legacy).
       { id_azione: 'c', titolo: 'Mai partita', esito: 'saltato', errore: 'Fermato da te' },
+      // Sessione nuova: decide il codice, qualunque sia il testo dell'errore.
+      { id_azione: 'd', titolo: 'Fermata dal codice', esito: 'saltato', errore: 'Interrotto da te', codice: 'fermato_da_te' },
+      // Con un altro codice il testo legacy non basta: e' una modifica fallita.
+      { id_azione: 'e', titolo: 'Saltata per altro', esito: 'saltato', errore: 'Fermato da te', codice: 'non_applicabile' },
     ];
     vaiA(ctxPrimaDopo(s), 'prima-dopo');
     const fallite = schermo().querySelector('.fallite');
     expect(fallite.textContent).toContain('Queste modifiche non sono riuscite:');
     expect(fallite.textContent).toContain('Andata male: Accesso negato');
+    expect(fallite.textContent).toContain('Saltata per altro: Fermato da te');
     expect(fallite.textContent).not.toContain('Mai partita');
+    expect(fallite.textContent).not.toContain('Fermata dal codice');
     const fermate = schermo().querySelector('.fermate');
     expect(fermate.querySelector('p').textContent).toBe("Non sono partite perche' hai premuto Ferma:");
-    expect([...fermate.querySelectorAll('ul > li')].map((l) => l.textContent)).toEqual(['Mai partita']);
+    expect([...fermate.querySelectorAll('ul > li')].map((l) => l.textContent)).toEqual(['Mai partita', 'Fermata dal codice']);
 
     // Solo modifiche fermate: niente elenco delle fallite.
     s.voci = [s.voci[0], s.voci[2]];
@@ -673,6 +690,23 @@ describe('prima-dopo', () => {
     expect(schermo().querySelector('.fallite')).toBeNull();
     expect(schermo().querySelector('.fermate')).toBeTruthy();
     expect(testiVuoti()).toEqual([]);
+  });
+
+  it('prima_dopo_legacy_riconosciuto_anche_in_inglese', () => {
+    // Sessione vecchia con il testo italiano 'Fermato da te' e app in inglese:
+    // il ripiego legacy deve riconoscere la modifica fermata, non fallita.
+    const s = fx('applica');
+    s.voci = [
+      { id_azione: 'a', titolo: 'Done fine', esito: 'fatto', errore: null },
+      { id_azione: 'c', titolo: 'Never started', esito: 'saltato', errore: 'Fermato da te' },
+    ];
+    impostaLingua('en');
+    vaiA(ctxPrimaDopo(s), 'prima-dopo');
+    expect(schermo().querySelector('.fallite')).toBeNull();
+    const fermate = schermo().querySelector('.fermate');
+    expect(fermate).toBeTruthy();
+    expect([...fermate.querySelectorAll('ul > li')].map((l) => l.textContent)).toEqual(['Never started']);
+    impostaLingua('it');
   });
 
   it('prima_dopo_senza_misura_dopo_mostra_i_numeri_di_prima_e_le_penalita', () => {
@@ -742,7 +776,7 @@ describe('report', () => {
   it('report_apre_e_salva_copia', async () => {
     const r = fx('report');
     await apriReport();
-    expect(chiamate('report')[0]).toEqual({ tipo: 'report', sessione: '20261205-102030-a1b2', cliente: '' });
+    expect(chiamate('report')[0]).toEqual({ tipo: 'report', lingua: 'it', sessione: '20261205-102030-a1b2', cliente: '' });
     expect(schermo().querySelector('b')).toBeNull();
     bottone('Apri il report').click();
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('apri_percorso', { percorso: r.html }));
@@ -820,7 +854,7 @@ describe('sicurezza', () => {
 
 describe('avvio', () => {
   it('main_avvia_chiede_stato_e_mostra_benvenuto', async () => {
-    risposte.stato_app = { modalita: 'cliente', tecnico: null, motivo_licenza: 'Nessuna licenza tecnico trovata.', versione: '0.2.0' };
+    risposte.stato_app = { modalita: 'cliente', tecnico: null, motivo_licenza: { codice: 'nessuna', data: null, dettaglio: null }, versione: '0.2.0' };
     const { avvia } = await import('../ui/js/main.js');
     const ctx = await avvia();
     expect(invoke).toHaveBeenCalledWith('stato_app', {});

@@ -1,0 +1,328 @@
+{
+  "azioni": {
+    "rete-recapito-aggiornamenti": {
+      "titolo": "Aggiornamenti condivisi solo nella rete locale",
+      "spiegazione": "Limita la condivisione degli aggiornamenti di Windows ai computer della tua rete locale, senza inviarli ad altri computer su Internet."
+    },
+    "popup-cdm-338389": {
+      "titolo": "Disattiva: Suggerimenti e trucchi di Windows",
+      "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento."
+    },
+    "popup-cdm-338388": {
+      "titolo": "Disattiva: Programmi suggeriti nel menu Start",
+      "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento."
+    },
+    "popup-cdm-310093": {
+      "titolo": "Disattiva: Messaggio di benvenuto dopo gli aggiornamenti",
+      "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento."
+    },
+    "popup-cdm-353694": {
+      "titolo": "Disattiva: Suggerimenti nelle Impostazioni",
+      "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento."
+    },
+    "popup-cdm-353696": {
+      "titolo": "Disattiva: Contenuti suggeriti nelle Impostazioni",
+      "spiegazione": "Windows non mostra più questo tipo di messaggio pubblicitario o di suggerimento."
+    },
+    "popup-app-silenziose": {
+      "titolo": "Niente installazione automatica di app consigliate",
+      "spiegazione": "Windows non aggiunge da solo app promozionali al menu Start."
+    },
+    "popup-suggerimenti-start": {
+      "titolo": "Niente suggerimenti nel menu Start",
+      "spiegazione": "Il menu Start mostra solo i tuoi programmi, senza proposte."
+    },
+    "popup-sfondo-bloccoschermo": {
+      "titolo": "Niente pubblicità nella schermata di blocco",
+      "spiegazione": "La schermata di blocco non propone più consigli e annunci."
+    },
+    "popup-id-pubblicitario": {
+      "titolo": "Disattiva l'identificativo pubblicitario",
+      "spiegazione": "I programmi non possono usare un codice per mostrarti pubblicità mirata."
+    },
+    "popup-esperienze-personalizzate": {
+      "titolo": "Niente consigli personalizzati di Windows",
+      "spiegazione": "Windows non usa i dati di diagnostica per proporre consigli."
+    },
+    "popup-notifiche-sincronizzazione": {
+      "titolo": "Niente avvisi pubblicitari in Esplora risorse",
+      "spiegazione": "Esplora risorse non mostra più avvisi promozionali dei servizi cloud."
+    },
+    "lentezza-registrazione-giochi": {
+      "titolo": "Disattiva la registrazione in background dei giochi",
+      "spiegazione": "Windows smette di registrare lo schermo mentre usi il computer: meno lavoro per il processore."
+    },
+    "lentezza-cattura-giochi": {
+      "titolo": "Disattiva la cattura video della barra giochi",
+      "spiegazione": "La barra giochi non cattura più video in secondo piano."
+    },
+    "lentezza-ritardo-menu": {
+      "titolo": "Menu più reattivi",
+      "spiegazione": "I menu si aprono subito invece di attendere una frazione di secondo."
+    },
+    "avvio-ritardo-programmi": {
+      "titolo": "Avvio dei programmi senza attesa",
+      "spiegazione": "I programmi dell'avvio partono subito dopo l'accesso invece di aspettare qualche secondo."
+    },
+    "lentezza-app-in-background": {
+      "titolo": "Blocca le app del Microsoft Store in background",
+      "spiegazione": "Le app del Microsoft Store (per esempio Posta, Calendario) non lavorano più in background: smettono di ricevere notifiche e di sincronizzarsi finché non le apri. Su Windows 11 l'effetto può essere limitato."
+    },
+    "popup-suggerimenti-ricerca": {
+      "titolo": "Ricerca di Windows senza suggerimenti da Internet",
+      "spiegazione": "La casella di ricerca cerca solo sul computer."
+    },
+    "lentezza-trasparenze": {
+      "titolo": "Disattiva le trasparenze delle finestre",
+      "spiegazione": "Finestre e menu senza effetto vetro: più veloci sui computer datati."
+    },
+    "avvio-avvio-rapido": {
+      "titolo": "Disattiva l'avvio rapido",
+      "spiegazione": "Lo spegnimento diventa completo: reimposta driver e rete a ogni accensione. Può rendere l'avvio più lento. Utile quando i problemi spariscono con Riavvia ma non con Arresta."
+    },
+    "servizio-diagtrack": {
+      "titolo": "Disattiva l'invio dei dati di utilizzo a Microsoft",
+      "spiegazione": "Ferma il servizio che raccoglie e invia a Microsoft informazioni sull'uso del computer (telemetria). Meno traffico in uscita verso Microsoft; il resto di Windows funziona come prima."
+    },
+    "servizio-dmwappushservice": {
+      "titolo": "Disattiva il servizio dei messaggi di servizio (WAP)",
+      "spiegazione": "Ferma un servizio di Windows usato solo per inoltrare dati di diagnostica a Microsoft. Si può riattivare in qualsiasi momento."
+    },
+    "servizio-remoteregistry": {
+      "titolo": "Impedisce la modifica a distanza delle impostazioni",
+      "spiegazione": "Disattiva il servizio che permette ad altri computer della rete di leggere o modificare le impostazioni di Windows. Meno porte aperte, nessun effetto sull'uso normale."
+    },
+    "servizio-retaildemo": {
+      "titolo": "Disattiva la modalità dimostrativa per i negozi",
+      "spiegazione": "Ferma un servizio pensato solo per i computer esposti nei negozi, che sul tuo non serve."
+    },
+    "servizio-mapsbroker": {
+      "titolo": "Avvia solo quando serve: mappe scaricate",
+      "spiegazione": "Il servizio delle mappe offline parte solo se un programma lo richiede, invece di restare sempre acceso."
+    },
+    "servizio-lfsvc": {
+      "titolo": "Avvia solo quando serve: posizione geografica",
+      "spiegazione": "Il servizio che indica la posizione del computer ai programmi parte solo se serve, invece di restare sempre acceso."
+    },
+    "servizio-fax": {
+      "titolo": "Avvia solo quando serve: fax",
+      "spiegazione": "Il servizio fax di Windows parte solo se lo usi, invece di restare sempre acceso."
+    },
+    "servizio-wmpnetworksvc": {
+      "titolo": "Avvia solo quando serve: condivisione multimediale",
+      "spiegazione": "Il servizio che condivide musica e video di Windows Media Player in rete parte solo se serve."
+    },
+    "servizio-xblauthmanager": {
+      "titolo": "Avvia solo quando serve: accesso ai servizi Xbox",
+      "spiegazione": "Il servizio di accesso a Xbox parte solo se lo usa un gioco, invece di restare sempre acceso. Non toccato se usi il computer per giocare."
+    },
+    "servizio-xblgamesave": {
+      "titolo": "Avvia solo quando serve: salvataggi Xbox nel cloud",
+      "spiegazione": "Il servizio dei salvataggi dei giochi Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare."
+    },
+    "servizio-xboxnetapisvc": {
+      "titolo": "Avvia solo quando serve: rete Xbox",
+      "spiegazione": "Il servizio di rete di Xbox parte solo se lo usa un gioco. Non toccato se usi il computer per giocare."
+    },
+    "servizio-xboxgipsvc": {
+      "titolo": "Avvia solo quando serve: accessori Xbox",
+      "spiegazione": "Il servizio per i controller e gli accessori Xbox parte solo se collegati. Non toccato se usi il computer per giocare."
+    },
+    "servizio-ssdpsrv": {
+      "titolo": "Avvia solo quando serve: ricerca dispositivi in rete",
+      "spiegazione": "Il servizio che cerca dispositivi nella rete (TV, stampanti di rete, ecc.) parte solo se serve. Non toccato se condividi file o dispositivi in rete."
+    },
+    "servizio-spooler": {
+      "titolo": "Avvia solo quando serve: coda di stampa",
+      "spiegazione": "Il servizio di stampa parte solo quando stampi, invece di restare sempre acceso. Non toccato se usi una stampante."
+    },
+    "servizio-bthserv": {
+      "titolo": "Avvia solo quando serve: supporto Bluetooth",
+      "spiegazione": "Il servizio Bluetooth parte solo se colleghi un dispositivo. Non toccato se usi dispositivi Bluetooth."
+    },
+    "servizio-btagservice": {
+      "titolo": "Avvia solo quando serve: audio Bluetooth",
+      "spiegazione": "Il servizio per le cuffie e gli altoparlanti Bluetooth parte solo se serve. Non toccato se usi dispositivi Bluetooth."
+    },
+    "servizio-tabletinput": {
+      "titolo": "Avvia solo quando serve: penna e tastiera su schermo",
+      "spiegazione": "Il servizio per penna e schermo tattile parte solo se serve. Non toccato se il computer ha uno schermo tattile."
+    },
+    "scheda-energia-rete": {
+      "titolo": "Non spegnere le schede di rete per risparmiare energia",
+      "spiegazione": "Impedisce a Windows di spegnere la scheda di rete per risparmiare corrente: le schede che vanno in risparmio possono causare interruzioni di collegamento dopo qualche minuto."
+    },
+    "pulizia-temp-utente": {
+      "titolo": "Svuota i file temporanei dell'utente",
+      "spiegazione": "Cancella i file temporanei creati dai programmi nella tua cartella Temp, solo quelli più vecchi di 24 ore. Non tocca Download, Documenti e Desktop. L'operazione non si può annullare, ma sono file che i programmi ricreano da soli."
+    },
+    "pulizia-temp-sistema": {
+      "titolo": "Svuota i file temporanei di Windows",
+      "spiegazione": "Cancella i file temporanei di Windows più vecchi di 24 ore nella cartella Temp di sistema. Quelli in uso vengono lasciati dove sono. L'operazione non si può annullare, ma Windows li ricrea quando servono."
+    },
+    "pulizia-wu-cache": {
+      "titolo": "Elimina gli aggiornamenti di Windows già scaricati",
+      "spiegazione": "Cancella i file di aggiornamento già scaricati da Windows Update. Per farlo ferma per un momento il servizio di aggiornamento e lo riavvia subito dopo. Se serviranno ancora, Windows li scarica di nuovo."
+    },
+    "pulizia-do-cache": {
+      "titolo": "Svuota la cache di Ottimizzazione recapito",
+      "spiegazione": "Cancella i file che Windows conserva per condividere gli aggiornamenti con altri computer. Liberano spazio e Windows li riscarica solo se servono."
+    },
+    "pulizia-dump": {
+      "titolo": "Elimina i rapporti di errore di Windows",
+      "spiegazione": "Cancella i file che Windows crea quando un programma o il sistema si blocca (dump di memoria). Servono solo a un tecnico per capire un blocco: se non stai cercando la causa di un problema puoi eliminarli."
+    },
+    "pulizia-miniature": {
+      "titolo": "Svuota la cache delle miniature",
+      "spiegazione": "Cancella le anteprime delle immagini che Windows tiene da parte. Esplora risorse le ricrea da solo, ma la prima volta che apri una cartella di foto può essere un po' più lento. I file in uso vengono saltati."
+    },
+    "pulizia-cestino": {
+      "titolo": "Svuota il Cestino",
+      "spiegazione": "Svuota il Cestino del tuo utente. Attenzione: i file nel Cestino vengono eliminati definitivamente e non si possono più recuperare. Controlla che dentro non ci sia nulla che ti serve."
+    },
+    "rete-flush-dns": {
+      "titolo": "Svuota la memoria dei nomi di siti (DNS)",
+      "spiegazione": "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo."
+    },
+    "rete-flush-arp": {
+      "titolo": "Svuota la memoria degli apparecchi della rete",
+      "spiegazione": "Cancella l'elenco degli apparecchi della rete che il computer ricorda (ARP). Si ricostruisce da solo in pochi secondi."
+    },
+    "rete-reset-winhttp": {
+      "titolo": "Azzera il proxy dei servizi di Windows",
+      "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci. Il proxy precedente si può ripristinare."
+    },
+    "rete-reset-winsock": {
+      "titolo": "Ripristina Winsock (richiede il riavvio)",
+      "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima, ripristinati subito dopo e ricontrollati al primo accesso dopo il riavvio."
+    },
+    "rete-reset-ip": {
+      "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
+      "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima, ripristinati subito dopo con verifica e ricontrollati al primo accesso dopo il riavvio; da Storico si possono riapplicare."
+    },
+    "prestazioni-effetti-visivi-animazione-finestre": {
+      "titolo": "Disattiva l'animazione delle finestre",
+      "spiegazione": "Le finestre si aprono e si chiudono senza effetto di zoom, e il computer risponde più in fretta. Vale dal prossimo accesso."
+    },
+    "prestazioni-effetti-visivi-barra-applicazioni": {
+      "titolo": "Disattiva le animazioni della barra delle applicazioni",
+      "spiegazione": "La barra delle applicazioni non anima più i pulsanti. Vale dal prossimo accesso."
+    },
+    "prestazioni-effetti-visivi-anteprima-desktop": {
+      "titolo": "Disattiva l'anteprima del desktop",
+      "spiegazione": "Passando il mouse sul bordo della barra non si vede più il desktop in trasparenza. Vale dal prossimo accesso."
+    },
+    "prestazioni-effetti-visivi-selezione-trasparente": {
+      "titolo": "Disattiva la selezione trasparente",
+      "spiegazione": "Il rettangolo di selezione delle icone diventa semplice, senza trasparenza. Vale dal prossimo accesso."
+    },
+    "prestazioni-widget": {
+      "titolo": "Disattiva i widget della barra",
+      "spiegazione": "Toglie il pulsante dei widget (meteo e notizie) e il processo che lo accompagna. Su alcune versioni di Windows 11 Windows blocca questa modifica e il pulsante resta."
+    },
+    "prestazioni-copilot": {
+      "titolo": "Nascondi il pulsante Copilot",
+      "spiegazione": "Toglie il pulsante Copilot dalla barra delle applicazioni."
+    },
+    "prestazioni-bing-start": {
+      "titolo": "Ricerca di Start solo sul computer",
+      "spiegazione": "La ricerca dal menu Start non interroga più Bing su Internet, quindi è più rapida."
+    },
+    "prestazioni-piano-energia": {
+      "titolo": "Usa il piano energia Prestazioni elevate",
+      "spiegazione": "Imposta il piano energia di Windows su Prestazioni elevate: il processore non rallenta per risparmiare corrente e il computer risponde piu' in fretta. Consuma un po' di piu', per questo e' pensato per i computer fissi. Si puo' annullare e torna il piano di prima."
+    },
+    "prestazioni-ibernazione": {
+      "titolo": "Disattiva l'ibernazione e libera spazio",
+      "spiegazione": "Elimina il file di ibernazione di Windows, che occupa vari gigabyte sul disco. Attenzione: spegne anche l'avvio rapido e non potrai piu' ibernare il computer. Si puo' annullare e l'ibernazione torna attiva."
+    },
+    "ssd-trim": {
+      "titolo": "Attiva TRIM sull'SSD",
+      "spiegazione": "TRIM mantiene veloce l'SSD: dice al disco quali blocchi non servono piu', cosi' non rallenta con il tempo. Di solito e' gia' attivo; se non lo e', lo attiva."
+    },
+    "pulizia-componenti": {
+      "titolo": "Pulisci i componenti di Windows",
+      "spiegazione": "Elimina le vecchie versioni dei file di sistema che Windows tiene dopo gli aggiornamenti. Di solito libera da qualche centinaio di MB a qualche GB. Richiede 5-15 minuti. Non si puo' annullare."
+    },
+    "riparazione-dism": {
+      "titolo": "Ripara l'immagine di Windows (DISM)",
+      "spiegazione": "Controlla e ripara i file di base di Windows scaricando i pezzi mancanti da Windows Update. Richiede 10-30 minuti e serve Internet. Non si puo' annullare."
+    },
+    "riparazione-sfc": {
+      "titolo": "Controlla e ripara i file di Windows (SFC)",
+      "spiegazione": "Verifica i file di sistema e sostituisce quelli danneggiati. Richiede 10-20 minuti. Non si puo' annullare."
+    },
+    "ssd-estendi-c": {
+      "titolo": "Estendi C: allo spazio libero del disco",
+      "spiegazione": "Dopo C: c'e' spazio non usato sul disco: C: viene allargato per usarlo tutto. Non si puo' annullare."
+    }
+  },
+  "domande": {
+    "stampa": {
+      "testo": "Usi una stampante con questo computer?",
+      "aiuto": "Serve per non toccare nulla che riguardi la stampa."
+    },
+    "bluetooth": {
+      "testo": "Usi dispositivi Bluetooth (cuffie, mouse, tastiera senza filo)?",
+      "aiuto": "Il Bluetooth è il collegamento senza fili con cuffie, mouse e altri dispositivi."
+    },
+    "gioco": {
+      "testo": "Usi questo computer per giocare?",
+      "aiuto": "Se giochi, lasciamo le impostazioni che servono ai giochi."
+    },
+    "aziendale": {
+      "testo": "È un computer di lavoro gestito dalla tua azienda?",
+      "aiuto": "I computer aziendali hanno regole decise dal reparto informatico: non le modifichiamo."
+    },
+    "remoto": {
+      "testo": "Qualcuno si collega a questo computer a distanza (assistenza, lavoro da casa)?",
+      "aiuto": "Il collegamento a distanza permette a un tecnico o a te di usare il computer da un altro luogo."
+    },
+    "condivisione": {
+      "testo": "Condividi cartelle o file con altri computer di casa o dell'ufficio?",
+      "aiuto": "Se condividi cartelle in rete, non tocchiamo le impostazioni che le fanno funzionare."
+    },
+    "touch": {
+      "testo": "Il computer ha uno schermo che si usa con le dita?",
+      "aiuto": "Gli schermi tattili hanno bisogno di alcuni effetti grafici."
+    },
+    "fastidi": {
+      "testo": "Quali problemi noti di più?",
+      "aiuto": "Scegli tutto ciò che ti dà fastidio: partiremo da quello.",
+      "opzioni": {
+        "avvio": "Il computer è lento ad accendersi",
+        "lentezza": "Il computer è lento mentre lo uso",
+        "internet": "Internet è lento o si interrompe",
+        "rumore": "La ventola è rumorosa o il computer scalda",
+        "spazio": "Lo spazio sul disco è quasi finito",
+        "popup": "Compaiono messaggi e pubblicità continuamente"
+      }
+    }
+  },
+  "avvio": {
+    "spotify": {
+      "nota": "Spotify si apre da solo all'accensione del computer: serve solo per ascoltare musica."
+    },
+    "steam": {
+      "nota": "Steam (negozio di giochi) si apre da solo all'accensione: serve solo per giocare."
+    },
+    "discord": {
+      "nota": "Discord (chat per giocatori) si apre da solo all'accensione: serve solo per chattare."
+    },
+    "epic-games-launcher": {
+      "nota": "Epic Games Launcher (negozio di giochi) si apre da solo all'accensione: serve solo per giocare."
+    },
+    "itunes": {
+      "nota": "L'assistente di iTunes per iPhone e iPod si apre da solo all'accensione: serve solo quando si collega un iPhone."
+    },
+    "adobe-updater": {
+      "nota": "aggiornamento automatico di Adobe (controlla da solo le novita' dei programmi Adobe)."
+    },
+    "java-updater": {
+      "nota": "aggiornamento automatico di Java (controlla da solo le novita' di Java)."
+    },
+    "google-updater": {
+      "nota": "aggiornamento automatico dei programmi Google, per esempio Chrome."
+    }
+  }
+}
