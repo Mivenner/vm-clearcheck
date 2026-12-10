@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { el } from '../ui/js/dom.js';
 import { avvia } from '../ui/js/main.js';
 
-const GRATIS = { livello: 'gratis', modalita: 'cliente', negozio: false, tecnico: null, intestatario: null, motivo_licenza: 'Nessuna licenza tecnico trovata.', versione: '0.5.0' };
+const GRATIS = { livello: 'gratis', modalita: 'cliente', negozio: false, tecnico: null, intestatario: null, motivo_licenza: { codice: 'nessuna', data: null, dettaglio: null }, versione: '0.5.0' };
 const CASA = {
   livello: 'casa', modalita: 'cliente', negozio: false, tecnico: null, motivo_licenza: null, versione: '0.5.0',
   intestatario: { nome: 'Anna Verdi', id: 'VM-0002', scadenza: '2027-06-30' },

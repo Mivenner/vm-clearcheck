@@ -16,7 +16,7 @@ const busta = (dati, extra = {}) => ({
 });
 
 const TECNICO = { livello: 'tecnico', modalita: 'tecnico', negozio: false, tecnico: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' }, intestatario: { nome: 'Mario Rossi', id: 'VM-0001', scadenza: '2027-12-31' }, motivo_licenza: null, versione: '0.2.0' };
-const CLIENTE = { livello: 'gratis', modalita: 'cliente', negozio: false, intestatario: null, tecnico: null, motivo_licenza: 'Nessuna licenza tecnico trovata.', versione: '0.2.0' };
+const CLIENTE = { livello: 'gratis', modalita: 'cliente', negozio: false, intestatario: null, tecnico: null, motivo_licenza: { codice: 'nessuna', data: null, dettaglio: null }, versione: '0.2.0' };
 
 let invoke;
 let dialog;
@@ -86,12 +86,12 @@ describe('badge e licenza', () => {
   });
 
   it('cliente_vede_avviso_licenza_scaduta', async () => {
-    risposte.stato_app = { ...CLIENTE, motivo_licenza: 'Licenza scaduta il <b>x</b>.' };
+    risposte.stato_app = { ...CLIENTE, motivo_licenza: { codice: 'formato', data: null, dettaglio: '<b>x</b>' } };
     const ctx = await avvia();
     expect(document.getElementById('modalita').textContent).toBe('Gratis');
     const avviso = document.getElementById('avviso-licenza');
     expect(avviso.hidden).toBe(false);
-    expect(avviso.textContent).toContain('Licenza scaduta il <b>x</b>.');
+    expect(avviso.textContent).toContain('File di licenza non valido: <b>x</b>.');
     expect(avviso.querySelector('b')).toBeNull();
     expect(ctx.flusso.stato.passo).toBe('benvenuto');
     expect(bottoni(document.getElementById('menu')).map((b) => b.textContent)).toEqual(['Storico']);
@@ -120,7 +120,7 @@ describe('badge e licenza', () => {
 
   it('importa_licenza_non_valida_mostra_motivo', async () => {
     dialog.open.mockResolvedValue('E:\\tecnico.lic');
-    risposte.importa_licenza = { ...CLIENTE, motivo_licenza: 'Firma della licenza non valida.' };
+    risposte.importa_licenza = { ...CLIENTE, motivo_licenza: { codice: 'firma', data: null, dettaglio: null } };
     await avvia();
     bottone("Sblocca di piu'...").click();
     const sblocca = bottone("Ho gia' una licenza", schermo());
@@ -131,7 +131,7 @@ describe('badge e licenza', () => {
 
   it('importa_licenza_rifiutata_mostra_errore', async () => {
     dialog.open.mockResolvedValue('E:\\tecnico.lic');
-    risposte.importa_licenza = new Error('Serve il permesso di amministratore: nessuna modifica fatta.');
+    risposte.importa_licenza = new Error('uac_rifiutato::Serve il permesso di amministratore: nessuna modifica fatta.');
     await avvia();
     bottone("Sblocca di piu'...").click();
     const sblocca = bottone("Ho gia' una licenza", schermo());
@@ -326,7 +326,7 @@ describe('schermate tecnico', () => {
 
   it('tabella_programmi_ordinabile', async () => {
     await apri('tecnico-programmi');
-    expect(chiamate('programmi')).toEqual([{ tipo: 'programmi' }]);
+    expect(chiamate('programmi')).toEqual([{ tipo: 'programmi', lingua: 'it' }]);
     const t = schermo().querySelector('table');
     const intestazioni = [...t.querySelectorAll('th')].map((h) => h.textContent);
     const iNome = intestazioni.indexOf('Nome');
@@ -372,7 +372,7 @@ describe('schermate tecnico', () => {
     expect(schermo().textContent).toContain("non si puo' annullare");
     bottone('Procedi', schermo()).click();
     await vi.waitFor(() => expect(schermo().textContent).toContain('Fatto'));
-    expect(chiamate('applica')).toEqual([{ tipo: 'applica', azioni: ['pulizia-temp-utente'], profilo: { etichette: [], sintomi: [] } }]);
+    expect(chiamate('applica')).toEqual([{ tipo: 'applica', lingua: 'it', azioni: ['pulizia-temp-utente'], profilo: { etichette: [], sintomi: [] } }]);
     expect(ctx.dati.sessione.id).toBe('20261205-102030-a1b2');
     // Dopo l'applicazione l'elenco si rilegge.
     await vi.waitFor(() => expect(chiamate('pulizia')).toHaveLength(2));
@@ -550,6 +550,18 @@ describe('schermate tecnico', () => {
 
   it('consigli_portano_alla_pulizia', async () => {
     const ctx = await apri('tecnico-consigli');
+    // La voce col codice disco_quasi_pieno porta alla pulizia.
+    bottone('Libera spazio', schermo()).click();
+    expect(ctx.flusso.stato.passo).toBe('tecnico-pulizia');
+  });
+
+  it('consigli_senza_codice_disco_niente_libera_spazio', async () => {
+    // Decide il codice, non il testo: titolo e messaggio sul disco non bastano.
+    risposte.consigli = busta([
+      { categoria: 'Spazio', titolo: 'Disco quasi pieno', stato: 'WARN', messaggio: 'Resta poco spazio libero.', dettagli: '', azione: '' },
+    ]);
+    const ctx = await apri('tecnico-consigli');
+    expect(bottone('Libera spazio', schermo())).toBeUndefined();
     bottone("Programmi all'avvio", schermo()).click();
     expect(ctx.flusso.stato.passo).toBe('tecnico-avvio');
   });
@@ -581,11 +593,11 @@ describe('schermate tecnico', () => {
     completa.checked = true;
     bottone('Controlla la rete', schermo()).click();
     await vi.waitFor(() => expect(schermo().querySelector('table')).toBeTruthy());
-    expect(chiamate('rete')).toEqual([{ tipo: 'rete', completa: true }]);
+    expect(chiamate('rete')).toEqual([{ tipo: 'rete', lingua: 'it', completa: true }]);
     schermo().querySelector('input[name="minuti"]').value = '10';
     schermo().querySelector('input[name="intervallo"]').value = '60';
     bottone('Monitora', schermo()).click();
-    await vi.waitFor(() => expect(chiamate('monitora')).toEqual([{ tipo: 'monitora', minuti: 10, intervallo: 60 }]));
+    await vi.waitFor(() => expect(chiamate('monitora')).toEqual([{ tipo: 'monitora', lingua: 'it', minuti: 10, intervallo: 60 }]));
   });
 
   it('rete_in_corso_blocca_gli_altri_bottoni', async () => {
@@ -619,9 +631,38 @@ describe('schermate tecnico', () => {
     casella('internet').checked = true;
     bottone('Prepara il piano', schermo()).click();
     await vi.waitFor(() => expect(schermo().querySelector('.elenco-piano')).toBeTruthy());
-    expect(chiamate('piano')[0]).toEqual({ tipo: 'piano', profilo: { etichette: ['stampa'], sintomi: ['internet'] } });
+    expect(chiamate('piano')[0]).toEqual({ tipo: 'piano', lingua: 'it', profilo: { etichette: ['stampa'], sintomi: ['internet'] } });
     expect(schermo().querySelector('.livello')).toBeTruthy();
     expect(schermo().textContent).toContain('sicura');
+  });
+
+  it('piano_tecnico_domande_in_schede_con_conteggi', async () => {
+    vaiA(nuovoCtx(), 'tecnico-piano');
+    await vi.waitFor(() => expect(bottone('Prepara il piano', schermo())).toBeTruthy());
+    // Due schede con titolo interno e aiuto, niente fieldset/legend.
+    expect(schermo().querySelector('fieldset')).toBeNull();
+    const gruppi = [...schermo().querySelectorAll('.gruppo-domande')];
+    expect(gruppi).toHaveLength(2);
+    expect(gruppi[0].querySelector('h2').textContent).toBe('Il PC');
+    expect(gruppi[0].querySelector('.gruppo-aiuto').textContent).toContain('non toccare ciò che usi');
+    expect(gruppi[1].querySelector('h2').textContent).toBe('I problemi');
+    // Ogni opzione e' una riga-label con casella e testo; i conteggi partono da zero e seguono le scelte.
+    const conteggi = () => [...schermo().querySelectorAll('.gruppo-conteggio')].map((n) => n.textContent);
+    expect(conteggi()).toEqual(['0 selezionate', '0 selezionati']);
+    const riga = schermo().querySelector('label.opzione input[value="stampa"]').closest('label.opzione');
+    expect(riga.querySelector('.testo-opzione').textContent).toContain('stampante');
+    const segna = (valore) => {
+      const input = schermo().querySelector(`input[type="checkbox"][value="${valore}"]`);
+      input.checked = true;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    segna('stampa');
+    expect(conteggi()).toEqual(['1 selezionata', '0 selezionati']);
+    segna('bluetooth');
+    segna('internet');
+    expect(conteggi()).toEqual(['2 selezionate', '1 selezionato']);
+    // Nessuna chiave grezza a schermo.
+    expect(schermo().textContent).not.toContain('pianoTecnico.');
   });
 
   it("piano tecnico mostra le lunghe con l'etichetta", async () => {
@@ -820,7 +861,7 @@ describe('schermate tecnico', () => {
     cliente.value = 'Rossi Srl';
     bottone('Crea il report', schermo()).click();
     await vi.waitFor(() => expect(bottone('Apri il report', schermo())).toBeTruthy());
-    expect(chiamate('report')).toEqual([{ tipo: 'report', sessione: '20261205-102030-a1b2', cliente: 'Rossi Srl' }]);
+    expect(chiamate('report')).toEqual([{ tipo: 'report', lingua: 'it', sessione: '20261205-102030-a1b2', cliente: 'Rossi Srl' }]);
     expect(bottone('Salva una copia...', schermo())).toBeTruthy();
   });
 
@@ -996,7 +1037,7 @@ describe('schermate nuove', () => {
   it('salute_dischi_tabella_e_risultati', async () => {
     vaiA(nuovoCtx(), 'tecnico-dischi');
     await vi.waitFor(() => expect(schermo().querySelectorAll('table')).toHaveLength(2));
-    expect(chiamate('salute')).toEqual([{ tipo: 'salute' }]);
+    expect(chiamate('salute')).toEqual([{ tipo: 'salute', lingua: 'it' }]);
     const t = schermo().querySelector('table');
     expect(colonna(t, 0)).toEqual(['Samsung SSD 870 EVO 500GB', '<b>x</b>', 'WD Elements 25A2']);
     expect(t.textContent).toContain('CRIT');
@@ -1025,7 +1066,7 @@ describe('schermate nuove', () => {
     risposte.applica = (r) => Promise.resolve(busta(sessioneDi(r.azioni)));
     vaiA(nuovoCtx(), 'tecnico-ripara');
     await vi.waitFor(() => expect(schermo().textContent).toContain('Windows ha file di sistema danneggiati: usa Ripara Windows'));
-    expect(chiamate('salute')).toEqual([{ tipo: 'salute' }]);
+    expect(chiamate('salute')).toEqual([{ tipo: 'salute', lingua: 'it' }]);
     bottone('Ripara Windows (di solito 20-50 minuti)', schermo()).click();
     expect(schermo().textContent).toContain("Non si puo' annullare. Non spegnere il PC.");
     expect(chiamate('applica')).toHaveLength(0);
@@ -1080,7 +1121,7 @@ describe('schermate nuove', () => {
   it('ssd_prima_controlli_candidati_e_passi', async () => {
     vaiA(nuovoCtx(), 'tecnico-ssd');
     await vi.waitFor(() => expect(schermo().querySelector('ol')).toBeTruthy());
-    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione' }]);
+    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione', lingua: 'it' }]);
     const passi = schermo().querySelectorAll('ol > li');
     expect(passi).toHaveLength(5);
     const apri = bottoni(schermo()).filter((b) => b.textContent === 'Apri la pagina');
@@ -1133,7 +1174,7 @@ describe('schermate nuove', () => {
     await vi.waitFor(() => expect(schermo().querySelector('ol')).toBeTruthy());
     bottone('Dopo il passaggio', schermo()).click();
     await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
-    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione' }, { tipo: 'migrazione', fase: 'dopo' }]);
+    expect(chiamate('migrazione')).toEqual([{ tipo: 'migrazione', lingua: 'it' }, { tipo: 'migrazione', lingua: 'it', fase: 'dopo' }]);
     expect(schermo().querySelector('ol')).toBeNull();
     expect(schermo().textContent).toContain("C: non usa tutto l'SSD");
     expect(bottone('Dopo il passaggio', schermo()).getAttribute('aria-pressed')).toBe('true');
@@ -1147,7 +1188,7 @@ describe('schermate nuove', () => {
     expect(chiamate('applica')[0].azioni).toEqual(['ssd-trim', 'ssd-estendi-c']);
     // Dopo la correzione i controlli della stessa fase si rileggono; l'esito resta visibile.
     await vi.waitFor(() => expect(chiamate('migrazione')).toHaveLength(3));
-    expect(chiamate('migrazione')[2]).toEqual({ tipo: 'migrazione', fase: 'dopo' });
+    expect(chiamate('migrazione')[2]).toEqual({ tipo: 'migrazione', lingua: 'it', fase: 'dopo' });
     await vi.waitFor(() => expect(bottone('Applica le correzioni segnate', schermo())).toBeTruthy());
     expect(schermo().textContent).toContain('Fatto');
     expect(schermo().textContent).toContain("C: non usa tutto l'SSD");

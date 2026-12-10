@@ -374,6 +374,7 @@ mod test {
         Contesto {
             modalita: Modalita::Cliente,
             tecnico: None,
+            lingua: "it".into(),
         }
     }
 

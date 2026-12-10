@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { byte, durata, data, giorno } from '../ui/js/formato.js';
+import { byte, durata, data, giorno, dataItaliana } from '../ui/js/formato.js';
+import { impostaLingua } from '../ui/js/lingua.js';
 
 describe('formato', () => {
   it('byte', () => {
@@ -33,6 +34,16 @@ describe('formato', () => {
     expect(data('boh')).toBe('-');
     expect(data(null)).toBe('-');
   });
+
+  it('dataItaliana_come_in_rust', () => {
+    // Stesso output di data_italiana in Rust: solo AAAA-MM-GG esatto si converte.
+    expect(dataItaliana('2026-12-04')).toBe('04/12/2026');
+    expect(dataItaliana('domani')).toBe('domani');
+    expect(dataItaliana('2026-1-4')).toBe('2026-1-4');
+    expect(dataItaliana('2026-12-04T10:00:00')).toBe('2026-12-04T10:00:00');
+    expect(dataItaliana(null)).toBe('');
+    expect(dataItaliana(undefined)).toBe('');
+  });
 });
 
 describe('giorno', () => {
@@ -41,5 +52,19 @@ describe('giorno', () => {
     expect(giorno('2024-03-10T00:00:00')).toBe('10/03/2024');
     expect(giorno(null)).toBe('-');
     expect(giorno('boh')).toBe('boh');
+  });
+});
+
+describe('formati in inglese', () => {
+  it('date_e_decimali_seguono_la_lingua', () => {
+    impostaLingua('en');
+    expect(byte(1610612736)).toBe('1.5 GB');
+    expect(byte(1536)).toBe('1.5 KB');
+    expect(data(new Date(2026, 11, 5, 14, 30).toISOString())).toBe('12/05/2026 14:30');
+    expect(dataItaliana('2026-12-04')).toBe('12/04/2026');
+    expect(giorno('2027-12-31')).toBe('12/31/2027');
+    impostaLingua('it');
+    expect(byte(1610612736)).toBe('1,5 GB');
+    expect(giorno('2027-12-31')).toBe('31/12/2027');
   });
 });

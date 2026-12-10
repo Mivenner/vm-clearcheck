@@ -466,6 +466,9 @@ Describe 'Avanzamento e Ferma' {
         @($s.voci | ForEach-Object { $_.esito }) | Should -Be @('fatto', 'saltato', 'saltato')
         $s.voci[1].errore | Should -Be 'Fermato da te'
         $s.voci[2].errore | Should -Be 'Fermato da te'
+        $s.voci[1].codice | Should -Be 'fermato_da_te'
+        $s.voci[2].codice | Should -Be 'fermato_da_te'
+        $s.voci[0].PSObject.Properties.Name | Should -Not -Contain 'codice'
         $s.voci[1].stato_prima | Should -BeNullOrEmpty
         $stati.Count | Should -Be 1
         $visti.Count | Should -Be 1
@@ -474,6 +477,8 @@ Describe 'Avanzamento e Ferma' {
         $letta.voci[0].errore | Should -BeNullOrEmpty
         $letta.voci[1].errore | Should -Be 'Fermato da te'
         $letta.voci[2].errore | Should -Be 'Fermato da te'
+        $letta.voci[1].codice | Should -Be 'fermato_da_te'
+        $letta.voci[2].codice | Should -Be 'fermato_da_te'
         $letta.voci[2].stato_prima | Should -BeNullOrEmpty
     }
 

@@ -1,3 +1,5 @@
+import { t } from './lingua.js';
+
 // Passi del percorso Cliente e navigazione. 'storico', 'confronto' (dopo il riavvio), 'sblocca' e le schermate Tecnico
 // ('tecnico', 'tecnico-<modulo>') sono fuori sequenza.
 
@@ -14,7 +16,7 @@ export function creaFlusso() {
 
   function vai(passo) {
     if (!FUORI_SEQUENZA.includes(passo) && !PASSI.includes(passo) && !TECNICO.test(passo)) {
-      throw new Error(`Passo sconosciuto: ${passo}`);
+      throw new Error(t('errori.passoSconosciuto', { passo }));
     }
     if (passo === 'storico' && stato.passo !== 'storico') stato.ritorno = RITORNO[stato.passo] ?? stato.passo;
     stato.passo = passo;

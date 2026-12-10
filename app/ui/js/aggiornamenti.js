@@ -6,6 +6,7 @@ import { el } from './dom.js';
 import { cercaAggiornamento, installaAggiornamento } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import { titoloHome } from './formato.js';
+import { t } from './lingua.js';
 import {
   registraSchermata, vaiA, riquadroErrore, sostituisci, bottone, ancoraSu,
 } from './schermate-cliente.js';
@@ -21,15 +22,15 @@ function schermataAggiornamenti(ctx) {
 
   // Lo stesso pannello di conferma dello storico: Sì procede, No chiude.
   function chiediConferma(domanda, procedi) {
-    sostituisci(conferma, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
+    sostituisci(conferma, el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': t('comune.conferma') },
       el('p', {}, domanda),
       el('div', { class: 'azioni' },
-        bottone("Sì", () => { sostituisci(conferma); procedi(); }),
-        bottone('No', () => sostituisci(conferma), { class: 'secondario' }))));
+        bottone(t('comune.si'), () => { sostituisci(conferma); procedi(); }),
+        bottone(t('comune.no'), () => sostituisci(conferma), { class: 'secondario' }))));
   }
 
   async function installa() {
-    sostituisci(esito, el('p', {}, "Scarico e installo l'aggiornamento: alla fine l'app si riapre da sola..."));
+    sostituisci(esito, el('p', {}, t('aggiornamenti.scarico')));
     try {
       await mentreOccupato(installaAggiornamento());
     } catch (e) {
@@ -39,7 +40,7 @@ function schermataAggiornamenti(ctx) {
 
   async function cerca() {
     sostituisci(conferma);
-    sostituisci(esito, attesa('Cerco aggiornamenti...', { frasi: [] }));
+    sostituisci(esito, attesa(t('aggiornamenti.cerco'), { frasi: [] }));
     let r;
     try {
       r = await mentreOccupato(cercaAggiornamento());
@@ -49,27 +50,27 @@ function schermataAggiornamenti(ctx) {
     }
     if (!ancoraSu(ctx, PASSO)) return;
     if (!r?.disponibile) {
-      sostituisci(esito, el('p', {}, `Hai gia' l'ultima versione (${versione}).`));
+      sostituisci(esito, el('p', {}, t('aggiornamenti.ultima', { versione })));
       return;
     }
     sostituisci(esito,
-      el('p', {}, el('strong', {}, `Disponibile la versione ${r.versione}.`)),
+      el('p', {}, el('strong', {}, t('aggiornamenti.disponibile', { versione: r.versione }))),
       r.note ? el('p', { class: 'note-versione' }, r.note) : null,
-      el('div', { class: 'azioni' }, bottone('Installa e riavvia', () => chiediConferma(
-        `Installo la versione ${r.versione} e riavvio VM ClearCheck. Il lavoro non salvato si perde. Vuoi continuare?`,
+      el('div', { class: 'azioni' }, bottone(t('aggiornamenti.installaRiavvia'), () => chiediConferma(
+        t('aggiornamenti.confermaInstalla', { versione: r.versione }),
         installa))));
   }
 
   const corpo = aggiornamentiDisponibili(ctx.stato)
     ? [
-      el('p', {}, `Versione installata: ${versione}. Il controllo si collega a GitHub solo quando premi il bottone.`),
-      el('div', { class: 'azioni' }, bottone('Cerca aggiornamenti', cerca)),
+      el('p', {}, t('aggiornamenti.versioneInstallata', { versione })),
+      el('div', { class: 'azioni' }, bottone(t('aggiornamenti.cerca'), cerca)),
       esito,
       conferma,
     ]
-    : [el('p', {}, 'Aggiornamenti non disponibili in questa versione.')];
+    : [el('p', {}, t('aggiornamenti.nonDisponibili'))];
   return el('section', { class: `schermata tecnico ${PASSO}` },
-    el('h1', {}, 'Aggiornamenti'),
+    el('h1', {}, t('aggiornamenti.titolo')),
     ...corpo,
     el('div', { class: 'azioni' }, bottone(titoloHome(ctx.stato), () => vaiA(ctx, 'tecnico'), { class: 'secondario' })));
 }

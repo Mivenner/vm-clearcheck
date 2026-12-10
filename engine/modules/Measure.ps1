@@ -125,7 +125,7 @@ function Get-CCMeasure {
         }
         catch {
             $misura.salvata = $false
-            Write-CCAvviso "Misura non salvata: $($_.Exception.Message)"
+            Write-CCAvviso (Get-CCTesto -Chiave 'misura.nonSalvata' -Valori @{ errore = [string]$_.Exception.Message })
         }
     }
     $misura
@@ -151,11 +151,11 @@ $script:CCMisuraPrimaMaxByte = 65536
 function ConvertTo-CCNumeroMisura {
     param([string]$Nome, $Valore, [double]$Massimo, [switch]$Intero)
     $numerico = ($Valore -is [int]) -or ($Valore -is [long]) -or ($Valore -is [double]) -or ($Valore -is [decimal])
-    if (-not $numerico) { throw "il campo '$Nome' non e' un numero" }
+    if (-not $numerico) { throw (Get-CCTesto -Chiave 'misura.campoNonNumero' -Valori @{ campo = $Nome }) }
     $d = [double]$Valore
-    if ([double]::IsNaN($d) -or [double]::IsInfinity($d) -or $d -lt 0 -or $d -gt $Massimo) { throw "il campo '$Nome' e' fuori dai limiti" }
+    if ([double]::IsNaN($d) -or [double]::IsInfinity($d) -or $d -lt 0 -or $d -gt $Massimo) { throw (Get-CCTesto -Chiave 'misura.campoFuoriLimiti' -Valori @{ campo = $Nome }) }
     if ($Intero) {
-        if ($d -ne [math]::Floor($d)) { throw "il campo '$Nome' non e' un numero intero" }
+        if ($d -ne [math]::Floor($d)) { throw (Get-CCTesto -Chiave 'misura.campoNonIntero' -Valori @{ campo = $Nome }) }
         return [int]$d
     }
     $d
@@ -170,9 +170,9 @@ function ConvertTo-CCNumeroMisura {
 function Read-CCMisuraPrima {
     [CmdletBinding()]
     param([string]$Percorso, [int]$Ore = 2)
-    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw 'serve il percorso completo di un file su disco' }
-    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file non trovato: $Percorso" }
-    if (Test-CCReparsePoint -Path $Percorso) { throw "il file e' un collegamento: $Percorso" }
+    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw (Get-CCTesto -Chiave 'comune.file.percorsoCompleto') }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw (Get-CCTesto -Chiave 'comune.file.nonTrovato' -Valori @{ percorso = $Percorso }) }
+    if (Test-CCReparsePoint -Path $Percorso) { throw (Get-CCTesto -Chiave 'comune.file.collegamento' -Valori @{ percorso = $Percorso }) }
     $massimo = $script:CCMisuraPrimaMaxByte
     $byte = New-Object byte[] ($massimo + 1)
     $letti = 0
@@ -185,30 +185,30 @@ function Read-CCMisuraPrima {
         }
     }
     finally { $flusso.Dispose() }
-    if ($letti -gt $massimo) { throw "file troppo grande (massimo $massimo byte)" }
+    if ($letti -gt $massimo) { throw (Get-CCTesto -Chiave 'comune.file.troppoGrande' -Valori @{ massimo = $massimo }) }
     try {
         $testo = (New-Object System.Text.UTF8Encoding($false, $true)).GetString($byte, 0, $letti).TrimStart([char]0xFEFF)
         $m = ConvertFrom-Json -InputObject $testo
     }
-    catch { throw 'il file non e'' JSON' }
+    catch { throw (Get-CCTesto -Chiave 'comune.file.nonJson') }
     # Solo un oggetto: PowerShell 7 scompone un array di un elemento nell'elemento stesso.
-    if (-not $testo.TrimStart().StartsWith('{')) { throw 'la misura non e'' un oggetto' }
+    if (-not $testo.TrimStart().StartsWith('{')) { throw (Get-CCTesto -Chiave 'misura.nonOggetto') }
     ConvertFrom-CCMisuraPrima -Misura $m -Ore $Ore
 }
 
 function ConvertFrom-CCMisuraPrima {
     [CmdletBinding()]
     param($Misura, [int]$Ore = 2)
-    if ($null -eq $Misura -or $Misura -isnot [System.Management.Automation.PSCustomObject]) { throw 'la misura non e'' un oggetto' }
+    if ($null -eq $Misura -or $Misura -isnot [System.Management.Automation.PSCustomObject]) { throw (Get-CCTesto -Chiave 'misura.nonOggetto') }
     $pd = $Misura.PSObject.Properties['data']
-    if ($null -eq $pd) { throw 'manca la data della misura' }
+    if ($null -eq $pd) { throw (Get-CCTesto -Chiave 'misura.senzaData') }
     $quando = [datetime]::MinValue
     # PowerShell 7 trasforma da solo il testo della data in DateTime; la 5.1 lo lascia testo.
     if ($pd.Value -is [datetime]) { $quando = [datetime]$pd.Value }
     elseif ($pd.Value -is [string]) {
-        if (-not [datetime]::TryParseExact([string]$pd.Value, 'yyyy-MM-ddTHH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$quando)) { throw 'data della misura non valida' }
+        if (-not [datetime]::TryParseExact([string]$pd.Value, 'yyyy-MM-ddTHH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$quando)) { throw (Get-CCTesto -Chiave 'misura.dataNonValida') }
     }
-    else { throw 'data della misura non valida' }
+    else { throw (Get-CCTesto -Chiave 'misura.dataNonValida') }
     $adesso = Get-Date
     if ($quando -lt $adesso.AddHours(-$Ore) -or $quando -gt $adesso.AddMinutes(5)) { return $null }
     $pulita = [ordered]@{ data = $quando.ToString('yyyy-MM-ddTHH:mm:ss') }
@@ -220,23 +220,24 @@ function ConvertFrom-CCMisuraPrima {
     $rete = $null
     $pr = $Misura.PSObject.Properties['rete']
     if ($null -ne $pr -and $null -ne $pr.Value) {
-        if ($pr.Value -isnot [System.Management.Automation.PSCustomObject]) { throw "il campo 'rete' non e' un oggetto" }
+        if ($pr.Value -isnot [System.Management.Automation.PSCustomObject]) { throw (Get-CCTesto -Chiave 'misura.reteNonOggetto') }
         $valori = [ordered]@{}
         foreach ($c in 'critici', 'avvisi') {
             $pc = $pr.Value.PSObject.Properties[$c]
-            if ($null -eq $pc) { throw "manca 'rete.$c'" }
+            if ($null -eq $pc) { throw (Get-CCTesto -Chiave 'misura.reteMancaCampo' -Valori @{ campo = $c }) }
             $valori[$c] = ConvertTo-CCNumeroMisura -Nome "rete.$c" -Valore $pc.Value -Massimo 1000 -Intero
         }
         # Dettaglio dei controlli di rete falliti: facoltativo (misure vecchie
-        # senza), ma se c'e' deve essere un elenco breve di testi puliti.
+        # senza), ma se c'e' deve essere un elenco breve di testi puliti. Il tetto
+        # segue quello della prova rapida (60 righe + la riga delle omesse).
         $dettagli = @()
         $pd = $pr.Value.PSObject.Properties['dettagli']
         if ($null -ne $pd -and $null -ne $pd.Value) {
             $voci = @($pd.Value)
-            if ($voci.Count -gt 20) { throw "il campo 'rete.dettagli' ha troppi elementi" }
+            if ($voci.Count -gt 100) { throw (Get-CCTesto -Chiave 'misura.reteDettagliTroppi') }
             foreach ($v in $voci) {
-                if ($v -isnot [string]) { throw "il campo 'rete.dettagli' deve contenere solo testi" }
-                if ($v.Length -gt 300 -or $v -match '[\x00-\x1f\x7f]') { throw "il campo 'rete.dettagli' contiene un testo non valido" }
+                if ($v -isnot [string]) { throw (Get-CCTesto -Chiave 'misura.reteDettagliNonTesti') }
+                if ($v.Length -gt 300 -or $v -match '[\x00-\x1f\x7f]') { throw (Get-CCTesto -Chiave 'misura.reteDettagliNonValido') }
                 $dettagli += $v
             }
         }
@@ -255,25 +256,25 @@ function Get-CCScore {
     $avvio = Get-CCNumero -Oggetto $Misura -Nome 'avvio_s'
     if ($null -ne $avvio -and $avvio -gt 30) {
         $pt = [math]::Min(25, (Get-CCArrotonda -Valore (($avvio - 30) / 3)))
-        $pen += [pscustomobject][ordered]@{ voce = 'avvio_s'; punti = [int]$pt; motivo = "Il PC impiega $avvio secondi ad avviarsi (oltre 30)." }
+        $pen += [pscustomobject][ordered]@{ voce = 'avvio_s'; punti = [int]$pt; motivo = (Get-CCTesto -Chiave 'misura.penalita.avvio' -Valori @{ secondi = [string]$avvio }) }
     }
     $ram = Get-CCNumero -Oggetto $Misura -Nome 'ram_usata_pct'
     if ($null -ne $ram -and $ram -gt 50) {
         $pt = [math]::Min(20, (Get-CCArrotonda -Valore (($ram - 50) / 2)))
-        $pen += [pscustomobject][ordered]@{ voce = 'ram_usata_pct'; punti = [int]$pt; motivo = "La memoria (RAM) e' usata al $ram% (oltre il 50%)." }
+        $pen += [pscustomobject][ordered]@{ voce = 'ram_usata_pct'; punti = [int]$pt; motivo = (Get-CCTesto -Chiave 'misura.penalita.memoria' -Valori @{ pct = [string]$ram }) }
     }
     $att = Get-CCNumero -Oggetto $Misura -Nome 'avvio_attivi'
     if ($null -ne $att -and $att -gt 8) {
         $pt = [math]::Min(15, 2 * ($att - 8))
-        $pen += [pscustomobject][ordered]@{ voce = 'avvio_attivi'; punti = [int]$pt; motivo = "Ci sono $([int]$att) programmi che partono con il PC (oltre 8)." }
+        $pen += [pscustomobject][ordered]@{ voce = 'avvio_attivi'; punti = [int]$pt; motivo = (Get-CCTesto -Chiave 'misura.penalita.avvioAttivi' -N ([int]$att)) }
     }
     $sp = Get-CCNumero -Oggetto $Misura -Nome 'spazio_libero_pct'
     if ($null -ne $sp) {
         if ($sp -lt 15) {
-            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 20; motivo = "Resta libero solo il $sp% del disco (sotto il 15%)." }
+            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 20; motivo = (Get-CCTesto -Chiave 'misura.penalita.spazioCritico' -Valori @{ pct = [string]$sp }) }
         }
         elseif ($sp -lt 25) {
-            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 10; motivo = "Resta libero il $sp% del disco (sotto il 25%)." }
+            $pen += [pscustomobject][ordered]@{ voce = 'spazio_libero_pct'; punti = 10; motivo = (Get-CCTesto -Chiave 'misura.penalita.spazioBasso' -Valori @{ pct = [string]$sp }) }
         }
     }
     $rete = $null
@@ -286,7 +287,7 @@ function Get-CCScore {
         if ($null -eq $av) { $av = 0 }
         $pt = [math]::Min(20, 10 * $cr) + [math]::Min(10, 3 * $av)
         if ($pt -gt 0) {
-            $pen += [pscustomobject][ordered]@{ voce = 'rete'; punti = [int]$pt; motivo = "La rete ha $([int]$cr) problemi gravi e $([int]$av) avvisi." }
+            $pen += [pscustomobject][ordered]@{ voce = 'rete'; punti = [int]$pt; motivo = (Get-CCTesto -Chiave 'misura.penalita.rete' -Valori @{ critici = [int]$cr; avvisi = [int]$av }) }
         }
     }
     $somma = 0
@@ -340,17 +341,17 @@ function New-CCConfrontoRiga {
 function Get-CCOldPcAdvice {
     [CmdletBinding()]
     param()
-    $cat = 'PC vecchio'
+    $cat = Get-CCTesto -Chiave 'misura.categoriaPcVecchio'
     $ris = @()
 
     try {
         # consigli gira senza diritti di amministratore: si usa solo HealthStatus (i contatori di affidabilita' li richiedono).
         $fisico = Get-CCDiscoFisicoSistema
         if ($null -ne $fisico -and [string]$fisico.HealthStatus -eq 'Unhealthy') {
-            $ris += New-CCResult -Categoria $cat -Titolo 'Disco in pericolo' -Stato 'CRIT' -Messaggio 'Copia subito foto e documenti e chiama il tecnico' -Dettagli 'Windows segnala che il disco di sistema si sta guastando.'
+            $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.discoPericolo.titolo') -Stato 'CRIT' -Messaggio (Get-CCTesto -Chiave 'misura.discoPericolo.messaggio') -Dettagli (Get-CCTesto -Chiave 'misura.discoPericolo.dettagli')
         }
         if ($null -ne $fisico -and [string]$fisico.MediaType -eq 'HDD') {
-            $ris += New-CCResult -Categoria $cat -Titolo 'Disco lento' -Stato 'WARN' -Messaggio "Passare a un SSD: e' il miglioramento piu' grande" -Dettagli ('Il disco di sistema e'' un disco meccanico (HDD). Un SSD rende avvio e programmi molto piu'' veloci.' + " Il tecnico puo' farlo con l'assistente di VM ClearCheck.")
+            $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.discoLento.titolo') -Stato 'WARN' -Messaggio (Get-CCTesto -Chiave 'misura.discoLento.messaggio') -Dettagli (Get-CCTesto -Chiave 'misura.discoLento.dettagli')
         }
     }
     catch { $null = $_ }
@@ -359,7 +360,7 @@ function Get-CCOldPcAdvice {
         $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
         $gb = [double]$cs.TotalPhysicalMemory / 1GB
         if ($gb -lt 8) {
-            $ris += New-CCResult -Categoria $cat -Titolo 'Poca memoria' -Stato 'WARN' -Messaggio ('Il PC ha {0} GB di memoria (RAM): ne servirebbero almeno 8.' -f [math]::Round($gb, 1)) -Dettagli 'Con poca memoria il PC rallenta quando si aprono piu'' programmi.'
+            $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.pocaMemoria.titolo') -Stato 'WARN' -Messaggio (Get-CCTesto -Chiave 'misura.pocaMemoria.messaggio' -Valori @{ gb = [math]::Round($gb, 1) }) -Dettagli (Get-CCTesto -Chiave 'misura.pocaMemoria.dettagli')
         }
     }
     catch { $null = $_ }
@@ -371,7 +372,7 @@ function Get-CCOldPcAdvice {
         if ($di.TotalSize -gt 0) {
             $pct = $di.AvailableFreeSpace / $di.TotalSize * 100
             if ($pct -lt 15) {
-                $ris += New-CCResult -Categoria $cat -Titolo 'Disco quasi pieno' -Stato 'WARN' -Messaggio ('Resta libero solo il {0}% del disco: liberare spazio.' -f [math]::Round($pct, 1)) -Dettagli 'Un disco quasi pieno rallenta il PC e gli aggiornamenti.'
+                $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.discoPieno.titolo') -Stato 'WARN' -Messaggio (Get-CCTesto -Chiave 'misura.discoPieno.messaggio' -Valori @{ pct = [math]::Round($pct, 1) }) -Dettagli (Get-CCTesto -Chiave 'misura.discoPieno.dettagli') -Codice 'disco_quasi_pieno'
             }
         }
     }
@@ -384,7 +385,7 @@ function Get-CCOldPcAdvice {
         if ($null -ne $cpu -and $data -is [datetime]) {
             $anni = ((Get-Date) - $data).TotalDays / 365.25
             if ($anni -gt 8) {
-                $ris += New-CCResult -Categoria $cat -Titolo 'Processore datato' -Stato 'INFO' -Messaggio ('Il processore ha circa {0} anni ({1}).' -f [int][math]::Floor($anni), [string]$cpu.Name) -Dettagli 'Stima fatta dalla data del BIOS. Un PC di questa eta'' puo'' essere lento nei programmi recenti.'
+                $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.processoreDatato.titolo') -Stato 'INFO' -Messaggio (Get-CCTesto -Chiave 'misura.processoreDatato.messaggio' -Valori @{ anni = [int][math]::Floor($anni); nome = [string]$cpu.Name }) -Dettagli (Get-CCTesto -Chiave 'misura.processoreDatato.dettagli')
             }
         }
     }
@@ -396,7 +397,7 @@ function Get-CCOldPcAdvice {
         if ($null -ne $piena -and $null -ne $stat -and [double]$stat.DesignedCapacity -gt 0) {
             $perc = [double]$piena.FullChargedCapacity / [double]$stat.DesignedCapacity * 100
             if ($perc -lt 60) {
-                $ris += New-CCResult -Categoria $cat -Titolo 'Batteria consumata' -Stato 'INFO' -Messaggio ('La batteria carica solo il {0}% della sua capacita'' originale.' -f [int][math]::Round($perc, 0)) -Dettagli 'Con la batteria cosi'' consumata l''autonomia e'' molto ridotta: valutare la sostituzione.'
+                $ris += New-CCResult -Categoria $cat -Titolo (Get-CCTesto -Chiave 'misura.batteria.titolo') -Stato 'INFO' -Messaggio (Get-CCTesto -Chiave 'misura.batteria.messaggio' -Valori @{ pct = [int][math]::Round($perc, 0) }) -Dettagli (Get-CCTesto -Chiave 'misura.batteria.dettagli')
             }
         }
     }
@@ -413,15 +414,15 @@ function Register-CCAfterReboot {
         [string]$TaskPath = $script:CCTaskPathDopo,
         [string]$TaskName = $script:CCTaskNameDopo
     )
-    if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+    if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw (Get-CCTesto -Chiave 'comune.idSessioneNonValido' -Valori @{ id = $Sessione }) }
     # L'attivita' gira con privilegi massimi a ogni accesso: il motore che esegue deve stare solo nella cartella
     # dati predefinita (ProgramData), protetta e controllata, mai in una scelta con VMCC_DATA.
     $radice = Get-CCDataDirPredefinita
     if ($env:VMCC_DATA -and -not ([string]$env:VMCC_DATA -ieq $radice)) {
-        throw "la misura dopo il riavvio si programma solo con la cartella dati predefinita, non con VMCC_DATA ($env:VMCC_DATA)"
+        throw (Get-CCTesto -Chiave 'misura.dopoSoloPredefinita' -Valori @{ percorso = [string]$env:VMCC_DATA })
     }
     Assert-CCDataDirProtetta
-    if (-not (Test-CCAdmin)) { throw "per programmare la misura dopo il riavvio servono i diritti di amministratore" }
+    if (-not (Test-CCAdmin)) { throw (Get-CCTesto -Chiave 'misura.dopoServeAdmin') }
     $dest = Join-Path $radice 'motore'
     $sorgente = $script:CCRoot
     $stessa = ([System.IO.Path]::GetFullPath($sorgente).TrimEnd('\', '/') -eq [System.IO.Path]::GetFullPath($dest).TrimEnd('\', '/'))
@@ -432,7 +433,7 @@ function Register-CCAfterReboot {
             if (Test-CCReparsePoint -Path $dest) { [System.IO.Directory]::Delete($dest, $false) }
             else {
                 $dentro = @(Find-CCReparsePoint -Path $dest)
-                if ($dentro.Count -gt 0) { throw ('la cartella del motore contiene collegamenti non ammessi: ' + ($dentro -join ', ')) }
+                if ($dentro.Count -gt 0) { throw (Get-CCTesto -Chiave 'misura.motoreCollegamenti' -Valori @{ elenco = ($dentro -join ', ') }) }
                 Remove-Item -LiteralPath $dest -Recurse -Force
             }
         }
@@ -527,7 +528,7 @@ function Invoke-CCVerificaIpSessione {
     catch {
         $r = [pscustomobject][ordered]@{
             esito     = 'errore'
-            messaggio = "Verifica dell'indirizzo manuale dopo il riavvio non riuscita: $($_.Exception.Message) Da Storico si puo' riapplicare la configurazione salvata."
+            messaggio = (Get-CCTesto -Chiave 'misura.verificaIpNonRiuscita' -Valori @{ errore = [string]$_.Exception.Message })
         }
     }
     $verifica = [pscustomobject][ordered]@{
@@ -552,14 +553,14 @@ function Invoke-CCAfterRebootMeasure {
         [string]$TaskName = $script:CCTaskNameDopo
     )
     try {
-        if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw "Id di sessione non valido: $Sessione" }
+        if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw (Get-CCTesto -Chiave 'comune.idSessioneNonValido' -Valori @{ id = $Sessione }) }
         # Le sessioni si caricano una volta sola: verifica IP e misura dopo
         # salvano la stessa sessione e non devono sovrascriversi a vicenda.
         $tutte = @(Get-CCSessions)
         $indicata = $null
         if ($Sessione) {
             $indicata = @($tutte | Where-Object { [string]$_.id -eq $Sessione })[0]
-            if ($null -eq $indicata) { throw "Sessione non trovata: $Sessione" }
+            if ($null -eq $indicata) { throw (Get-CCTesto -Chiave 'comune.sessioneNonTrovata' -Valori @{ id = $Sessione }) }
         }
         $inAttesa = @($tutte | Where-Object { (Test-CCMisuraDopoInAttesa -Sessione $_) -and [string]$_.id -ne $Sessione })
         # Sessioni con la verifica dell'indirizzo manuale ancora da fare dopo
@@ -602,7 +603,7 @@ function Complete-CCMisuraDopo {
             Register-CCAfterReboot -Sessione ([string]$Sessione.id)
             $programmata = $true
         }
-        catch { $null = $avvisi.Add('Misura dopo il riavvio non programmata: ' + $_.Exception.Message) }
+        catch { $null = $avvisi.Add((Get-CCTesto -Chiave 'misura.dopoNonProgrammata' -Valori @{ errore = [string]$_.Exception.Message })) }
     }
     $Sessione | Add-Member -NotePropertyName misura_dopo_programmata -NotePropertyValue $programmata -Force
     $Sessione | Add-Member -NotePropertyName misura_dopo_attesa -NotePropertyValue $programmata -Force
@@ -611,11 +612,11 @@ function Complete-CCMisuraDopo {
             $misura = Get-CCMeasure -Secondi $Secondi
             $Sessione | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $misura -Force
         }
-        catch { $null = $avvisi.Add('Misura dopo non riuscita: ' + $_.Exception.Message) }
+        catch { $null = $avvisi.Add((Get-CCTesto -Chiave 'misura.dopoNonRiuscita' -Valori @{ errore = [string]$_.Exception.Message })) }
         # Senza attivita' all'accesso la verifica dell'indirizzo dopo il
         # riavvio non partira': l'utente deve saperlo.
         if (Test-CCVerificaIpInAttesa -Sessione $Sessione) {
-            $null = $avvisi.Add("Verifica dell'indirizzo manuale dopo il riavvio non programmata: dopo il riavvio controlla l'indirizzo di rete, oppure riapplica la configurazione salvata da Storico.")
+            $null = $avvisi.Add((Get-CCTesto -Chiave 'misura.verificaIpNonProgrammata'))
         }
     }
     Save-CCSession -Sessione $Sessione

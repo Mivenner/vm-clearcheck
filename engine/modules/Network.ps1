@@ -45,25 +45,25 @@ function Assert-CCNetRipristinoAmmesso {
         'flush-arp' { return }
         'proxy-utente-off' {
             $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveProxy)
-            if ($k -ine $script:CCNetChiaveProxy) { throw "chiave del proxy non ammessa: $k" }
+            if ($k -ine $script:CCNetChiaveProxy) { throw (Get-CCTesto -Chiave 'rete.ripristino.chiaveProxyNonAmmessa' -Valori @{ chiave = $k }) }
         }
         'hosts-pulisci' {
             $ammesso = Get-CCNetHostsPredefinito
             $p = [string](Get-CCNetParametro $Azione 'percorso')
-            if (-not (Test-CCNetStessoPercorso $p $ammesso)) { throw "file hosts non ammesso: $p" }
-            if ($null -ne $Stato -and -not (Test-CCNetStessoPercorso ([string]$Stato.percorso) $ammesso)) { throw "file hosts non ammesso: $($Stato.percorso)" }
+            if (-not (Test-CCNetStessoPercorso $p $ammesso)) { throw (Get-CCTesto -Chiave 'rete.ripristino.hostsNonAmmesso' -Valori @{ percorso = $p }) }
+            if ($null -ne $Stato -and -not (Test-CCNetStessoPercorso ([string]$Stato.percorso) $ammesso)) { throw (Get-CCTesto -Chiave 'rete.ripristino.hostsNonAmmesso' -Valori @{ percorso = [string]$Stato.percorso }) }
         }
         'hosts-percorso' {
             $ammessa = Get-CCNetTcpipPredefinita
             $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveTcpip)
-            if ($k -ine $ammessa) { throw "chiave Tcpip non ammessa: $k" }
-            if ($null -ne $Stato -and [string]$Stato.chiave -ine $ammessa) { throw "chiave Tcpip non ammessa: $($Stato.chiave)" }
+            if ($k -ine $ammessa) { throw (Get-CCTesto -Chiave 'rete.ripristino.chiaveTcpipNonAmmessa' -Valori @{ chiave = $k }) }
+            if ($null -ne $Stato -and [string]$Stato.chiave -ine $ammessa) { throw (Get-CCTesto -Chiave 'rete.ripristino.chiaveTcpipNonAmmessa' -Valori @{ chiave = [string]$Stato.chiave }) }
         }
         'dns-dhcp' {
             $rx = '^(globale|\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\})$'
             $guid = @(@(Get-CCNetParametro $Azione 'interfacce' @()) | ForEach-Object { [string]$_ })
             if ($null -ne $Stato) { $guid += @(@($Stato.interfacce) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.guid }) }
-            foreach ($g in $guid) { if ($g -notmatch $rx) { throw "interfaccia di rete non valida: $g" } }
+            foreach ($g in $guid) { if ($g -notmatch $rx) { throw (Get-CCTesto -Chiave 'rete.ripristino.interfacciaNonValida' -Valori @{ interfaccia = $g }) } }
         }
         'reset-ip' {
             if ($null -ne $Stato -and $null -ne (Get-CCNetProprieta $Stato 'ip')) { Assert-CCNetFotografiaAmmessa -Fotografia (Get-CCNetProprieta $Stato 'ip') }
@@ -77,11 +77,11 @@ function Assert-CCNetRipristinoAmmesso {
             if ($null -ne $w) {
                 foreach ($nome in 'server', 'bypass') {
                     $v = [string](Get-CCNetProprieta $w $nome)
-                    if ($v.Length -gt 1024 -or $v -match '["\x00-\x1f\x7f]') { throw "proxy WinHTTP non valido al ripristino: $nome" }
+                    if ($v.Length -gt 1024 -or $v -match '["\x00-\x1f\x7f]') { throw (Get-CCTesto -Chiave 'rete.ripristino.proxyWinHttpNonValido' -Valori @{ nome = $nome }) }
                 }
             }
         }
-        default { throw "operazione di rete non ammessa al ripristino: $op" }
+        default { throw (Get-CCTesto -Chiave 'rete.ripristino.operazioneNonAmmessa' -Valori @{ operazione = $op }) }
     }
 }
 
@@ -152,7 +152,7 @@ function Invoke-CCNetSection {
         [Parameter(Mandatory)][string]$Funzione
     )
     try { $null = & $Funzione -Ctx $Ctx }
-    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $Nome -Tit 'Controllo non completato' -Stato 'NA' -Msg ([string]$_.Exception.Message) }
+    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $Nome -Tit (Get-CCTesto -Chiave 'rete.controlloNonCompletato.titolo') -Stato 'NA' -Msg ([string]$_.Exception.Message) }
 }
 
 # ---------------------------------------------------------------- utilita' ----------------------------------------
@@ -235,7 +235,7 @@ function Test-CCNetSito {
         try { $task = [System.Net.Dns]::GetHostAddressesAsync($Sito); if ($task.Wait($Timeout)) { $addr = $task.Result | Select-Object -First 1 } } catch { $addr = $null }
     }
     $o.dns_ms = [int]$sw.ElapsedMilliseconds
-    if (-not $addr) { $o.errore = 'nome non risolto'; return [pscustomobject]$o }
+    if (-not $addr) { $o.errore = Get-CCTesto -Chiave 'rete.sito.nomeNonRisolto'; return [pscustomobject]$o }
     $o.ip = $addr.ToString()
     $tcp = New-Object System.Net.Sockets.TcpClient($addr.AddressFamily)
     try {
@@ -243,7 +243,7 @@ function Test-CCNetSito {
         $conn = $tcp.ConnectAsync($addr, $Porta)
         $fatto = $false
         try { $fatto = $conn.Wait($Timeout) } catch { $fatto = $false }
-        if (-not $fatto -or -not $tcp.Connected) { $o.errore = 'connessione TCP non riuscita'; return [pscustomobject]$o }
+        if (-not $fatto -or -not $tcp.Connected) { $o.errore = Get-CCTesto -Chiave 'rete.sito.tcpNonRiuscita'; return [pscustomobject]$o }
         $o.tcp_ms = [int]$sw.ElapsedMilliseconds
         $tcp.ReceiveTimeout = $Timeout
         $tcp.SendTimeout = $Timeout
@@ -269,8 +269,8 @@ function Test-CCNetSito {
             $o.http = [string]$riga
         }
         catch {
-            if ($o.tls_ms -lt 0) { $o.errore = 'TLS non riuscito: ' + $_.Exception.GetBaseException().Message }
-            else { $o.errore = 'nessuna risposta HTTP: ' + $_.Exception.GetBaseException().Message }
+            if ($o.tls_ms -lt 0) { $o.errore = Get-CCTesto -Chiave 'rete.sito.tlsNonRiuscito' -Valori @{ errore = [string]$_.Exception.GetBaseException().Message } }
+            else { $o.errore = Get-CCTesto -Chiave 'rete.sito.httpAssente' -Valori @{ errore = [string]$_.Exception.GetBaseException().Message } }
         }
         finally { $ssl.Dispose() }
     }
@@ -348,9 +348,9 @@ function Get-CCNetProxyRiassunto {
     $abilitato = Get-CCNetValoreReg $k 'ProxyEnable'
     $server = Get-CCNetValoreReg $k 'ProxyServer'
     $pac = Get-CCNetValoreReg $k 'AutoConfigURL'
-    $testo = 'diretto'
-    if ($abilitato -eq 1 -and $server) { $testo = "proxy $server" }
-    if ($pac) { $testo += " | PAC $pac" }
+    $testo = Get-CCTesto -Chiave 'rete.proxy.diretto'
+    if ($abilitato -eq 1 -and $server) { $testo = Get-CCTesto -Chiave 'rete.proxy.conServer' -Valori @{ server = [string]$server } }
+    if ($pac) { $testo = Get-CCTesto -Chiave 'rete.proxy.conPac' -Valori @{ testo = $testo; pac = [string]$pac } }
     $testo
 }
 
@@ -382,22 +382,22 @@ function Get-CCNetRotteDefault {
 
 function Test-CCNetSistema {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Sistema'
-    if (Test-CCAdmin) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Permessi' -Stato 'OK' -Msg 'eseguito come amministratore' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Permessi' -Stato 'INFO' -Msg 'eseguito senza diritti di amministratore: alcuni controlli sono parziali' -Act 'Per il controllo completo: aprire lo strumento come amministratore' }
+    $cat = Get-CCTesto -Chiave 'rete.categoria.sistema'
+    if (Test-CCAdmin) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.sistema.permessi.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.sistema.permessi.admin') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.sistema.permessi.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.sistema.permessi.nonAdmin') -Act (Get-CCTesto -Chiave 'rete.sistema.permessi.nonAdminAzione') }
     if ($Ctx.Avvio) {
         $su = (Get-Date) - $Ctx.Avvio
         $Ctx.Dati.avvio = $Ctx.Avvio.ToString('yyyy-MM-dd HH:mm:ss')
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Ultimo avvio' -Stato 'INFO' -Msg ("{0} (acceso da {1}g {2}h {3}m)" -f $Ctx.Avvio.ToString('dd/MM/yyyy HH:mm'), $su.Days, $su.Hours, $su.Minutes)
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.sistema.ultimoAvvio.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.sistema.ultimoAvvio.messaggio' -Valori @{ data = $Ctx.Avvio.ToString('dd/MM/yyyy HH:mm'); giorni = $su.Days; ore = $su.Hours; minuti = $su.Minutes })
     }
     $fs = Get-CCNetValoreReg 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' 'HiberbootEnabled'
-    if ($fs -eq 1) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Avvio rapido' -Stato 'INFO' -Msg 'attivo: lo spegnimento non riavvia davvero driver e rete' -Act 'Se i problemi spariscono con "Riavvia" ma non con "Arresta", disattivare l''avvio rapido' }
-    if ($Ctx.Dominio) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Dominio' -Stato 'INFO' -Msg "PC in dominio $($Ctx.DominioNome): proxy e criteri possono essere impostati dall'azienda" }
+    if ($fs -eq 1) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.sistema.avvioRapido.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.sistema.avvioRapido.messaggio') -Act (Get-CCTesto -Chiave 'rete.sistema.avvioRapido.azione') }
+    if ($Ctx.Dominio) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.sistema.dominio.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.sistema.dominio.messaggio' -Valori @{ dominio = [string]$Ctx.DominioNome }) }
 }
 
 function Test-CCNetAdattatori {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Adattatori e gateway'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.adattatori'
     # Niente Get-NetIPConfiguration: su alcune macchine (schede multiple o
     # virtuali, es. runner windows-2025) la sua proprieta' NetAdapter arriva
     # come array e la costruzione dell'oggetto lancia "Exception setting
@@ -406,7 +406,7 @@ function Test-CCNetAdattatori {
     # Get-NetIPAddress, Get-NetRoute, Get-DnsClientServerAddress.
     $attive = @{}
     foreach ($a in @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })) { $attive[[int]$a.InterfaceIndex] = $a }
-    if (-not $attive.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Schede di rete' -Stato 'CRIT' -Msg 'nessuna scheda di rete collegata' -Act 'Controllare cavo/Wi-Fi e driver della scheda'; return }
+    if (-not $attive.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.schede.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.adattatori.schede.assenti') -Act (Get-CCTesto -Chiave 'rete.adattatori.schede.assentiAzione'); return }
     $indirizzi = @{}
     foreach ($i in @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
         $k = [int]$i.InterfaceIndex
@@ -431,14 +431,14 @@ function Test-CCNetAdattatori {
         $ip4 = if ($indirizzi.ContainsKey($k)) { (@($indirizzi[$k]) -join ', ') } else { '' }
         $gw = if ($gateway.ContainsKey($k)) { (@($gateway[$k] | Select-Object -Unique) -join ', ') } else { '' }
         $dns = if ($dnsPerScheda.ContainsKey($k)) { (@($dnsPerScheda[$k] | Select-Object -Unique) -join ', ') } else { '' }
-        $det = "Descrizione: $($ad.InterfaceDescription)`nIPv4: $ip4`nGateway: $gw`nDNS: $dns`nVelocita': $($ad.LinkSpeed)  MAC: $($ad.MacAddress)"
+        $det = Get-CCTesto -Chiave 'rete.adattatori.dettagli' -Valori @{ descrizione = [string]$ad.InterfaceDescription; ipv4 = $ip4; gateway = $gw; dns = $dns; velocita = [string]$ad.LinkSpeed; mac = [string]$ad.MacAddress }
         $isVpn = ($ad.InterfaceDescription -match $script:CCNetVpnRx -or $alias -match $script:CCNetVpnRx)
         $stato = 'OK'
         $msg = "$ip4"
         $act = ''
-        if ($ip4 -match '169\.254\.') { $stato = 'CRIT'; $msg = "$ip4 - indirizzo automatico APIPA: il DHCP non risponde"; $act = 'Controllare router/DHCP; ipconfig /renew' }
-        elseif (-not $ip4) { $stato = 'INFO'; $msg = 'nessun indirizzo IPv4' }
-        if ($isVpn) { $msg = "VPN o scheda virtuale attiva - $msg"; if ($stato -eq 'OK') { $stato = 'INFO' } }
+        if ($ip4 -match '169\.254\.') { $stato = 'CRIT'; $msg = Get-CCTesto -Chiave 'rete.adattatori.apipa' -Valori @{ ipv4 = $ip4 }; $act = Get-CCTesto -Chiave 'rete.adattatori.apipaAzione' }
+        elseif (-not $ip4) { $stato = 'INFO'; $msg = Get-CCTesto -Chiave 'rete.adattatori.senzaIpv4' }
+        if ($isVpn) { $msg = Get-CCTesto -Chiave 'rete.adattatori.vpnAttiva' -Valori @{ messaggio = $msg }; if ($stato -eq 'OK') { $stato = 'INFO' } }
         Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit $alias -Stato $stato -Msg $msg -Det $det -Act $act
         if ($gateway.ContainsKey($k)) {
             foreach ($g in @($gateway[$k] | Select-Object -Unique)) { $null = $Ctx.Gateways.Add([pscustomobject]@{ ip = $g; ifindex = $k; alias = $alias; vpn = $isVpn }) }
@@ -446,13 +446,13 @@ function Test-CCNetAdattatori {
     }
     $rotte = @(Get-CCNetRotteDefault)
     if ($rotte.Count -gt 1) {
-        $det = ($rotte | ForEach-Object { "$($_.NextHop) via $($_.InterfaceAlias) (metrica $($_.RouteMetric))" }) -join "`n"
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Uscite verso Internet' -Stato 'WARN' -Msg "$($rotte.Count) gateway predefiniti contemporaneamente: il traffico puo' alternarsi tra le connessioni" -Det $det -Act 'Lasciare una sola connessione attiva (es. scollegare il Wi-Fi quando c''e'' il cavo) o sistemare le metriche'
+        $det = ($rotte | ForEach-Object { Get-CCTesto -Chiave 'rete.adattatori.rottaDettaglio' -Valori @{ gateway = [string]$_.NextHop; scheda = [string]$_.InterfaceAlias; metrica = [string]$_.RouteMetric } }) -join "`n"
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.uscite.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.adattatori.uscite.molte' -Valori @{ n = $rotte.Count }) -Det $det -Act (Get-CCTesto -Chiave 'rete.adattatori.uscite.molteAzione')
     }
-    elseif ($rotte.Count -eq 1) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Uscita verso Internet' -Stato 'OK' -Msg "$($rotte[0].NextHop) via $($rotte[0].InterfaceAlias)" }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Uscita verso Internet' -Stato 'CRIT' -Msg 'nessun gateway predefinito IPv4' -Act 'Controllare la configurazione IP o il DHCP' }
+    elseif ($rotte.Count -eq 1) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.uscita.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.adattatori.uscita.via' -Valori @{ gateway = [string]$rotte[0].NextHop; scheda = [string]$rotte[0].InterfaceAlias }) }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.uscita.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.adattatori.uscita.assente') -Act (Get-CCTesto -Chiave 'rete.adattatori.uscita.assenteAzione') }
     $divise = @(Get-NetRoute -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix -in '0.0.0.0/1', '128.0.0.0/1' })
-    if ($divise.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Route di VPN' -Stato 'INFO' -Msg "tutto il traffico e' forzato in una VPN ($($divise[0].InterfaceAlias))" -Det (($divise | ForEach-Object { "$($_.DestinationPrefix) -> $($_.NextHop) $($_.InterfaceAlias)" }) -join "`n") }
+    if ($divise.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.routeVpn.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.adattatori.routeVpn.messaggio' -Valori @{ scheda = [string]$divise[0].InterfaceAlias }) -Det (($divise | ForEach-Object { "$($_.DestinationPrefix) -> $($_.NextHop) $($_.InterfaceAlias)" }) -join "`n") }
 
     # gateway: MAC e possibili duplicati (ARP spoofing)
     $gw0 = @($Ctx.Gateways | Where-Object { -not $_.vpn })[0]
@@ -461,18 +461,18 @@ function Test-CCNetAdattatori {
         $vicino = Get-NetNeighbor -IPAddress $gw0.ip -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($vicino -and $vicino.LinkLayerAddress -and $vicino.LinkLayerAddress -notmatch '^(00-){5}00$') {
             $dup = @(Get-NetNeighbor -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.LinkLayerAddress -eq $vicino.LinkLayerAddress -and $_.IPAddress -ne $gw0.ip -and $_.InterfaceIndex -eq $vicino.InterfaceIndex })
-            if ($dup.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'MAC del gateway' -Stato 'WARN' -Msg "il MAC del gateway ($($vicino.LinkLayerAddress)) risponde anche per altri indirizzi" -Det (($dup | ForEach-Object { $_.IPAddress }) -join ', ') -Act 'Possibile ARP spoofing, oppure il router ha piu'' indirizzi: verificare con il tecnico di rete' }
-            else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'MAC del gateway' -Stato 'OK' -Msg "$($gw0.ip) = $($vicino.LinkLayerAddress)" }
+            if ($dup.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.macGateway.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.adattatori.macGateway.duplicato' -Valori @{ mac = [string]$vicino.LinkLayerAddress }) -Det (($dup | ForEach-Object { $_.IPAddress }) -join ', ') -Act (Get-CCTesto -Chiave 'rete.adattatori.macGateway.duplicatoAzione') }
+            else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.macGateway.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.adattatori.macGateway.ok' -Valori @{ gateway = [string]$gw0.ip; mac = [string]$vicino.LinkLayerAddress }) }
         }
     }
     # risparmio energetico sulle schede: classico "dopo qualche minuto non va"
     $pm = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { Get-NetAdapterPowerManagement -Name $_.Name -ErrorAction SilentlyContinue } | Where-Object { $_ -and [string]$_.AllowComputerToTurnOffDevice -eq 'Enabled' })
-    if ($pm.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Risparmio energia schede' -Stato 'WARN' -Msg "Windows puo' spegnere la scheda per risparmiare energia: $(($pm | ForEach-Object { $_.Name }) -join ', ')" -Act 'Disattivarlo con l''azione dedicata (causa tipica di cali dopo qualche minuto)' }
+    if ($pm.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.risparmio.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.adattatori.risparmio.messaggio' -Valori @{ schede = (($pm | ForEach-Object { $_.Name }) -join ', ') }) -Act (Get-CCTesto -Chiave 'rete.adattatori.risparmio.azione') }
     try {
         $lease = Get-CimInstance Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=True AND DHCPEnabled=True' -ErrorAction Stop | Where-Object { $_.DHCPLeaseExpires -and $_.DHCPLeaseObtained }
         foreach ($voce in $lease) {
             $durata = ($voce.DHCPLeaseExpires - $voce.DHCPLeaseObtained).TotalMinutes
-            if ($durata -gt 0 -and $durata -lt 60) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Lease DHCP' -Stato 'WARN' -Msg ("{0}: il DHCP assegna l'indirizzo per soli {1} minuti" -f $voce.Description, [int]$durata) -Act 'Lease molto brevi possono causare interruzioni: controllare il server DHCP' }
+            if ($durata -gt 0 -and $durata -lt 60) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.adattatori.lease.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.adattatori.lease.messaggio' -Valori @{ scheda = [string]$voce.Description; minuti = [int]$durata }) -Act (Get-CCTesto -Chiave 'rete.adattatori.lease.azione') }
         }
     }
     catch { Write-Verbose 'lease non disponibili' }
@@ -480,7 +480,7 @@ function Test-CCNetAdattatori {
 
 function Test-CCNetProxy {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Proxy'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.proxy'
     $k = $script:CCNetChiaveProxy
     $abilitato = Get-CCNetValoreReg $k 'ProxyEnable'
     $server = Get-CCNetValoreReg $k 'ProxyServer'
@@ -491,50 +491,50 @@ function Test-CCNetProxy {
     $Ctx.Fix.Proxy = $false
     if ($abilitato -eq 1 -and $server) {
         if ($server -match '(^|=)(127\.|localhost|\[?::1)') {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy di sistema (utente)' -Stato 'CRIT' -Msg "il traffico passa da un proxy locale: $server" -Det "Eccezioni: $eccezioni" -Act 'Tipico di adware o programmi che intercettano il traffico; se non lo riconoscete: disattivarlo con l''azione dedicata'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.utente.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.proxy.utente.locale' -Valori @{ server = [string]$server }) -Det (Get-CCTesto -Chiave 'rete.proxy.eccezioni' -Valori @{ eccezioni = [string]$eccezioni }) -Act (Get-CCTesto -Chiave 'rete.proxy.utente.localeAzione')
             $Ctx.Fix.Proxy = $true
-            $Ctx.Fix.ProxyMotivo = "proxy locale $server"
+            $Ctx.Fix.ProxyMotivo = Get-CCTesto -Chiave 'rete.fix.proxyLocale' -Valori @{ server = [string]$server }
         }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy di sistema (utente)' -Stato 'WARN' -Msg "proxy attivo: $server" -Det "Eccezioni: $eccezioni" -Act 'Va bene solo se e'' il proxy aziendale; altrimenti disattivarlo da Impostazioni > Rete > Proxy' }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.utente.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.proxy.utente.attivo' -Valori @{ server = [string]$server }) -Det (Get-CCTesto -Chiave 'rete.proxy.eccezioni' -Valori @{ eccezioni = [string]$eccezioni }) -Act (Get-CCTesto -Chiave 'rete.proxy.utente.attivoAzione') }
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy di sistema (utente)' -Stato 'OK' -Msg 'nessun proxy manuale' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.utente.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.proxy.utente.nessuno') }
     if ($pac) {
         $pacTxt = ''
         try {
             if ($pac -match '^https?://') { $pacTxt = (Invoke-WebRequest -Uri $pac -UseBasicParsing -TimeoutSec 4 -ErrorAction Stop).Content }
             elseif ($pac -match '^file://') { $pacTxt = Get-Content -LiteralPath (([uri]$pac).LocalPath) -Raw -ErrorAction Stop }
         }
-        catch { $pacTxt = "(non scaricabile: $($_.Exception.Message))" }
+        catch { $pacTxt = Get-CCTesto -Chiave 'rete.proxy.pacNonScaricabile' -Valori @{ errore = [string]$_.Exception.Message } }
         $sospetto = ($pac -match '^file://' -or $pac -match '(127\.|localhost)' -or $pacTxt -match 'PROXY\s+(127\.|localhost)')
-        if ($sospetto) { $Ctx.Fix.Proxy = $true; $Ctx.Fix.ProxyMotivo = "script PAC sospetto $pac" }
+        if ($sospetto) { $Ctx.Fix.Proxy = $true; $Ctx.Fix.ProxyMotivo = Get-CCTesto -Chiave 'rete.fix.pacSospetto' -Valori @{ pac = [string]$pac } }
         $stato = 'WARN'
         if ($sospetto) { $stato = 'CRIT' }
         $anteprima = (($pacTxt -split "`n") | Select-Object -First 15) -join "`n"
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Script di configurazione (PAC)' -Stato $stato -Msg "il browser decide il proxy con lo script $pac" -Det $anteprima -Act 'Se non e'' aziendale e'' un dirottamento: rimuoverlo con l''azione dedicata'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.pac.titolo') -Stato $stato -Msg (Get-CCTesto -Chiave 'rete.proxy.pac.messaggio' -Valori @{ pac = [string]$pac }) -Det $anteprima -Act (Get-CCTesto -Chiave 'rete.proxy.pac.azione')
     }
     if ($autodetect -and -not $Ctx.SoloFix) {
         $wpad = Resolve-CCNetV4 'wpad' 2000
-        if ($wpad) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Rilevamento automatico (WPAD)' -Stato 'WARN' -Msg "attivo e il nome 'wpad' risponde ($wpad): qualcuno in rete distribuisce una configurazione proxy" -Act 'Se non e'' voluto, disattivare "Rileva automaticamente impostazioni" (Impostazioni > Rete > Proxy)' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Rilevamento automatico (WPAD)' -Stato 'INFO' -Msg "attivo, nessun server WPAD trovato (puo' rallentare l'apertura delle prime pagine)" }
+        if ($wpad) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.wpad.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.proxy.wpad.risponde' -Valori @{ ip = [string]$wpad }) -Act (Get-CCTesto -Chiave 'rete.proxy.wpad.rispondeAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.wpad.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.proxy.wpad.nessuno') }
     }
     if ($Ctx.SoloFix) { return }
     foreach ($chiave in 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings', 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings') {
         if (Test-Path -LiteralPath $chiave) {
             $voce = Get-ItemProperty -LiteralPath $chiave -ErrorAction SilentlyContinue
             $valori = ($voce.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { "$($_.Name) = $($_.Value)" }) -join "`n"
-            if ($valori) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Criteri proxy (Group Policy)' -Stato 'INFO' -Msg "impostazioni imposte da criterio in $chiave" -Det $valori }
+            if ($valori) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.criteri.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.proxy.criteri.messaggio' -Valori @{ chiave = $chiave }) -Det $valori }
         }
     }
     $wh = Get-CCNetWinHttpProxy
     $Ctx.Fix.WinHttp = $false
     if ($wh) {
-        if ($wh -match '(127\.|localhost)') { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy WinHTTP (servizi e Windows Update)' -Stato 'CRIT' -Msg "proxy locale: $wh" -Act 'Azzerare il proxy dei servizi di Windows (azione dedicata: netsh winhttp reset proxy)'; $Ctx.Fix.WinHttp = $true }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy WinHTTP (servizi e Windows Update)' -Stato 'WARN' -Msg "proxy impostato: $wh" -Act 'Se non e'' aziendale: netsh winhttp reset proxy' }
+        if ($wh -match '(127\.|localhost)') { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.winhttp.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.proxy.winhttp.locale' -Valori @{ proxy = $wh }) -Act (Get-CCTesto -Chiave 'rete.proxy.winhttp.localeAzione'); $Ctx.Fix.WinHttp = $true }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.winhttp.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.proxy.winhttp.impostato' -Valori @{ proxy = $wh }) -Act (Get-CCTesto -Chiave 'rete.proxy.winhttp.impostatoAzione') }
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Proxy WinHTTP (servizi e Windows Update)' -Stato 'OK' -Msg 'accesso diretto' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.winhttp.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.proxy.winhttp.diretto') }
     $envp = @()
     foreach ($ambito in 'User', 'Machine') { foreach ($nome in 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY') { $val = [Environment]::GetEnvironmentVariable($nome, $ambito); if ($val) { $envp += "$ambito $nome=$val" } } }
-    if ($envp.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Variabili d''ambiente proxy' -Stato 'WARN' -Msg 'alcuni programmi usano questo proxy' -Det ($envp -join "`n") -Act 'Rimuoverle da Sistema > Variabili d''ambiente se non volute' }
+    if ($envp.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.variabili.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.proxy.variabili.messaggio') -Det ($envp -join "`n") -Act (Get-CCTesto -Chiave 'rete.proxy.variabili.azione') }
     # criteri dei browser: proxy, DNS, estensioni imposte (tipico dei dirottatori)
     $bp = @()
     foreach ($browser in @(
@@ -549,30 +549,30 @@ function Test-CCNetProxy {
             }
             $forza = "$kk\ExtensionInstallForcelist"
             if (Test-Path -LiteralPath $forza) {
-                foreach ($prop in @((Get-ItemProperty -LiteralPath $forza).PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { $bp += "$($browser.n) $alveare estensione imposta: $($prop.Value)" }
+                foreach ($prop in @((Get-ItemProperty -LiteralPath $forza).PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' })) { $bp += (Get-CCTesto -Chiave 'rete.proxy.estensioneImposta' -Valori @{ browser = $browser.n; alveare = $alveare; estensione = [string]$prop.Value }) }
             }
         }
     }
     $ffp = Join-Path $env:ProgramFiles 'Mozilla Firefox\distribution\policies.json'
-    if (Test-Path -LiteralPath $ffp) { $bp += "Firefox policies.json presente: $ffp" }
+    if (Test-Path -LiteralPath $ffp) { $bp += (Get-CCTesto -Chiave 'rete.proxy.firefoxPolicies' -Valori @{ percorso = $ffp }) }
     if ($bp.Count) {
         $stato = 'WARN'
         if ($Ctx.Dominio) { $stato = 'INFO' }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Criteri dei browser' -Stato $stato -Msg 'proxy, ricerca, pagina iniziale o estensioni imposti da criterio' -Det ($bp -join "`n") -Act 'Su un PC non aziendale sono tipici dei dirottatori del browser: AdwCleaner li rimuove'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.browser.titolo') -Stato $stato -Msg (Get-CCTesto -Chiave 'rete.proxy.browser.messaggio') -Det ($bp -join "`n") -Act (Get-CCTesto -Chiave 'rete.proxy.browser.azione')
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Criteri dei browser' -Stato 'OK' -Msg 'nessun criterio su proxy, ricerca o estensioni' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.proxy.browser.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.proxy.browser.nessuno') }
 }
 
 function Test-CCNetHosts {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     $dbp = [string](Get-CCNetValoreReg $Ctx.TcpipKey 'DataBasePath')
     $Ctx.Fix.DbPath = $false
     if ($dbp -and ([Environment]::ExpandEnvironmentVariables($dbp).TrimEnd('\') -ne (Join-Path $env:SystemRoot 'System32\drivers\etc'))) {
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Percorso del file hosts' -Stato 'CRIT' -Msg "Windows legge il file hosts da una cartella non standard: $dbp" -Act 'Ripristinare %SystemRoot%\System32\drivers\etc con l''azione dedicata'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.percorso.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.hosts.percorso.nonStandard' -Valori @{ percorso = $dbp }) -Act (Get-CCTesto -Chiave 'rete.hosts.percorso.azione')
         $Ctx.Fix.DbPath = $true
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Percorso del file hosts' -Stato 'OK' -Msg 'standard' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.percorso.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.hosts.percorso.standard') }
 
     $Ctx.Fix.HostsRighe = @()
     if (Test-Path -LiteralPath $Ctx.HostsPath) {
@@ -592,25 +592,25 @@ function Test-CCNetHosts {
             foreach ($dominio in $campi[1..($campi.Count - 1)]) {
                 if ($dominio -match '^(localhost|localhost\.localdomain|ip6-localhost|ip6-loopback)$') { continue }
                 $voci += "$ip $dominio"
-                if (Test-CCNetLoopback $ip) { if ($dominio -match $grandi) { $warn += "$ip $dominio  (bloccato)" } }
+                if (Test-CCNetLoopback $ip) { if ($dominio -match $grandi) { $warn += (Get-CCTesto -Chiave 'rete.hosts.rigaBloccata' -Valori @{ ip = $ip; dominio = $dominio }) } }
                 elseif (Test-CCNetIpPrivato $ip) { $info += "$ip $dominio" }
-                elseif ($dominio -match $grandi) { $crit += "$ip $dominio  (DIROTTATO)"; if ($righeCrit -notcontains [string]$riga) { $righeCrit += [string]$riga } }
-                else { $warn += "$ip $dominio  (indirizzo pubblico forzato)" }
+                elseif ($dominio -match $grandi) { $crit += (Get-CCTesto -Chiave 'rete.hosts.rigaDirottata' -Valori @{ ip = $ip; dominio = $dominio }); if ($righeCrit -notcontains [string]$riga) { $righeCrit += [string]$riga } }
+                else { $warn += (Get-CCTesto -Chiave 'rete.hosts.rigaPubblica' -Valori @{ ip = $ip; dominio = $dominio }) }
             }
         }
         $Ctx.Fix.HostsRighe = @($righeCrit)
-        if ($crit.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'CRIT' -Msg "$($crit.Count) siti noti mandati verso indirizzi diversi da quelli reali" -Det ($crit -join "`n") -Act 'Rimuovere le righe con l''azione dedicata (si salva una copia del file)' }
-        elseif ($warn.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'WARN' -Msg "$($voci.Count) voci, $($warn.Count) da verificare" -Det ($warn -join "`n") -Act 'Se non le avete inserite voi, cancellarle dal file hosts' }
-        elseif ($voci.Count -gt 500) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'INFO' -Msg "$($voci.Count) voci: sembra una lista di blocco pubblicita' (puo' rallentare la risoluzione dei nomi)" }
-        elseif ($voci.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'INFO' -Msg "$($voci.Count) voci locali" -Det ($info -join "`n") }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'OK' -Msg 'pulito (solo commenti)' }
+        if ($crit.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.hosts.dirottati' -Valori @{ n = $crit.Count }) -Det ($crit -join "`n") -Act (Get-CCTesto -Chiave 'rete.hosts.dirottatiAzione') }
+        elseif ($warn.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.hosts.daVerificare' -Valori @{ voci = $voci.Count; n = $warn.Count }) -Det ($warn -join "`n") -Act (Get-CCTesto -Chiave 'rete.hosts.daVerificareAzione') }
+        elseif ($voci.Count -gt 500) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.hosts.listaBlocco' -Valori @{ n = $voci.Count }) }
+        elseif ($voci.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.hosts.vociLocali' -Valori @{ n = $voci.Count }) -Det ($info -join "`n") }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.hosts.pulito') }
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'File hosts' -Stato 'INFO' -Msg 'file hosts assente (non e'' un problema)' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.hosts.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.hosts.assente') }
 }
 
 function Test-CCNetDnsStatici {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     $noti = '^(1\.1\.1\.[13]|1\.0\.0\.[13]|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.(9|10|11)|149\.112\.112\.(112|10|11)|208\.67\.22[02]\.(220|222|123)|94\.140\.1[45]\.(14|15|140|141)|76\.76\.(2|10)\.\d+|185\.228\.16[89]\.\d+|156\.154\.7[01]\.\d+|64\.6\.6[45]\.6|84\.200\.(69|70)\.80|8\.26\.56\.26|8\.20\.247\.20|45\.90\.(28|30)\.\d+|194\.242\.2\.\d+)$'
     $statici = @()
     $Ctx.Fix.DnsIf = @()
@@ -624,17 +624,17 @@ function Test-CCNetDnsStatici {
         $ignoti = @($statici | Where-Object { -not (Test-CCNetIpPrivato $_.dns) -and $_.dns -notmatch $noti })
         $det = ($statici | ForEach-Object { "$($_.dns)  ($($_.guid))" }) -join "`n"
         if ($ignoti.Count) {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'DNS impostati a mano' -Stato 'CRIT' -Msg "server DNS pubblici sconosciuti: $(($ignoti | ForEach-Object { $_.dns } | Select-Object -Unique) -join ', ')" -Det $det -Act 'Se non li avete scelti voi e'' un dirottamento DNS: l''azione dedicata li rimette automatici (DHCP)'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dnsStatici.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.dnsStatici.sconosciuti' -Valori @{ server = (($ignoti | ForEach-Object { $_.dns } | Select-Object -Unique) -join ', ') }) -Det $det -Act (Get-CCTesto -Chiave 'rete.dnsStatici.sconosciutiAzione')
             $Ctx.Fix.DnsIf = @($ignoti | ForEach-Object { $_.guid } | Select-Object -Unique)
         }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'DNS impostati a mano' -Stato 'INFO' -Msg 'DNS statici, tutti locali o pubblici noti' -Det $det }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dnsStatici.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.dnsStatici.noti') -Det $det }
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'DNS impostati a mano' -Stato 'OK' -Msg 'nessuno: DNS dal DHCP' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dnsStatici.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.dnsStatici.nessuno') }
 }
 
 function Test-CCNetWinsock {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     $cattivi = @()
     foreach ($ck in 'Catalog_Entries', 'Catalog_Entries64') {
         $base = "HKLM:\SYSTEM\CurrentControlSet\Services\WinSock2\Parameters\Protocol_Catalog9\$ck"
@@ -657,16 +657,16 @@ function Test-CCNetWinsock {
     }
     $cattivi = @($cattivi | Select-Object -Unique)
     $Ctx.Fix.Winsock = ($cattivi.Count -gt 0)
-    if ($cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Catalogo Winsock' -Stato 'WARN' -Msg "$($cattivi.Count) componenti non di Windows agganciati allo stack di rete" -Det ($cattivi -join "`n") -Act 'Possono essere antivirus/VPN legittimi o malware. Se non li riconoscete: azione di reset di Winsock (poi riavvio)' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Catalogo Winsock' -Stato 'OK' -Msg 'solo componenti di Windows' }
+    if ($cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winsock.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.winsock.terzi' -Valori @{ n = $cattivi.Count }) -Det ($cattivi -join "`n") -Act (Get-CCTesto -Chiave 'rete.winsock.terziAzione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winsock.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.winsock.pulito') }
 
     $pr = Get-Item -LiteralPath "$($Ctx.TcpipKey)\PersistentRoutes" -ErrorAction SilentlyContinue
-    if ($pr -and $pr.ValueCount) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Route persistenti' -Stato 'WARN' -Msg "$($pr.ValueCount) route aggiunte in modo permanente" -Det (($pr.GetValueNames()) -join "`n") -Act 'Formato: rete,maschera,gateway,metrica. Se non volute: route delete <rete>' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Route persistenti' -Stato 'OK' -Msg 'nessuna' }
+    if ($pr -and $pr.ValueCount) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.route.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.route.messaggio' -Valori @{ n = $pr.ValueCount }) -Det (($pr.GetValueNames()) -join "`n") -Act (Get-CCTesto -Chiave 'rete.route.azione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.route.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.route.nessuna') }
 
     try {
         $nrpt = @(Get-DnsClientNrptPolicy -ErrorAction Stop)
-        if ($nrpt.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Regole DNS (NRPT)' -Stato 'INFO' -Msg "$($nrpt.Count) regole: alcuni domini usano DNS diversi (normale con VPN aziendali)" -Det (($nrpt | ForEach-Object { "$($_.Namespace) -> $($_.NameServers -join ',')" }) -join "`n") }
+        if ($nrpt.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.nrpt.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.nrpt.messaggio' -Valori @{ n = $nrpt.Count }) -Det (($nrpt | ForEach-Object { "$($_.Namespace) -> $($_.NameServers -join ',')" }) -join "`n") }
     }
     catch { Write-Verbose 'NRPT non disponibile' }
 }
@@ -695,7 +695,7 @@ function Test-CCNetOperazionePropria {
 
 function Test-CCNetAvvioSospetto {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     $shell = [string](Get-CCNetValoreReg $wl 'Shell')
     $userinit = [string](Get-CCNetValoreReg $wl 'Userinit')
@@ -704,8 +704,8 @@ function Test-CCNetAvvioSospetto {
     if ($userinit -and $userinit.Trim().TrimEnd(',') -notmatch '(?i)^[a-z]:\\windows\\system32\\userinit\.exe$') { $wlBad += "Userinit = $userinit" }
     $ai = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows'
     if ((Get-CCNetValoreReg $ai 'LoadAppInit_DLLs') -eq 1 -and [string](Get-CCNetValoreReg $ai 'AppInit_DLLs')) { $wlBad += "AppInit_DLLs = $(Get-CCNetValoreReg $ai 'AppInit_DLLs')" }
-    if ($wlBad.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Avvio di Windows (Winlogon)' -Stato 'CRIT' -Msg 'programmi agganciati all''accesso di Windows' -Det ($wlBad -join "`n") -Act 'Tipico di malware: scansione con Malwarebytes / Microsoft Defender offline' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Avvio di Windows (Winlogon)' -Stato 'OK' -Msg 'Shell e Userinit standard' }
+    if ($wlBad.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winlogon.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.winlogon.agganciati') -Det ($wlBad -join "`n") -Act (Get-CCTesto -Chiave 'rete.winlogon.azione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winlogon.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.winlogon.standard') }
 
     $rx = $script:CCNetSospettaRx
     $esecuzioni = @()
@@ -721,15 +721,15 @@ function Test-CCNetAvvioSospetto {
     foreach ($cartella in ([Environment]::GetFolderPath('Startup')), ([Environment]::GetFolderPath('CommonStartup'))) {
         if ($cartella -and (Test-Path -LiteralPath $cartella)) {
             foreach ($file in @(Get-ChildItem -LiteralPath $cartella -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'desktop.ini' })) {
-                $voce = "Esecuzione automatica: $($file.FullName)"
+                $voce = Get-CCTesto -Chiave 'rete.avvioAutomatico.riga' -Valori @{ percorso = $file.FullName }
                 $esecuzioni += $voce
                 if ($file.Extension -match '(?i)\.(vbs|js|hta|bat|cmd|ps1)$') { $sospetti += $voce }
             }
         }
     }
     $Ctx.Dati.avvio_automatico = $esecuzioni
-    if ($sospetti.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Programmi all''avvio' -Stato 'CRIT' -Msg "$($sospetti.Count) voci con comandi sospetti (script nascosti, download, modifica rete)" -Det ($sospetti -join "`n") -Act 'Verificare e rimuovere con Autoruns (Microsoft Sysinternals) o Gestione attivita'' > Avvio' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Programmi all''avvio' -Stato 'INFO' -Msg "$($esecuzioni.Count) programmi partono all'accesso: sono i primi sospettati se la rete peggiora qualche minuto dopo l'avvio" -Det ($esecuzioni -join "`n") }
+    if ($sospetti.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.avvio.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.avvio.sospetti' -Valori @{ n = $sospetti.Count }) -Det ($sospetti -join "`n") -Act (Get-CCTesto -Chiave 'rete.avvio.sospettiAzione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.avvio.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.avvio.info' -Valori @{ n = $esecuzioni.Count }) -Det ($esecuzioni -join "`n") }
 
     try {
         $attivita = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -ne 'Disabled' })
@@ -739,21 +739,27 @@ function Test-CCNetAvvioSospetto {
         foreach ($task in $attivita) {
             foreach ($az in @($task.Actions)) {
                 if (-not $az.Execute) { continue }
-                $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $($az.Arguments)"
+                # Il riconoscimento gira sulla riga intera; quella mostrata tronca gli
+                # argomenti (possono essere comandi codificati lunghissimi): percorso,
+                # nome ed eseguibile restano leggibili nel rapporto.
+                $argomenti = [string]$az.Arguments
+                $rigaIntera = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $argomenti"
+                if ($argomenti.Length -gt 120) { $argomenti = $argomenti.Substring(0, 117) + '...' }
+                $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $argomenti"
                 $ttutte += $linea
                 if (Test-CCNetOperazionePropria -TaskPath ([string]$task.TaskPath) -TaskName ([string]$task.TaskName) -Arguments ([string]$az.Arguments) -PercorsoMotore $percorsoMotore) { continue }
-                if ($linea -match $rx) { $tsos += $linea }
+                if ($rigaIntera -match $rx) { $tsos += $linea }
             }
         }
-        if ($tsos.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Operazioni pianificate' -Stato 'CRIT' -Msg "$($tsos.Count) operazioni con comandi sospetti" -Det ($tsos -join "`n") -Act 'Controllarle in Utilita'' di pianificazione e disabilitare quelle sconosciute' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Operazioni pianificate' -Stato 'INFO' -Msg "$($ttutte.Count) operazioni non Microsoft attive, nessuna con comandi sospetti" -Det ($ttutte -join "`n") }
+        if ($tsos.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.attivita.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.attivita.sospette' -Valori @{ n = $tsos.Count }) -Det ($tsos -join "`n") -Act (Get-CCTesto -Chiave 'rete.attivita.sospetteAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.attivita.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.attivita.info' -Valori @{ n = $ttutte.Count }) -Det ($ttutte -join "`n") }
     }
     catch { Write-Verbose 'operazioni pianificate non leggibili' }
 }
 
 function Test-CCNetCertificati {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     $mitm = @()
     foreach ($store in 'Cert:\LocalMachine\Root', 'Cert:\CurrentUser\Root') {
         foreach ($cert in @(Get-ChildItem -Path $store -ErrorAction SilentlyContinue)) {
@@ -764,22 +770,22 @@ function Test-CCNetCertificati {
         }
     }
     $elenco = (($mitm | ForEach-Object { $_.Substring(5) }) -join "`n")
-    if ($mitm | Where-Object { $_ -like 'CRIT|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Certificati radice' -Stato 'CRIT' -Msg 'certificati noti per intercettare il traffico HTTPS (adware)' -Det $elenco -Act 'Rimuoverli da certlm.msc / certmgr.msc e disinstallare il programma che li ha messi' }
-    elseif ($mitm | Where-Object { $_ -like 'WARN|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Certificati radice' -Stato 'WARN' -Msg 'certificati di programmi di analisi del traffico (Fiddler, Burp...)' -Det $elenco -Act 'Se non li usate, rimuoverli: possono leggere il traffico HTTPS' }
-    elseif ($mitm.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Certificati radice' -Stato 'INFO' -Msg 'antivirus o firewall aziendale ispezionano il traffico HTTPS' -Det $elenco }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Certificati radice' -Stato 'OK' -Msg 'nessun certificato di intercettazione conosciuto' }
+    if ($mitm | Where-Object { $_ -like 'CRIT|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.certificati.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.certificati.adware') -Det $elenco -Act (Get-CCTesto -Chiave 'rete.certificati.adwareAzione') }
+    elseif ($mitm | Where-Object { $_ -like 'WARN|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.certificati.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.certificati.analisi') -Det $elenco -Act (Get-CCTesto -Chiave 'rete.certificati.analisiAzione') }
+    elseif ($mitm.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.certificati.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.certificati.ispezione') -Det $elenco }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.certificati.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.certificati.nessuno') }
 
     try {
         $fw = @(Get-NetFirewallProfile -ErrorAction Stop | Where-Object { -not $_.Enabled })
-        if ($fw.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Firewall di Windows' -Stato 'WARN' -Msg "disattivato per i profili: $(($fw | ForEach-Object { $_.Name }) -join ', ')" -Act 'Riattivarlo, salvo che ci sia un altro firewall' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Firewall di Windows' -Stato 'OK' -Msg 'attivo su tutti i profili' }
+        if ($fw.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.firewall.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.firewall.spento' -Valori @{ profili = (($fw | ForEach-Object { $_.Name }) -join ', ') }) -Act (Get-CCTesto -Chiave 'rete.firewall.spentoAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.firewall.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.firewall.attivo') }
     }
     catch { Write-Verbose 'firewall non leggibile' }
 }
 
 function Test-CCNetRegistro {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Registro e dirottamenti'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
     foreach ($funzione in 'Test-CCNetHosts', 'Test-CCNetDnsStatici', 'Test-CCNetWinsock', 'Test-CCNetAvvioSospetto', 'Test-CCNetCertificati') {
         Invoke-CCNetSection -Ctx $Ctx -Nome $cat -Funzione $funzione
     }
@@ -787,30 +793,30 @@ function Test-CCNetRegistro {
 
 function Test-CCNetServizi {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Servizi e filtri di rete'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.servizi'
     $svc = @(Get-CimInstance Win32_Service -ErrorAction Stop)
     $perNome = @{}
     foreach ($servizio in $svc) { $perNome[$servizio.Name] = $servizio }
     $hasWifi = [bool](Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PhysicalMediaType -match '802\.11' -or $_.InterfaceDescription -match '(?i)wi-?fi|wireless|802\.11' })
     $essenziali = [ordered]@{
-        'Dhcp' = 'Client DHCP'; 'Dnscache' = 'Client DNS'; 'NlaSvc' = 'Riconoscimento posizione rete'; 'nsi' = 'Interfaccia archivio di rete'
-        'LanmanWorkstation' = 'Workstation'; 'BFE' = 'Base Filtering Engine'; 'mpssvc' = 'Windows Defender Firewall'; 'Wcmsvc' = 'Gestione connessioni Windows'
-        'netprofm' = 'Servizio elenco reti'; 'WinHttpAutoProxySvc' = 'Rilevamento automatico proxy WinHTTP'
+        'Dhcp' = (Get-CCTesto -Chiave 'rete.servizi.nome.dhcp'); 'Dnscache' = (Get-CCTesto -Chiave 'rete.servizi.nome.dnscache'); 'NlaSvc' = (Get-CCTesto -Chiave 'rete.servizi.nome.nlasvc'); 'nsi' = (Get-CCTesto -Chiave 'rete.servizi.nome.nsi')
+        'LanmanWorkstation' = (Get-CCTesto -Chiave 'rete.servizi.nome.lanman'); 'BFE' = (Get-CCTesto -Chiave 'rete.servizi.nome.bfe'); 'mpssvc' = (Get-CCTesto -Chiave 'rete.servizi.nome.mpssvc'); 'Wcmsvc' = (Get-CCTesto -Chiave 'rete.servizi.nome.wcmsvc')
+        'netprofm' = (Get-CCTesto -Chiave 'rete.servizi.nome.netprofm'); 'WinHttpAutoProxySvc' = (Get-CCTesto -Chiave 'rete.servizi.nome.winhttpProxy')
     }
-    if ($hasWifi) { $essenziali['WlanSvc'] = 'Configurazione automatica WLAN' }
+    if ($hasWifi) { $essenziali['WlanSvc'] = (Get-CCTesto -Chiave 'rete.servizi.nome.wlansvc') }
     $problemi = @()
     $attivi = 0
     foreach ($nome in $essenziali.Keys) {
         $servizio = $perNome[$nome]
         if (-not $servizio) { continue }
-        if ($servizio.StartMode -eq 'Disabled') { $problemi += "CRIT|$($essenziali[$nome]) ($nome) e' DISATTIVATO" }
-        elseif ($servizio.State -ne 'Running' -and $nome -notin 'WinHttpAutoProxySvc', 'netprofm') { $problemi += "WARN|$($essenziali[$nome]) ($nome) e' fermo (avvio: $($servizio.StartMode))" }
+        if ($servizio.StartMode -eq 'Disabled') { $problemi += 'CRIT|' + (Get-CCTesto -Chiave 'rete.servizi.disattivato' -Valori @{ nome = [string]$essenziali[$nome]; id = $nome }) }
+        elseif ($servizio.State -ne 'Running' -and $nome -notin 'WinHttpAutoProxySvc', 'netprofm') { $problemi += 'WARN|' + (Get-CCTesto -Chiave 'rete.servizi.fermo' -Valori @{ nome = [string]$essenziali[$nome]; id = $nome; avvio = [string]$servizio.StartMode }) }
         else { $attivi++ }
     }
     $elenco = (($problemi | ForEach-Object { $_.Substring(5) }) -join "`n")
-    if ($problemi | Where-Object { $_ -like 'CRIT|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi essenziali di rete' -Stato 'CRIT' -Msg 'servizi necessari alla rete disattivati' -Det $elenco -Act 'Riportarli ad Automatico da services.msc (qualche "ottimizzatore" li disattiva per errore)' }
-    elseif ($problemi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi essenziali di rete' -Stato 'WARN' -Msg 'servizi di rete fermi' -Det $elenco -Act 'Avviarli da services.msc o riavviare il PC' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi essenziali di rete' -Stato 'OK' -Msg "$attivi servizi essenziali attivi" }
+    if ($problemi | Where-Object { $_ -like 'CRIT|*' }) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.essenziali.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.servizi.essenziali.disattivati') -Det $elenco -Act (Get-CCTesto -Chiave 'rete.servizi.essenziali.disattivatiAzione') }
+    elseif ($problemi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.essenziali.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.servizi.essenziali.fermi') -Det $elenco -Act (Get-CCTesto -Chiave 'rete.servizi.essenziali.fermiAzione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.essenziali.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.servizi.essenziali.attivi' -Valori @{ n = $attivi }) }
 
     # servizi di terzi in esecuzione: firma e nomi legati a proxy/VPN/filtri
     $terzi = @()
@@ -828,28 +834,28 @@ function Test-CCNetServizi {
         try { $firma = [string](Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop).Status } catch { $firma = 'n/d' }
         $linea = "$($servizio.Name) [$($servizio.StartMode)] $azienda - $exe"
         $terzi += $linea
-        if ($firma -ne 'Valid' -and $firma -ne 'n/d') { $senzaFirma += "$linea  (firma: $firma)" }
+        if ($firma -ne 'Valid' -and $firma -ne 'n/d') { $senzaFirma += (Get-CCTesto -Chiave 'rete.servizi.firma' -Valori @{ riga = $linea; firma = $firma }) }
         if ("$($servizio.Name) $($servizio.DisplayName) $exe" -match $script:CCNetServiziRx) { $direte += $linea }
     }
     $Ctx.Dati.servizi_terzi = $terzi
-    if ($senzaFirma.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi senza firma valida' -Stato 'WARN' -Msg "$($senzaFirma.Count) servizi di terzi in esecuzione senza firma digitale valida" -Det ($senzaFirma -join "`n") -Act 'Verificare che siano programmi conosciuti; in caso di dubbio caricare il file su virustotal.com' }
-    if ($direte.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi che toccano la rete' -Stato 'INFO' -Msg 'servizi di terzi legati a proxy, VPN o filtri del traffico: candidati principali se la rete peggiora dopo l''avvio' -Det ($direte -join "`n") -Act 'Provare a fermarli uno alla volta (services.msc) e ripetere il monitoraggio' }
-    Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Servizi di terzi in esecuzione' -Stato 'INFO' -Msg "$($terzi.Count) servizi non Microsoft" -Det ($terzi -join "`n")
+    if ($senzaFirma.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.senzaFirma.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.servizi.senzaFirma.messaggio' -Valori @{ n = $senzaFirma.Count }) -Det ($senzaFirma -join "`n") -Act (Get-CCTesto -Chiave 'rete.servizi.senzaFirma.azione') }
+    if ($direte.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.diRete.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.servizi.diRete.messaggio') -Det ($direte -join "`n") -Act (Get-CCTesto -Chiave 'rete.servizi.diRete.azione') }
+    Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.terzi.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.servizi.terzi.messaggio' -Valori @{ n = $terzi.Count }) -Det ($terzi -join "`n")
 
     $driver = @(Get-CimInstance Win32_SystemDriver -Filter "State='Running'" -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)^(netfilter\d*|nfwfp|windivert\d*|ndisrd|adgnetworkwfpdrv|adgnetworktdidrv)$' -or $_.DisplayName -match '(?i)NetFilter|WinDivert' })
-    if ($driver.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Driver di intercettazione' -Stato 'WARN' -Msg 'driver che possono deviare o filtrare il traffico' -Det (($driver | ForEach-Object { "$($_.Name) - $($_.DisplayName) - $($_.PathName)" }) -join "`n") -Act 'NetFilter SDK e WinDivert sono usati da alcuni programmi legittimi ma anche da adware: verificare a quale programma appartengono' }
+    if ($driver.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.driver.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.servizi.driver.messaggio') -Det (($driver | ForEach-Object { "$($_.Name) - $($_.DisplayName) - $($_.PathName)" }) -join "`n") -Act (Get-CCTesto -Chiave 'rete.servizi.driver.azione') }
     try {
         $legami = @(Get-NetAdapterBinding -ErrorAction Stop | Where-Object { $_.Enabled -and $_.ComponentID -notmatch '^(ms_|vms_pp|netvsc_)' -and $_.DisplayName -notmatch '^Microsoft' })
-        if ($legami.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Componenti aggiunti alle schede' -Stato 'INFO' -Msg 'filtri di terzi collegati alle schede di rete' -Det (($legami | ForEach-Object { "$($_.Name): $($_.DisplayName) ($($_.ComponentID))" } | Select-Object -Unique) -join "`n") -Act 'Se uno non e'' riconosciuto, disattivarlo nelle Proprieta'' della scheda e riprovare' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Componenti aggiunti alle schede' -Stato 'OK' -Msg 'solo componenti Microsoft' }
+        if ($legami.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.legami.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.servizi.legami.messaggio') -Det (($legami | ForEach-Object { "$($_.Name): $($_.DisplayName) ($($_.ComponentID))" } | Select-Object -Unique) -join "`n") -Act (Get-CCTesto -Chiave 'rete.servizi.legami.azione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.servizi.legami.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.servizi.legami.nessuno') }
     }
     catch { Write-Verbose 'binding non leggibili' }
 }
 
 function Test-CCNetDns {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'DNS'
-    if (-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Risoluzione nomi' -Stato 'NA' -Msg 'Resolve-DnsName non disponibile su questo Windows'; return }
+    $cat = Get-CCTesto -Chiave 'rete.categoria.dns'
+    if (-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.risoluzione.titolo') -Stato 'NA' -Msg (Get-CCTesto -Chiave 'rete.dns.risoluzione.nonDisponibile'); return }
     $righe = @()
     $pubOk = $true
     foreach ($sito in $Ctx.Siti) {
@@ -863,37 +869,37 @@ function Test-CCNetDns {
             try { $sw = [Diagnostics.Stopwatch]::StartNew(); $pub = @(Resolve-DnsName -Name $sito -Type A -DnsOnly -NoHostsFile -QuickTimeout -Server 1.1.1.1 -ErrorAction Stop | Where-Object { $_.IP4Address } | ForEach-Object { $_.IP4Address }); $msPub = [int]$sw.ElapsedMilliseconds } catch { $pubOk = $false }
         }
         $righe += [pscustomobject]@{ sito = $sito; sistema = ($sys -join ' '); ms = $msSys; pubblico = ($pub -join ' '); ms_pub = $msPub; errore = $err }
-        if (-not $sys.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Risoluzione $sito" -Stato 'CRIT' -Msg "il DNS del PC non risolve il nome ($err)" -Act 'Provare un altro DNS (es. 1.1.1.1) o ripristinare il DNS automatico'; continue }
+        if (-not $sys.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.sito.titolo' -Valori @{ sito = $sito }) -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.dns.sito.nonRisolve' -Valori @{ errore = $err }) -Act (Get-CCTesto -Chiave 'rete.dns.sito.nonRisolveAzione'); continue }
         $privati = @($sys | Where-Object { Test-CCNetIpPrivato $_ })
         if ($privati.Count -and $pub.Count -and -not @($pub | Where-Object { Test-CCNetIpPrivato $_ }).Count) {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Risoluzione $sito" -Stato 'CRIT' -Msg "il DNS del PC risponde con un indirizzo locale ($($privati -join ', ')), quello pubblico con $($pub -join ', ')" -Act 'DNS che blocca o dirotta il sito: controllare router, filtro DNS o malware'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.sito.titolo' -Valori @{ sito = $sito }) -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.dns.sito.locale' -Valori @{ locali = ($privati -join ', '); pubblici = ($pub -join ', ') }) -Act (Get-CCTesto -Chiave 'rete.dns.sito.localeAzione')
         }
-        elseif ($msSys -gt 800) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Risoluzione $sito" -Stato 'WARN' -Msg "lenta: $msSys ms ($($sys -join ', '))" -Act 'DNS lento: valutare un DNS piu'' veloce o verificare il router' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Risoluzione $sito" -Stato 'OK' -Msg "$msSys ms -> $($sys -join ', ')" }
+        elseif ($msSys -gt 800) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.sito.titolo' -Valori @{ sito = $sito }) -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.dns.sito.lenta' -Valori @{ ms = $msSys; indirizzi = ($sys -join ', ') }) -Act (Get-CCTesto -Chiave 'rete.dns.sito.lentaAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.sito.titolo' -Valori @{ sito = $sito }) -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.dns.sito.ok' -Valori @{ ms = $msSys; indirizzi = ($sys -join ', ') }) }
     }
     $Ctx.Dati.dns = $righe
-    if (-not $pubOk) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'DNS pubblico 1.1.1.1' -Stato 'INFO' -Msg 'non raggiungibile direttamente (porta 53 filtrata): confronto non possibile. Normale in reti aziendali' }
+    if (-not $pubOk) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.pubblico.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.dns.pubblico.nonRaggiungibile') }
     # NXDOMAIN: un nome inesistente non deve avere un indirizzo
     $finto = 'vmnc-' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '.com'
     try {
         $risp = @(Resolve-DnsName -Name $finto -Type A -DnsOnly -QuickTimeout -ErrorAction Stop | Where-Object { $_.IP4Address })
-        if ($risp.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Nomi inesistenti' -Stato 'WARN' -Msg "il DNS risponde anche per siti che non esistono ($finto -> $($risp[0].IP4Address))" -Act 'DNS del provider o dirottato che manda gli errori a pagine pubblicitarie: cambiare DNS' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Nomi inesistenti' -Stato 'OK' -Msg 'gestiti correttamente' }
+        if ($risp.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.nxdomain.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.dns.nxdomain.risponde' -Valori @{ nome = $finto; ip = [string]$risp[0].IP4Address }) -Act (Get-CCTesto -Chiave 'rete.dns.nxdomain.azione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.nxdomain.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.dns.nxdomain.ok') }
     }
-    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Nomi inesistenti' -Stato 'OK' -Msg 'gestiti correttamente (NXDOMAIN)' }
+    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.nxdomain.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.dns.nxdomain.okNx') }
     try {
         $doh = @(Get-DnsClientDohServerAddress -ErrorAction Stop)
-        if ($doh.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'DNS cifrato (DoH)' -Stato 'INFO' -Msg "$($doh.Count) server DoH configurati in Windows" }
+        if ($doh.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.doh.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.dns.doh.messaggio' -Valori @{ n = $doh.Count }) }
     }
     catch { Write-Verbose 'DoH non disponibile' }
     $cache = @(Get-DnsClientCache -ErrorAction SilentlyContinue)
     $cattivi = @($cache | Where-Object { $_.Entry -match '(google|microsoft|bing|facebook|amazon|wikipedia|paypal|apple)\.' -and $_.Data -and (Test-CCNetLoopback $_.Data) })
-    if ($cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Cache DNS' -Stato 'WARN' -Msg 'la cache contiene siti noti puntati a indirizzi locali' -Det (($cattivi | ForEach-Object { "$($_.Entry) -> $($_.Data)" } | Select-Object -Unique -First 20) -join "`n") -Act 'Svuotare la cache DNS (azione dedicata)' }
+    if ($cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dns.cache.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.dns.cache.messaggio') -Det (($cattivi | ForEach-Object { "$($_.Entry) -> $($_.Data)" } | Select-Object -Unique -First 20) -join "`n") -Act (Get-CCTesto -Chiave 'rete.dns.cache.azione') }
 }
 
 function Test-CCNetConnettivita {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = "Connettivita'"
+    $cat = Get-CCTesto -Chiave 'rete.categoria.connettivita'
     $veloce = -not $Ctx.Completa
     $timeoutSito = 6000
     if ($veloce) { $timeoutSito = 4000 }
@@ -903,10 +909,10 @@ function Test-CCNetConnettivita {
         $n = 10
         if ($veloce) { $n = 4 }
         $ping = Invoke-CCNetPing $gw0.ip $n 1000
-        if ($ping.Ricevuti -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Gateway (router)' -Stato 'WARN' -Msg "$($gw0.ip) non risponde al ping (alcuni router lo bloccano)" }
-        elseif ($ping.Perdita -gt 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Gateway (router)' -Stato 'CRIT' -Msg "$($gw0.ip): $($ping.Perdita)% pacchetti persi, media $($ping.Media) ms" -Act 'Persi gia'' verso il router: cavo, Wi-Fi debole o scheda di rete. Il problema e'' in casa/ufficio, non su Internet' }
-        elseif ($ping.Media -gt 30) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Gateway (router)' -Stato 'WARN' -Msg "$($gw0.ip): media $($ping.Media) ms, max $($ping.Max) ms" -Act 'Latenza alta verso il router: Wi-Fi disturbato o rete locale congestionata' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Gateway (router)' -Stato 'OK' -Msg "$($gw0.ip): 0% persi, media $($ping.Media) ms" }
+        if ($ping.Ricevuti -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.gateway.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.gateway.nonRisponde' -Valori @{ gateway = [string]$gw0.ip }) }
+        elseif ($ping.Perdita -gt 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.gateway.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.connettivita.gateway.perdita' -Valori @{ gateway = [string]$gw0.ip; perdita = $ping.Perdita; media = $ping.Media }) -Act (Get-CCTesto -Chiave 'rete.connettivita.gateway.perditaAzione') }
+        elseif ($ping.Media -gt 30) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.gateway.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.gateway.lento' -Valori @{ gateway = [string]$gw0.ip; media = $ping.Media; max = $ping.Max }) -Act (Get-CCTesto -Chiave 'rete.connettivita.gateway.lentoAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.gateway.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.connettivita.gateway.ok' -Valori @{ gateway = [string]$gw0.ip; media = $ping.Media }) }
     }
     $icmp = $false
     foreach ($bersaglio in '1.1.1.1', '8.8.8.8') {
@@ -914,9 +920,9 @@ function Test-CCNetConnettivita {
         if ($veloce) { $n = 3 }
         $ping = Invoke-CCNetPing $bersaglio $n 1500
         if ($ping.Ricevuti -gt 0) { $icmp = $true }
-        if ($ping.Ricevuti -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Ping $bersaglio" -Stato 'INFO' -Msg 'nessuna risposta (ICMP filtrato o rete assente)' }
-        elseif ($ping.Perdita -ge 20) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Ping $bersaglio" -Stato 'WARN' -Msg "$($ping.Perdita)% persi, media $($ping.Media) ms" }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Ping $bersaglio" -Stato 'OK' -Msg "$($ping.Perdita)% persi, media $($ping.Media) ms" }
+        if ($ping.Ricevuti -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ping.titolo' -Valori @{ bersaglio = $bersaglio }) -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ping.nessunaRisposta') }
+        elseif ($ping.Perdita -ge 20) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ping.titolo' -Valori @{ bersaglio = $bersaglio }) -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ping.perdita' -Valori @{ perdita = $ping.Perdita; media = $ping.Media }) }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ping.titolo' -Valori @{ bersaglio = $bersaglio }) -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ping.ok' -Valori @{ perdita = $ping.Perdita; media = $ping.Media }) }
     }
     $Ctx.Icmp = $icmp
 
@@ -926,21 +932,21 @@ function Test-CCNetConnettivita {
     foreach ($sito in $Ctx.Siti) {
         $esito = Test-CCNetSito -Sito $sito -Timeout $timeoutSito
         $prove += $esito
-        $tm = "DNS $($esito.dns_ms) ms, TCP $($esito.tcp_ms) ms, TLS $($esito.tls_ms) ms, HTTP $($esito.http_ms) ms"
-        $det = "IP $($esito.ip)`nCertificato emesso da: $($esito.emittente)`nRisposta: $($esito.http)"
+        $tm = Get-CCTesto -Chiave 'rete.connettivita.tempi' -Valori @{ dns = $esito.dns_ms; tcp = $esito.tcp_ms; tls = $esito.tls_ms; http = $esito.http_ms }
+        $det = Get-CCTesto -Chiave 'rete.connettivita.sito.dettagli' -Valori @{ ip = [string]$esito.ip; emittente = [string]$esito.emittente; risposta = [string]$esito.http }
         if ($esito.errore) {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'CRIT' -Msg "$($esito.errore) ($tm)" -Det $det -Act 'Se il TCP riesce ma il TLS no: filtro HTTPS, antivirus o MTU. Se fallisce il TCP: firewall o instradamento'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.sito.titolo' -Valori @{ sito = $sito }) -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.connettivita.sito.errore' -Valori @{ errore = [string]$esito.errore; tempi = $tm }) -Det $det -Act (Get-CCTesto -Chiave 'rete.connettivita.sito.erroreAzione')
         }
         elseif ((Get-CCNetCertStato -Errori ([string]$esito.cert_errori)) -eq 'CRIT') {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'CRIT' -Msg "certificato non valido ($($esito.cert_errori)): la connessione HTTPS e' intercettata" -Det $det -Act 'Qualcosa tra PC e sito (proxy, antivirus, malware) sostituisce il certificato'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.sito.titolo' -Valori @{ sito = $sito }) -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.connettivita.sito.certificato' -Valori @{ errori = [string]$esito.cert_errori }) -Det $det -Act (Get-CCTesto -Chiave 'rete.connettivita.sito.certificatoAzione')
         }
         elseif ($esito.emittente -and $esito.emittente -notmatch $emittentiNoti) {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'WARN' -Msg "certificato emesso da un'autorita' insolita: $($esito.emittente)" -Det $det -Act 'Tipico di antivirus con scansione HTTPS, proxy aziendali o programmi che intercettano il traffico'
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.sito.titolo' -Valori @{ sito = $sito }) -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.sito.emittenteInsolito' -Valori @{ emittente = [string]$esito.emittente }) -Det $det -Act (Get-CCTesto -Chiave 'rete.connettivita.sito.emittenteInsolitoAzione')
         }
         elseif (($esito.tcp_ms + $esito.tls_ms + $esito.http_ms) -gt 3000) {
-            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'WARN' -Msg "lento: $tm" -Det $det
+            Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.sito.titolo' -Valori @{ sito = $sito }) -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.sito.lento' -Valori @{ tempi = $tm }) -Det $det
         }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Sito $sito" -Stato 'OK' -Msg $tm -Det $det }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.sito.titolo' -Valori @{ sito = $sito }) -Stato 'OK' -Msg $tm -Det $det }
     }
     $Ctx.Dati.siti = $prove
 
@@ -957,14 +963,14 @@ function Test-CCNetConnettivita {
         $ms = $sw.ElapsedMilliseconds
         $resp.Close()
         $via = $req.Proxy.GetProxy([uri]"https://$primo/")
-        $come = 'diretto'
-        if ($via.Host -ne $primo) { $come = "proxy $($via.Authority)" }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Come il browser (impostazioni di sistema)' -Stato 'OK' -Msg "$primo in $ms ms ($come)"
+        $come = Get-CCTesto -Chiave 'rete.connettivita.browser.diretto'
+        if ($via.Host -ne $primo) { $come = Get-CCTesto -Chiave 'rete.connettivita.browser.conProxy' -Valori @{ proxy = [string]$via.Authority } }
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.browser.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.connettivita.browser.ok' -Valori @{ sito = $primo; ms = $ms; come = $come })
     }
     catch {
         $diretto = @($prove | Where-Object { $_.sito -eq $primo -and -not $_.errore })
-        if ($diretto.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Come il browser (impostazioni di sistema)' -Stato 'CRIT' -Msg "diretto funziona, con le impostazioni di sistema no: $($_.Exception.GetBaseException().Message)" -Act 'Il proxy configurato e'' guasto o non raggiungibile: vedere sezione Proxy' }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Come il browser (impostazioni di sistema)' -Stato 'WARN' -Msg "non riuscito: $($_.Exception.GetBaseException().Message)" }
+        if ($diretto.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.browser.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.connettivita.browser.soloDiretto' -Valori @{ errore = [string]$_.Exception.GetBaseException().Message }) -Act (Get-CCTesto -Chiave 'rete.connettivita.browser.soloDirettoAzione') }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.browser.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.browser.nonRiuscito' -Valori @{ errore = [string]$_.Exception.GetBaseException().Message }) }
     }
 
     # IPv6: presente ma non funzionante = attese lunghe su molti siti
@@ -978,10 +984,10 @@ function Test-CCNetConnettivita {
             $tcp6.Close()
         }
         catch { $ok6 = $false }
-        if ($ok6) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'IPv6' -Stato 'OK' -Msg "funzionante ($($v6[0].IPAddress))" }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'IPv6' -Stato 'CRIT' -Msg "il PC ha un indirizzo IPv6 ($($v6[0].IPAddress)) ma Internet IPv6 non risponde" -Act 'Causa tipica di siti che "girano" a lungo: sistemare IPv6 sul router o dare precedenza a IPv4 (DisabledComponents=0x20)' }
+        if ($ok6) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ipv6.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ipv6.ok' -Valori @{ ip = [string]$v6[0].IPAddress }) }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ipv6.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ipv6.rotto' -Valori @{ ip = [string]$v6[0].IPAddress }) -Act (Get-CCTesto -Chiave 'rete.connettivita.ipv6.rottoAzione') }
     }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'IPv6' -Stato 'INFO' -Msg 'nessun indirizzo IPv6 pubblico: si usa solo IPv4' }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.ipv6.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.connettivita.ipv6.assente') }
 
     if (-not $Ctx.Completa) { return }
 
@@ -992,9 +998,9 @@ function Test-CCNetConnettivita {
             $ping = Invoke-CCNetPing '1.1.1.1' 2 1500 $dim -NonFrammentare
             if ($ping.Ricevuti -gt 0) { $mtu = $dim + 28; break }
         }
-        if ($mtu -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'MTU del percorso' -Stato 'WARN' -Msg 'i pacchetti grandi non passano (nemmeno 1228 byte)' -Act 'Possibile "buco nero" MTU: pagine che si aprono a meta''. Verificare router/VPN o ridurre la MTU' }
-        elseif ($mtu -lt 1500) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'MTU del percorso' -Stato 'INFO' -Msg "MTU massima $mtu byte (PPPoE, VPN o tunnel lungo il percorso)" }
-        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'MTU del percorso' -Stato 'OK' -Msg '1500 byte' }
+        if ($mtu -eq 0) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.mtu.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.connettivita.mtu.bloccata') -Act (Get-CCTesto -Chiave 'rete.connettivita.mtu.bloccataAzione') }
+        elseif ($mtu -lt 1500) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.mtu.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.connettivita.mtu.ridotta' -Valori @{ mtu = $mtu }) }
+        else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.mtu.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.connettivita.mtu.ok') }
         $Ctx.Dati.mtu = $mtu
     }
 
@@ -1002,21 +1008,21 @@ function Test-CCNetConnettivita {
     try {
         $ipi = Invoke-RestMethod -Uri 'https://ipinfo.io/json' -TimeoutSec 8 -ErrorAction Stop
         $Ctx.Dati.ip_pubblico = $ipi
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Uscita su Internet' -Stato 'INFO' -Msg "$($ipi.ip) - $($ipi.org) - $($ipi.city) $($ipi.country)" -Act 'Se il provider indicato non e'' il vostro, il traffico esce da una VPN o da un proxy'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.uscita.titolo') -Stato 'INFO' -Msg (Get-CCTesto -Chiave 'rete.connettivita.uscita.messaggio' -Valori @{ ip = [string]$ipi.ip; provider = [string]$ipi.org; citta = [string]$ipi.city; paese = [string]$ipi.country }) -Act (Get-CCTesto -Chiave 'rete.connettivita.uscita.azione')
     }
-    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Uscita su Internet' -Stato 'NA' -Msg 'IP pubblico non rilevato' }
+    catch { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.connettivita.uscita.titolo') -Stato 'NA' -Msg (Get-CCTesto -Chiave 'rete.connettivita.uscita.nonRilevata') }
 }
 
 function Test-CCNetPercorso {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Percorso dei pacchetti'
-    if (-not $Ctx.Icmp) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Traceroute' -Stato 'NA' -Msg 'ICMP bloccato su questa rete: percorso non tracciabile'; return }
+    $cat = Get-CCTesto -Chiave 'rete.categoria.percorso'
+    if (-not $Ctx.Icmp) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.percorso.traceroute.titolo') -Stato 'NA' -Msg (Get-CCTesto -Chiave 'rete.percorso.traceroute.icmpBloccato'); return }
     $bersagli = @($Ctx.Traccia)
     if (-not $bersagli.Count) { $bersagli = @('1.1.1.1', [string]$Ctx.Siti[0]) }
     $Ctx.Dati.percorsi = @()
     foreach ($meta in $bersagli) {
         $tr = Invoke-CCNetTraccia -Destinazione $meta
-        if (-not $tr) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Percorso verso $meta" -Stato 'WARN' -Msg 'nome non risolto'; continue }
+        if (-not $tr) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.percorso.verso.titolo' -Valori @{ meta = $meta }) -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.percorso.nomeNonRisolto'); continue }
         $Ctx.Dati.percorsi += $tr
         $salti = @($tr.salti)
         $problemi = @()
@@ -1024,27 +1030,28 @@ function Test-CCNetPercorso {
         $primo = @($salti | Where-Object { $_.ip -ne '*' })[0]
         $gws = @($Ctx.Gateways | ForEach-Object { $_.ip })
         if ($primo -and $gws.Count -and $primo.salto -eq 1 -and $primo.ip -notin $gws) {
-            $problemi += "il primo salto ($($primo.ip)) non e' il gateway configurato ($($gws -join ', ')): il traffico passa da un altro apparato o da una VPN"
+            $problemi += (Get-CCTesto -Chiave 'rete.percorso.primoSaltoDiverso' -Valori @{ ip = [string]$primo.ip; gateway = ($gws -join ', ') })
             $stato = 'WARN'
         }
         $vistoPubblico = $false
+        $segnalatiPrivatiDopoPubblici = $false
         foreach ($salto in $salti) {
             if ($salto.ip -eq '*') { continue }
             if (-not $salto.privato) { $vistoPubblico = $true }
-            elseif ($vistoPubblico -and $salto.ip -match '^192\.168\.') { $problemi += "salto $($salto.salto): indirizzo di rete domestica $($salto.ip) dopo salti pubblici: instradamento anomalo"; $stato = 'WARN' }
-            elseif ($vistoPubblico -and $salto.ip -notmatch '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.' -and -not ($problemi -match 'interni del provider')) { $problemi += "indirizzi privati dopo salti pubblici (es. $($salto.ip)): di solito router interni del provider"; if ($stato -eq 'OK') { $stato = 'INFO' } }
+            elseif ($vistoPubblico -and $salto.ip -match '^192\.168\.') { $problemi += (Get-CCTesto -Chiave 'rete.percorso.domesticoDopoPubblico' -Valori @{ salto = $salto.salto; ip = [string]$salto.ip }); $stato = 'WARN' }
+            elseif ($vistoPubblico -and $salto.ip -notmatch '^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.' -and -not $segnalatiPrivatiDopoPubblici) { $problemi += (Get-CCTesto -Chiave 'rete.percorso.privatiDopoPubblici' -Valori @{ ip = [string]$salto.ip }); $segnalatiPrivatiDopoPubblici = $true; if ($stato -eq 'OK') { $stato = 'INFO' } }
         }
         $privati0 = @($salti | Where-Object { $_.ip -ne '*' } | Select-Object -First 4 | Where-Object { $_.privato -and $_.ip -notmatch '^100\.' })
-        if ($privati0.Count -ge 3) { $problemi += "$($privati0.Count) router privati prima di Internet (doppio NAT o rete annidata)"; if ($stato -eq 'OK') { $stato = 'INFO' } }
-        if (-not $tr.raggiunta) { $problemi += "destinazione non raggiunta in $($salti.Count) salti"; $stato = 'WARN' }
+        if ($privati0.Count -ge 3) { $problemi += (Get-CCTesto -Chiave 'rete.percorso.doppioNat' -Valori @{ n = $privati0.Count }); if ($stato -eq 'OK') { $stato = 'INFO' } }
+        if (-not $tr.raggiunta) { $problemi += (Get-CCTesto -Chiave 'rete.percorso.nonRaggiunta' -Valori @{ n = $salti.Count }); $stato = 'WARN' }
         $fine = @($salti | Where-Object { $_.ip -eq $tr.ip } | Select-Object -Last 1)[0]
-        if ($fine -and $fine.perdita -gt 0) { $problemi += "$($fine.perdita)% di pacchetti persi fino alla destinazione"; if ($fine.perdita -ge 20) { $stato = 'CRIT' } elseif ($stato -ne 'CRIT') { $stato = 'WARN' } }
+        if ($fine -and $fine.perdita -gt 0) { $problemi += (Get-CCTesto -Chiave 'rete.percorso.perdita' -Valori @{ perdita = $fine.perdita }); if ($fine.perdita -ge 20) { $stato = 'CRIT' } elseif ($stato -ne 'CRIT') { $stato = 'WARN' } }
         # salto in cui la latenza aumenta e resta alta fino alla fine
         $lat = @($salti | Where-Object { $_.media -ge 0 })
         for ($i = 1; $i -lt $lat.Count; $i++) {
             $salto = $lat[$i].media - $lat[$i - 1].media
             $resto = @($lat[$i..($lat.Count - 1)] | Where-Object { $_.media -lt ($lat[$i - 1].media + $salto / 2) })
-            if ($salto -ge 80 -and -not $resto.Count) { $problemi += "la latenza sale di $salto ms al salto $($lat[$i].salto) ($($lat[$i].ip)) e resta alta: il rallentamento nasce li'"; if ($stato -eq 'OK') { $stato = 'WARN' }; break }
+            if ($salto -ge 80 -and -not $resto.Count) { $problemi += (Get-CCTesto -Chiave 'rete.percorso.latenzaSale' -Valori @{ ms = $salto; salto = $lat[$i].salto; ip = [string]$lat[$i].ip }); if ($stato -eq 'OK') { $stato = 'WARN' }; break }
         }
         $tabella = ($salti | ForEach-Object {
                 $pl = '  -'
@@ -1053,15 +1060,15 @@ function Test-CCNetPercorso {
                 if ($_.media -ge 0) { $mm = "{0,4} ms" -f $_.media }
                 "{0,2}  {1,-15} {2} {3}  {4}" -f $_.salto, $_.ip, $mm, $pl, $_.nome
             }) -join "`n"
-        $msg = "$($salti.Count) salti, percorso pulito"
+        $msg = Get-CCTesto -Chiave 'rete.percorso.pulito' -Valori @{ n = $salti.Count }
         if ($problemi.Count) { $msg = $problemi -join '; ' }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit "Percorso verso $meta" -Stato $stato -Msg $msg -Det $tabella -Act 'La perdita solo sui salti intermedi e'' normale (i router danno poca priorita'' al ping): conta quella sulla destinazione'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.percorso.verso.titolo' -Valori @{ meta = $meta }) -Stato $stato -Msg $msg -Det $tabella -Act (Get-CCTesto -Chiave 'rete.percorso.azione')
     }
 }
 
 function Test-CCNetPorte {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Connessioni e porte'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.porte'
     $conns = @(Get-NetTCPConnection -ErrorAction Stop)
     $inizio = 49152
     $numero = 16384
@@ -1074,24 +1081,24 @@ function Test-CCNetPorte {
             try { $nomeProc = (Get-Process -Id $_.Name -ErrorAction Stop).ProcessName } catch { $nomeProc = "pid $($_.Name)" }
             "{0,6}  {1}" -f $_.Count, $nomeProc
         })
-    $det = "Porte dinamiche: $inizio-$($inizio + $numero - 1) ($numero)`nIn uso: $($effimere.Count) ($pct%), TIME_WAIT: $tw`nProcessi con piu' connessioni:`n$($top -join "`n")"
+    $det = Get-CCTesto -Chiave 'rete.porte.dettagli' -Valori @{ inizio = $inizio; fine = ($inizio + $numero - 1); numero = $numero; inuso = $effimere.Count; pct = $pct; timewait = $tw; processi = ($top -join "`n") }
     $Ctx.Dati.tcp = [ordered]@{ totali = $conns.Count; effimere = $effimere.Count; time_wait = $tw; porte = $numero }
-    if ($pct -ge 60) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Porte TCP in uso' -Stato 'CRIT' -Msg "$pct% delle porte dinamiche occupate: a breve nuove connessioni falliranno" -Det $det -Act 'Esaurimento porte: il primo processo in elenco apre troppe connessioni (spesso malware, P2P o programma guasto)' }
-    elseif ($pct -ge 25 -or $tw -gt 8000) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Porte TCP in uso' -Stato 'WARN' -Msg "$($effimere.Count) porte in uso ($pct%), $tw in TIME_WAIT" -Det $det -Act 'Tenere d''occhio con il monitoraggio: se cresce nel tempo spiega il "dopo qualche minuto non va"' }
-    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Porte TCP in uso' -Stato 'OK' -Msg "$($conns.Count) connessioni, $pct% porte dinamiche usate" -Det $det }
+    if ($pct -ge 60) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.porte.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.porte.esaurite' -Valori @{ pct = $pct }) -Det $det -Act (Get-CCTesto -Chiave 'rete.porte.esauriteAzione') }
+    elseif ($pct -ge 25 -or $tw -gt 8000) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.porte.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.porte.molte' -Valori @{ n = $effimere.Count; pct = $pct; timewait = $tw }) -Det $det -Act (Get-CCTesto -Chiave 'rete.porte.molteAzione') }
+    else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.porte.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.porte.ok' -Valori @{ n = $conns.Count; pct = $pct }) -Det $det }
 }
 
 function Test-CCNetEventi {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    $cat = 'Eventi di rete (24 ore)'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.eventi'
     $da = (Get-Date).AddHours(-24)
     $domande = @(
-        @{ n = 'Timeout del DNS (1014)'; f = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-DNS-Client'; Id = 1014; StartTime = $da }; w = 20; a = 'Il DNS non risponde in tempo: router/DNS lento o connessione che cade' },
-        @{ n = 'Porte TCP esaurite (4227/4231)'; f = @{ LogName = 'System'; ProviderName = 'Tcpip'; Id = 4227, 4231; StartTime = $da }; w = 1; a = 'Un programma apre troppe connessioni: vedere Connessioni e porte' },
-        @{ n = 'Conflitto di indirizzo IP (4199)'; f = @{ LogName = 'System'; ProviderName = 'Tcpip'; Id = 4199; StartTime = $da }; w = 1; a = 'Un altro dispositivo usa lo stesso IP: dopo qualche minuto la connessione impazzisce. Controllare IP statici/DHCP' },
-        @{ n = 'Errori client DHCP'; f = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Dhcp-Client'; Level = 2, 3; StartTime = $da }; w = 3; a = 'Problemi a ottenere/rinnovare l''indirizzo' },
-        @{ n = 'Disconnessioni Wi-Fi (8003)'; f = @{ LogName = 'Microsoft-Windows-WLAN-AutoConfig/Operational'; Id = 8003; StartTime = $da }; w = 5; a = 'Segnale debole, risparmio energetico o driver Wi-Fi' },
-        @{ n = 'Rete persa/ritrovata (NCSI 4042)'; f = @{ LogName = 'Microsoft-Windows-NCSI/Operational'; Id = 4042; StartTime = $da }; w = 10; a = 'Windows ha visto cambiare lo stato di Internet piu'' volte' }
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.dnsTimeout.titolo'); f = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-DNS-Client'; Id = 1014; StartTime = $da }; w = 20; a = (Get-CCTesto -Chiave 'rete.eventi.dnsTimeout.azione') },
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.porteEsaurite.titolo'); f = @{ LogName = 'System'; ProviderName = 'Tcpip'; Id = 4227, 4231; StartTime = $da }; w = 1; a = (Get-CCTesto -Chiave 'rete.eventi.porteEsaurite.azione') },
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.conflittoIp.titolo'); f = @{ LogName = 'System'; ProviderName = 'Tcpip'; Id = 4199; StartTime = $da }; w = 1; a = (Get-CCTesto -Chiave 'rete.eventi.conflittoIp.azione') },
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.dhcp.titolo'); f = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Dhcp-Client'; Level = 2, 3; StartTime = $da }; w = 3; a = (Get-CCTesto -Chiave 'rete.eventi.dhcp.azione') },
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.wifi.titolo'); f = @{ LogName = 'Microsoft-Windows-WLAN-AutoConfig/Operational'; Id = 8003; StartTime = $da }; w = 5; a = (Get-CCTesto -Chiave 'rete.eventi.wifi.azione') },
+        @{ n = (Get-CCTesto -Chiave 'rete.eventi.ncsi.titolo'); f = @{ LogName = 'Microsoft-Windows-NCSI/Operational'; Id = 4042; StartTime = $da }; w = 10; a = (Get-CCTesto -Chiave 'rete.eventi.ncsi.azione') }
     )
     $nessuno = $true
     foreach ($dom in $domande) {
@@ -1099,38 +1106,38 @@ function Test-CCNetEventi {
         try { $eventi = @(Get-WinEvent -FilterHashtable $dom.f -MaxEvents 500 -ErrorAction Stop) } catch { $eventi = @() }
         if (-not $eventi.Count) { continue }
         $nessuno = $false
-        $det = "Ultimo: $($eventi[0].TimeCreated.ToString('dd/MM HH:mm:ss'))"
+        $det = Get-CCTesto -Chiave 'rete.eventi.ultimo' -Valori @{ data = $eventi[0].TimeCreated.ToString('dd/MM HH:mm:ss') }
         if ($Ctx.Avvio) {
             $dopo = @($eventi | Where-Object { $_.TimeCreated -ge $Ctx.Avvio })
-            if ($dopo.Count) { $fm = [int](($dopo[-1].TimeCreated - $Ctx.Avvio).TotalMinutes); $det += "`nDall'ultimo avvio: $($dopo.Count) eventi, il primo $fm minuti dopo l'accensione" }
+            if ($dopo.Count) { $fm = [int](($dopo[-1].TimeCreated - $Ctx.Avvio).TotalMinutes); $det += "`n" + (Get-CCTesto -Chiave 'rete.eventi.dallAvvio' -Valori @{ n = $dopo.Count; minuti = $fm }) }
         }
         if ($dom.f.Id -eq 1014) {
             $nomi = @($eventi | ForEach-Object { try { [string]$_.Properties[0].Value } catch { '' } } | Where-Object { $_ } | Group-Object | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "$($_.Count)x $($_.Name)" })
-            $det += "`nNomi piu' colpiti:`n$($nomi -join "`n")"
+            $det += "`n" + (Get-CCTesto -Chiave 'rete.eventi.nomiColpiti' -Valori @{ nomi = ($nomi -join "`n") })
         }
         $stato = 'INFO'
         if ($eventi.Count -ge $dom.w) { $stato = 'WARN' }
         if ($dom.f.Id -contains 4199 -or $dom.f.Id -contains 4227) { $stato = 'CRIT' }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit $dom.n -Stato $stato -Msg "$($eventi.Count) eventi nelle ultime 24 ore" -Det $det -Act $dom.a
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit $dom.n -Stato $stato -Msg (Get-CCTesto -Chiave 'rete.eventi.messaggio' -Valori @{ n = $eventi.Count }) -Det $det -Act $dom.a
     }
-    if ($nessuno) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Registro eventi' -Stato 'OK' -Msg 'nessun evento di rete anomalo nelle ultime 24 ore' }
+    if ($nessuno) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.eventi.registro.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.eventi.registro.ok') }
 }
 
 # ---------------------------------------------------------------- diagnosi, rapida, suggerimenti ------------------
 
 function Invoke-CCNetEsegui {
     param([Parameter(Mandatory)][hashtable]$Ctx)
-    if ($Ctx.Completa) { Invoke-CCNetSection -Ctx $Ctx -Nome 'Sistema' -Funzione 'Test-CCNetSistema' }
-    Invoke-CCNetSection -Ctx $Ctx -Nome 'Adattatori e gateway' -Funzione 'Test-CCNetAdattatori'
-    Invoke-CCNetSection -Ctx $Ctx -Nome 'Proxy' -Funzione 'Test-CCNetProxy'
-    Invoke-CCNetSection -Ctx $Ctx -Nome 'Registro e dirottamenti' -Funzione 'Test-CCNetRegistro'
-    if ($Ctx.Completa) { Invoke-CCNetSection -Ctx $Ctx -Nome 'Servizi e filtri di rete' -Funzione 'Test-CCNetServizi' }
-    Invoke-CCNetSection -Ctx $Ctx -Nome 'DNS' -Funzione 'Test-CCNetDns'
-    Invoke-CCNetSection -Ctx $Ctx -Nome "Connettivita'" -Funzione 'Test-CCNetConnettivita'
+    if ($Ctx.Completa) { Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.sistema') -Funzione 'Test-CCNetSistema' }
+    Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.adattatori') -Funzione 'Test-CCNetAdattatori'
+    Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.proxy') -Funzione 'Test-CCNetProxy'
+    Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.registro') -Funzione 'Test-CCNetRegistro'
+    if ($Ctx.Completa) { Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.servizi') -Funzione 'Test-CCNetServizi' }
+    Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.dns') -Funzione 'Test-CCNetDns'
+    Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.connettivita') -Funzione 'Test-CCNetConnettivita'
     if ($Ctx.Completa) {
-        Invoke-CCNetSection -Ctx $Ctx -Nome 'Percorso dei pacchetti' -Funzione 'Test-CCNetPercorso'
-        Invoke-CCNetSection -Ctx $Ctx -Nome 'Connessioni e porte' -Funzione 'Test-CCNetPorte'
-        Invoke-CCNetSection -Ctx $Ctx -Nome 'Eventi di rete (24 ore)' -Funzione 'Test-CCNetEventi'
+        Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.percorso') -Funzione 'Test-CCNetPercorso'
+        Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.porte') -Funzione 'Test-CCNetPorte'
+        Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.eventi') -Funzione 'Test-CCNetEventi'
     }
 }
 
@@ -1161,23 +1168,48 @@ function Invoke-CCNetDiagnosi {
     ConvertTo-CCNetDiagnosi -Ctx $Ctx
 }
 
+# Righe di dettaglio della prova rapida per i controlli falliti (gravi e avvisi): il solo
+# conteggio non basta a capire dal rapporto quale controllo e' fallito e su cosa. Ogni
+# risultato porta la sua intestazione e le righe del suo Dettagli (per le operazioni
+# pianificate: percorso, nome ed eseguibile), con tetti che tengono la misura leggera.
+function ConvertTo-CCNetDettagliRapidi {
+    [CmdletBinding()]
+    param([AllowNull()]$Risultati)
+    $prefisso = '  ' + [char]0x00B7 + ' '
+    $righe = @()
+    $omesse = 0
+    foreach ($r in @($Risultati | Where-Object { $null -ne $_ -and $_.stato -in 'CRIT', 'WARN' })) {
+        $livello = Get-CCTesto -Chiave 'rete.dettagli.avviso'
+        if ($r.stato -eq 'CRIT') { $livello = Get-CCTesto -Chiave 'rete.dettagli.critico' }
+        $intestazione = "$livello - $($r.titolo): $($r.messaggio)"
+        if ($intestazione.Length -gt 200) { $intestazione = $intestazione.Substring(0, 197) + '...' }
+        $voci = @($intestazione)
+        $dettagli = @(([string]$r.dettagli -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        $mostrate = @($dettagli | Select-Object -First 10)
+        foreach ($d in $mostrate) {
+            $riga = $prefisso + $d
+            if ($riga.Length -gt 300) { $riga = $riga.Substring(0, 297) + '...' }
+            $voci += $riga
+        }
+        if ($dettagli.Count -gt $mostrate.Count) {
+            $voci += $prefisso + (Get-CCTesto -Chiave 'rete.dettagli.altre' -Valori @{ n = ($dettagli.Count - $mostrate.Count) })
+        }
+        foreach ($v in $voci) {
+            if ($righe.Count -lt 60) { $righe += $v } else { $omesse++ }
+        }
+    }
+    if ($omesse -gt 0) { $righe += $prefisso + (Get-CCTesto -Chiave 'rete.dettagli.altre' -Valori @{ n = $omesse }) }
+    $righe
+}
+
 function Invoke-CCNetQuick {
     [CmdletBinding()]
     param()
     $diag = Invoke-CCNetDiagnosi -Siti @($script:CCNetSitiPredefiniti[0], $script:CCNetSitiPredefiniti[1])
-    # Dettaglio dei controlli falliti (gravi e avvisi): il solo conteggio non
-    # basta a capire dal rapporto quale controllo e' fallito.
-    $dettagli = @($diag.risultati | Where-Object { $_.stato -in 'CRIT', 'WARN' } | ForEach-Object {
-        $livello = 'Avviso'
-        if ($_.stato -eq 'CRIT') { $livello = 'Critico' }
-        $riga = "$livello - $($_.titolo): $($_.messaggio)"
-        if ($riga.Length -gt 200) { $riga = $riga.Substring(0, 197) + '...' }
-        $riga
-    })
     [pscustomobject][ordered]@{
         critici  = @($diag.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
         avvisi   = @($diag.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
-        dettagli = $dettagli
+        dettagli = @(ConvertTo-CCNetDettagliRapidi -Risultati $diag.risultati)
     }
 }
 
@@ -1189,7 +1221,7 @@ function Get-CCNetFixes {
     if ($null -eq $Ctx) {
         $Ctx = New-CCNetContext -SoloFix
         foreach ($funzione in 'Test-CCNetProxy', 'Test-CCNetHosts', 'Test-CCNetDnsStatici') {
-            Invoke-CCNetSection -Ctx $Ctx -Nome 'Rete' -Funzione $funzione
+            Invoke-CCNetSection -Ctx $Ctx -Nome (Get-CCTesto -Chiave 'rete.categoria.rete') -Funzione $funzione
         }
     }
     $fix = $Ctx.Fix
@@ -1197,13 +1229,13 @@ function Get-CCNetFixes {
         [pscustomobject]@{ operazione = 'proxy-utente-off'; parametri = [pscustomobject]@{}; motivo = [string]$fix.ProxyMotivo }
     }
     if (@($fix.HostsRighe).Count -gt 0) {
-        [pscustomobject]@{ operazione = 'hosts-pulisci'; parametri = [pscustomobject]@{ percorso = [string]$Ctx.HostsPath; righe = @($fix.HostsRighe) }; motivo = "$(@($fix.HostsRighe).Count) righe che deviano siti noti verso indirizzi falsi" }
+        [pscustomobject]@{ operazione = 'hosts-pulisci'; parametri = [pscustomobject]@{ percorso = [string]$Ctx.HostsPath; righe = @($fix.HostsRighe) }; motivo = (Get-CCTesto -Chiave 'rete.fix.hostsRighe' -Valori @{ n = @($fix.HostsRighe).Count }) }
     }
     if ($fix.DbPath) {
-        [pscustomobject]@{ operazione = 'hosts-percorso'; parametri = [pscustomobject]@{}; motivo = 'percorso del file hosts non standard' }
+        [pscustomobject]@{ operazione = 'hosts-percorso'; parametri = [pscustomobject]@{}; motivo = (Get-CCTesto -Chiave 'rete.fix.hostsPercorso') }
     }
     if (@($fix.DnsIf).Count -gt 0) {
-        [pscustomobject]@{ operazione = 'dns-dhcp'; parametri = [pscustomobject]@{ interfacce = @($fix.DnsIf) }; motivo = 'server DNS sconosciuti impostati a mano' }
+        [pscustomobject]@{ operazione = 'dns-dhcp'; parametri = [pscustomobject]@{ interfacce = @($fix.DnsIf) }; motivo = (Get-CCTesto -Chiave 'rete.fix.dnsSconosciuti') }
     }
 }
 
@@ -1215,23 +1247,25 @@ function New-CCNetAzione {
         $Parametri,
         [string]$Motivo = ''
     )
-    $info = @{
-        'flush-dns'        = @{ t = 'Svuota la memoria dei nomi di siti (DNS)'; s = "Cancella i nomi di siti che il computer ricorda. Se qualche sito non si apre o porta nel posto sbagliato, si rimette in ordine da solo."; l = 'sicura'; r = $false }
-        'flush-arp'        = @{ t = 'Svuota la memoria degli apparecchi della rete'; s = "Cancella l'elenco degli apparecchi della rete che il computer ricorda (ARP). Si ricostruisce da solo in pochi secondi."; l = 'sicura'; r = $false }
-        'reset-winhttp'    = @{ t = 'Azzera il proxy dei servizi di Windows'; s = "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se e' stato impostato da un programma che non riconosci. Il proxy precedente si puo' ripristinare."; l = 'avanzata'; r = $false }
-        'reset-winsock'    = @{ t = 'Ripristina Winsock (richiede il riavvio)'; s = "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima, ripristinati subito dopo e ricontrollati al primo accesso dopo il riavvio."; l = 'avanzata'; r = $true }
-        'reset-ip'         = @{ t = 'Ripristina la configurazione TCP/IP (richiede il riavvio)'; s = "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima, ripristinati subito dopo con verifica e ricontrollati al primo accesso dopo il riavvio; da Storico si possono riapplicare."; l = 'avanzata'; r = $true }
-        'proxy-utente-off' = @{ t = "Disattiva il proxy locale e lo script di configurazione dell'utente"; s = "Il traffico di Internet passa da un proxy (un intermediario) sul tuo stesso computer, tipico di programmi pubblicitari. Disattivandolo la navigazione torna diretta; il vecchio valore si puo' ripristinare."; l = 'avanzata'; r = $false }
-        'hosts-pulisci'    = @{ t = 'Rimuove dal file hosts le righe che deviano siti noti'; s = "Alcune righe del file hosts mandano siti conosciuti verso indirizzi falsi. Le righe vengono tolte; si conserva una copia del file e si puo' ripristinare."; l = 'avanzata'; r = $false }
-        'hosts-percorso'   = @{ t = 'Ripristina il percorso standard del file hosts'; s = "Windows legge il file hosts da una cartella insolita. Si rimette la cartella standard; il valore precedente si puo' ripristinare."; l = 'avanzata'; r = $false }
-        'dns-dhcp'         = @{ t = 'Riporta i DNS automatici sulle schede con DNS sconosciuti'; s = "Alcune schede usano server DNS (che traducono i nomi dei siti) sconosciuti, tipico dei dirottamenti. Si rimettono quelli automatici del router; i valori precedenti si possono ripristinare."; l = 'avanzata'; r = $false }
-    }[$Operazione]
+    # Titoli e spiegazioni stanno nella tabella della lingua attiva (chiavi rete.azione.*): le stesse
+    # frasi del catalogo statico in catalog/testi.<lingua>.json per le azioni rete-* predefinite.
+    $info = switch ($Operazione) {
+        'flush-dns'        { @{ t = (Get-CCTesto -Chiave 'rete.azione.flushDns.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.flushDns.spiegazione'); l = 'sicura'; r = $false } }
+        'flush-arp'        { @{ t = (Get-CCTesto -Chiave 'rete.azione.flushArp.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.flushArp.spiegazione'); l = 'sicura'; r = $false } }
+        'reset-winhttp'    { @{ t = (Get-CCTesto -Chiave 'rete.azione.resetWinhttp.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.resetWinhttp.spiegazione'); l = 'avanzata'; r = $false } }
+        'reset-winsock'    { @{ t = (Get-CCTesto -Chiave 'rete.azione.resetWinsock.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.resetWinsock.spiegazione'); l = 'avanzata'; r = $true } }
+        'reset-ip'         { @{ t = (Get-CCTesto -Chiave 'rete.azione.resetIp.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.resetIp.spiegazione'); l = 'avanzata'; r = $true } }
+        'proxy-utente-off' { @{ t = (Get-CCTesto -Chiave 'rete.azione.proxyUtenteOff.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.proxyUtenteOff.spiegazione'); l = 'avanzata'; r = $false } }
+        'hosts-pulisci'    { @{ t = (Get-CCTesto -Chiave 'rete.azione.hostsPulisci.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.hostsPulisci.spiegazione'); l = 'avanzata'; r = $false } }
+        'hosts-percorso'   { @{ t = (Get-CCTesto -Chiave 'rete.azione.hostsPercorso.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.hostsPercorso.spiegazione'); l = 'avanzata'; r = $false } }
+        'dns-dhcp'         { @{ t = (Get-CCTesto -Chiave 'rete.azione.dnsDhcp.titolo'); s = (Get-CCTesto -Chiave 'rete.azione.dnsDhcp.spiegazione'); l = 'avanzata'; r = $false } }
+    }
     $tipo = 'rete'
     if ($Operazione -like 'reset-*') { $tipo = 'rete-reset' }
     $par = [ordered]@{ operazione = $Operazione }
     if ($null -ne $Parametri) { foreach ($prop in @($Parametri.PSObject.Properties)) { $par[$prop.Name] = $prop.Value } }
     $spiegazione = $info.s
-    if ($Motivo) { $spiegazione = "$Motivo. $spiegazione" }
+    if ($Motivo) { $spiegazione = Get-CCTesto -Chiave 'rete.azione.spiegazioneConMotivo' -Valori @{ motivo = $Motivo; spiegazione = $spiegazione } }
     if ($Operazione -in 'reset-ip', 'reset-winsock') {
         # Nel piano si dichiara l'indirizzo manuale di questo PC, se c'e':
         # verra' salvato prima del reset e ripristinato subito dopo.
@@ -1239,10 +1273,10 @@ function New-CCNetAzione {
             $manuali = @(Get-CCNetSchedeManuali -Fotografia (Get-CCNetFotografiaIp))
             if ($manuali.Count) {
                 $elenco = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
-                $spiegazione += " Su questo PC c'e' una configurazione manuale ($elenco): verra' salvata prima del reset, ripristinata subito dopo e ricontrollata dopo il riavvio."
+                $spiegazione += ' ' + (Get-CCTesto -Chiave 'rete.piano.configurazioneManuale' -Valori @{ valori = $elenco })
             }
         }
-        catch { Write-Verbose "Indirizzi manuali non rilevati per il piano: $($_.Exception.Message)" }
+        catch { Write-Verbose (Get-CCTesto -Chiave 'rete.piano.indirizziNonRilevati' -Valori @{ errore = [string]$_.Exception.Message }) }
     }
     $sintomi = @()
     if ($Operazione -in 'flush-dns', 'flush-arp') { $sintomi = @('internet') }
@@ -1268,16 +1302,18 @@ function New-CCNetAzioni {
 function Get-CCNetSnapshot {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $s = [ordered]@{}
-    $s['Proxy utente'] = Get-CCNetProxyRiassunto
-    $s['Proxy WinHTTP'] = Get-CCNetWinHttpProxy
-    $s['File hosts'] = 'assente'
-    if (Test-Path -LiteralPath $Ctx.HostsPath) { $s['File hosts'] = (Get-FileHash -LiteralPath $Ctx.HostsPath -Algorithm SHA256).Hash.Substring(0, 16) }
-    $s['Server DNS'] = (@(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.ServerAddresses } | ForEach-Object { "$($_.InterfaceAlias)=$($_.ServerAddresses -join ',')" }) -join '; ')
+    # Le chiavi dello snapshot si mostrano nei cambiamenti: sono testi visibili, ma restano coerenti
+    # tra uno snapshot e l'altro perche' la lingua attiva non cambia durante il monitoraggio.
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveProxyUtente')] = Get-CCNetProxyRiassunto
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveProxyWinhttp')] = Get-CCNetWinHttpProxy
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveHosts')] = Get-CCTesto -Chiave 'rete.monitoraggio.hostsAssente'
+    if (Test-Path -LiteralPath $Ctx.HostsPath) { $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveHosts')] = (Get-FileHash -LiteralPath $Ctx.HostsPath -Algorithm SHA256).Hash.Substring(0, 16) }
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveDns')] = (@(Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.ServerAddresses } | ForEach-Object { "$($_.InterfaceAlias)=$($_.ServerAddresses -join ',')" }) -join '; ')
     $rotte = @(Get-CCNetRotteDefault)
-    $s['Gateway'] = (@($rotte | ForEach-Object { "$($_.NextHop) via $($_.InterfaceAlias)" }) -join '; ')
-    $s['Schede attive'] = (@(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { $_.Name }) -join ', ')
-    $s['MAC gateway'] = ''
-    if ($rotte.Count) { $s['MAC gateway'] = [string](Get-NetNeighbor -IPAddress $rotte[0].NextHop -ErrorAction SilentlyContinue | Select-Object -First 1).LinkLayerAddress }
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveGateway')] = (@($rotte | ForEach-Object { Get-CCTesto -Chiave 'rete.adattatori.uscita.via' -Valori @{ gateway = [string]$_.NextHop; scheda = [string]$_.InterfaceAlias } }) -join '; ')
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveSchede')] = (@(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { $_.Name }) -join ', ')
+    $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveMacGateway')] = ''
+    if ($rotte.Count) { $s[(Get-CCTesto -Chiave 'rete.monitoraggio.chiaveMacGateway')] = [string](Get-NetNeighbor -IPAddress $rotte[0].NextHop -ErrorAction SilentlyContinue | Select-Object -First 1).LinkLayerAddress }
     $s
 }
 
@@ -1308,7 +1344,7 @@ function Invoke-CCNetMonitor {
     if ($Intervallo -lt 10) { $Intervallo = 10 }
     $Ctx = New-CCNetContext -Siti $Siti -HostsPath $HostsPath
     Invoke-CCNetEsegui -Ctx $Ctx
-    $cat = 'Monitoraggio'
+    $cat = Get-CCTesto -Chiave 'rete.categoria.monitoraggio'
     if (-not $Cartella) { $Cartella = Get-CCCartellaMonitor }
     $nomePc = [string]$env:COMPUTERNAME
     $csv = Join-Path $Cartella ("monitor_{0}_{1}.csv" -f $nomePc, (Get-Date).ToString('yyyyMMdd-HHmmss'))
@@ -1327,7 +1363,7 @@ function Invoke-CCNetMonitor {
         $t0 = Get-Date
         $snap = Get-CCNetSnapshot -Ctx $Ctx
         $cambi = @()
-        foreach ($chiave in $snap.Keys) { if ([string]$snap[$chiave] -ne [string]$prima[$chiave]) { $cambi += "$chiave`: '$($prima[$chiave])' -> '$($snap[$chiave])'" } }
+        foreach ($chiave in $snap.Keys) { if ([string]$snap[$chiave] -ne [string]$prima[$chiave]) { $cambi += (Get-CCTesto -Chiave 'rete.monitoraggio.cambiamento' -Valori @{ chiave = [string]$chiave; prima = [string]$prima[$chiave]; dopo = [string]$snap[$chiave] }) } }
         $procOra = @{}
         $nuovi = @()
         foreach ($proc in @(Get-Process -ErrorAction SilentlyContinue)) {
@@ -1335,7 +1371,7 @@ function Invoke-CCNetMonitor {
             if (-not $procPrima.ContainsKey($proc.ProcessName) -and $proc.ProcessName -notmatch $rumore) { $nuovi += $proc.ProcessName }
         }
         $nuovi = @($nuovi | Select-Object -Unique)
-        if ($nuovi.Count) { $cambi += "Programmi avviati: $($nuovi -join ', ')" }
+        if ($nuovi.Count) { $cambi += (Get-CCTesto -Chiave 'rete.monitoraggio.programmiAvviati' -Valori @{ programmi = ($nuovi -join ', ') }) }
         $procPrima = $procOra
         $prima = $snap
         $gms = -1
@@ -1347,9 +1383,9 @@ function Invoke-CCNetMonitor {
         $conn = @(Get-NetTCPConnection -ErrorAction SilentlyContinue)
         $twn = @($conn | Where-Object { $_.State -eq 'TimeWait' }).Count
         $esito = 'ok'
-        if ($dms -lt 0) { $esito = 'DNS fallito' }
-        elseif ($sito.errore) { $esito = "$($sito.sito): $($sito.errore)" }
-        elseif (($sito.tcp_ms + $sito.tls_ms + $sito.http_ms) -gt 3000 -or $dms -gt 1000) { $esito = 'lento' }
+        if ($dms -lt 0) { $esito = Get-CCTesto -Chiave 'rete.monitoraggio.dnsFallito' }
+        elseif ($sito.errore) { $esito = Get-CCTesto -Chiave 'rete.monitoraggio.sitoErrore' -Valori @{ sito = [string]$sito.sito; errore = [string]$sito.errore } }
+        elseif (($sito.tcp_ms + $sito.tls_ms + $sito.http_ms) -gt 3000 -or $dms -gt 1000) { $esito = Get-CCTesto -Chiave 'rete.monitoraggio.lento' }
         $mb = -1
         if ($Ctx.Avvio) { $mb = [int](($t0 - $Ctx.Avvio).TotalMinutes) }
         $campione = [pscustomobject][ordered]@{ ora = $t0.ToString('HH:mm:ss'); minuti_da_avvio = $mb; gateway_ms = $gms; internet_ms = $ims; dns_ms = $dms; tcp_ms = $sito.tcp_ms; tls_ms = $sito.tls_ms; http_ms = $sito.http_ms; connessioni = $conn.Count; time_wait = $twn; esito = $esito; cambiamenti = ($cambi -join ' | ') }
@@ -1362,25 +1398,25 @@ function Invoke-CCNetMonitor {
     }
     $Ctx.Dati.monitoraggio = [ordered]@{ campioni = @($campioni); cambiamenti = @($eventi); csv = $csv }
     $cattivi = @($campioni | Where-Object { $_.esito -ne 'ok' })
-    if (-not $cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Andamento' -Stato 'OK' -Msg "$($campioni.Count) campioni in $Minuti minuti, nessun problema" }
+    if (-not $cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.monitoraggio.andamento.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.monitoraggio.andamento.ok' -Valori @{ n = $campioni.Count; minuti = $Minuti }) }
     else {
         $primoCattivo = $cattivi[0]
         $indice = $campioni.IndexOf($primoCattivo)
         $da = $campioni[[math]::Max(0, $indice - 2)].ora
         $prima2 = @($eventi | Where-Object { $_.ora -le $primoCattivo.ora -and $_.ora -ge $da })
-        $det = "Primo problema alle $($primoCattivo.ora)"
-        if ($primoCattivo.minuti_da_avvio -ge 0) { $det += " ($($primoCattivo.minuti_da_avvio) minuti dopo l'accensione)" }
-        $det += ": $($primoCattivo.esito)"
-        if ($prima2.Count) { $det += "`nSubito prima e' cambiato:`n" + (($prima2 | ForEach-Object { "$($_.ora)  $($_.cosa)" }) -join "`n") }
-        else { $det += "`nNessun cambiamento di configurazione rilevato subito prima: guardare connessioni, gateway_ms e dns_ms nel CSV" }
+        $det = Get-CCTesto -Chiave 'rete.monitoraggio.primoProblema' -Valori @{ ora = [string]$primoCattivo.ora }
+        if ($primoCattivo.minuti_da_avvio -ge 0) { $det += (Get-CCTesto -Chiave 'rete.monitoraggio.primoProblemaDopoAvvio' -Valori @{ minuti = $primoCattivo.minuti_da_avvio }) }
+        $det += (Get-CCTesto -Chiave 'rete.monitoraggio.primoProblemaEsito' -Valori @{ esito = [string]$primoCattivo.esito })
+        if ($prima2.Count) { $det += "`n" + (Get-CCTesto -Chiave 'rete.monitoraggio.cambiatoPrima' -Valori @{ cambiamenti = (($prima2 | ForEach-Object { "$($_.ora)  $($_.cosa)" }) -join "`n") }) }
+        else { $det += "`n" + (Get-CCTesto -Chiave 'rete.monitoraggio.nessunCambiamento') }
         $stato = 'WARN'
         if ($cattivi.Count -ge [math]::Max(2, $campioni.Count / 4)) { $stato = 'CRIT' }
-        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Andamento' -Stato $stato -Msg "$($cattivi.Count) campioni su $($campioni.Count) con problemi" -Det $det -Act 'Il cambiamento elencato subito prima del primo problema e'' il primo sospettato'
+        Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.monitoraggio.andamento.titolo') -Stato $stato -Msg (Get-CCTesto -Chiave 'rete.monitoraggio.andamento.problemi' -Valori @{ n = $cattivi.Count; totale = $campioni.Count }) -Det $det -Act (Get-CCTesto -Chiave 'rete.monitoraggio.andamento.azione')
     }
-    if ($eventi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Cambiamenti durante il monitoraggio' -Stato 'WARN' -Msg "$($eventi.Count) cambiamenti" -Det (($eventi | ForEach-Object { "$($_.ora)  $($_.cosa)" }) -join "`n") }
+    if ($eventi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.monitoraggio.cambiamenti.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.monitoraggio.cambiamenti.messaggio' -Valori @{ n = $eventi.Count }) -Det (($eventi | ForEach-Object { "$($_.ora)  $($_.cosa)" }) -join "`n") }
     $cn0 = $campioni[0].connessioni
     $cn1 = $campioni[$campioni.Count - 1].connessioni
-    if ($campioni.Count -ge 4 -and $cn1 -gt (2 * [math]::Max(200, $cn0))) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit 'Crescita connessioni' -Stato 'WARN' -Msg "le connessioni TCP sono passate da $cn0 a $cn1" -Act 'Un programma accumula connessioni: controllare quale' }
+    if ($campioni.Count -ge 4 -and $cn1 -gt (2 * [math]::Max(200, $cn0))) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.monitoraggio.crescita.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.monitoraggio.crescita.messaggio' -Valori @{ prima = $cn0; dopo = $cn1 }) -Act (Get-CCTesto -Chiave 'rete.monitoraggio.crescita.azione') }
     ConvertTo-CCNetDiagnosi -Ctx $Ctx
 }
 
@@ -1404,7 +1440,7 @@ function Get-CCNetParametro {
 function Invoke-CCNetComando {
     param([Parameter(Mandatory)][string]$Exe, [string[]]$Argomenti = @())
     $null = & $Exe @Argomenti
-    if ($LASTEXITCODE -ne 0) { throw "$Exe ha restituito il codice $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw (Get-CCTesto -Chiave 'rete.comandoCodice' -Valori @{ exe = $Exe; codice = $LASTEXITCODE }) }
 }
 
 function Get-CCNetNameServer {
@@ -1617,8 +1653,8 @@ function Format-CCNetValoriManuali {
     if ([bool]$Scheda.dns_manuale4) { $dns += @($Scheda.dns4) }
     if ([bool]$Scheda.dns_manuale6) { $dns += @($Scheda.dns6) }
     if ($dns.Count) { $parti += 'DNS ' + ($dns -join ', ') }
-    if ($parti.Count -eq 0) { return "scheda '$($Scheda.nome)'" }
-    "scheda '$($Scheda.nome)': " + ($parti -join '; ')
+    if ($parti.Count -eq 0) { return (Get-CCTesto -Chiave 'rete.scheda' -Valori @{ nome = [string]$Scheda.nome }) }
+    Get-CCTesto -Chiave 'rete.schedaValori' -Valori @{ nome = [string]$Scheda.nome; valori = ($parti -join '; ') }
 }
 
 # Operazioni per riapplicare la fotografia, in ordine. Pura: chi le esegue e'
@@ -1689,14 +1725,14 @@ function Test-CCNetFotografiaRipristinata {
         $indice = [int]$s.indice
         if (-not [bool]$s.dhcp4) {
             $if4 = @($Dati.interfacce4 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
-            if ($if4 -and [string]$if4.Dhcp -eq 'Enabled') { $mancanti += "scheda '$($s.nome)': DHCP IPv4 ancora attivo" }
+            if ($if4 -and [string]$if4.Dhcp -eq 'Enabled') { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dhcp4Attivo' -Valori @{ nome = [string]$s.nome }) }
             foreach ($ind in @($s.indirizzi4)) {
                 $trovato = @($Dati.indirizzi4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -eq [string]$ind.ip -and [int]$_.PrefixLength -eq [int]$ind.prefisso }).Count -gt 0
-                if (-not $trovato) { $mancanti += "scheda '$($s.nome)': indirizzo $($ind.ip)/$($ind.prefisso) assente" }
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzoAssente' -Valori @{ nome = [string]$s.nome; indirizzo = "$($ind.ip)/$($ind.prefisso)" }) }
             }
             foreach ($g in @($s.gateway4)) {
                 $trovato = @($Dati.rotte4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
-                if (-not $trovato) { $mancanti += "scheda '$($s.nome)': gateway $g assente" }
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.gatewayAssente' -Valori @{ nome = [string]$s.nome; gateway = [string]$g }) }
             }
             # Gateway atteso ma nessun indirizzo nella fotografia: la
             # fotografia e' stata presa dopo che un reset precedente aveva
@@ -1711,19 +1747,19 @@ function Test-CCNetFotografiaRipristinata {
                     [string]$_.IPAddress -ne '0.0.0.0' -and
                     [string]$_.IPAddress
                 })
-                if ($validi.Count -eq 0) { $mancanti += "scheda '$($s.nome)': indirizzo IPv4 assente (gateway senza indirizzo)" }
+                if ($validi.Count -eq 0) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzo4SenzaGateway' -Valori @{ nome = [string]$s.nome }) }
             }
         }
         if (-not [bool]$s.dhcp6) {
             $if6 = @($Dati.interfacce6 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
-            if ($if6 -and [string]$if6.Dhcp -eq 'Enabled') { $mancanti += "scheda '$($s.nome)': DHCP IPv6 ancora attivo" }
+            if ($if6 -and [string]$if6.Dhcp -eq 'Enabled') { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dhcp6Attivo' -Valori @{ nome = [string]$s.nome }) }
             foreach ($ind in @($s.indirizzi6)) {
                 $trovato = @($Dati.indirizzi6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -eq [string]$ind.ip -and [int]$_.PrefixLength -eq [int]$ind.prefisso }).Count -gt 0
-                if (-not $trovato) { $mancanti += "scheda '$($s.nome)': indirizzo $($ind.ip)/$($ind.prefisso) assente" }
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzoAssente' -Valori @{ nome = [string]$s.nome; indirizzo = "$($ind.ip)/$($ind.prefisso)" }) }
             }
             foreach ($g in @($s.gateway6)) {
                 $trovato = @($Dati.rotte6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
-                if (-not $trovato) { $mancanti += "scheda '$($s.nome)': gateway $g assente" }
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.gatewayAssente' -Valori @{ nome = [string]$s.nome; gateway = [string]$g }) }
             }
             if (@($s.gateway6).Count -and @($s.indirizzi6).Count -eq 0) {
                 $globali = @($Dati.indirizzi6 | Where-Object {
@@ -1732,7 +1768,7 @@ function Test-CCNetFotografiaRipristinata {
                     [string]$_.IPAddress -ne '::1' -and
                     [string]$_.IPAddress
                 })
-                if ($globali.Count -eq 0) { $mancanti += "scheda '$($s.nome)': indirizzo IPv6 assente (gateway senza indirizzo)" }
+                if ($globali.Count -eq 0) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzo6SenzaGateway' -Valori @{ nome = [string]$s.nome }) }
             }
         }
         $dnsAttesi = @()
@@ -1744,7 +1780,7 @@ function Test-CCNetFotografiaRipristinata {
                 if ([int]$d.InterfaceIndex -eq $indice) { $dnsOra += @($d.ServerAddresses | ForEach-Object { [string]$_ }) }
             }
             foreach ($srv in $dnsAttesi) {
-                if ($dnsOra -notcontains $srv) { $mancanti += "scheda '$($s.nome)': DNS $srv assente" }
+                if ($dnsOra -notcontains $srv) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dnsAssente' -Valori @{ nome = [string]$s.nome; server = [string]$srv }) }
             }
         }
     }
@@ -1807,7 +1843,7 @@ function Invoke-CCNetRipristinoSingolo {
         'dns' {
             Set-DnsClientServerAddress -InterfaceIndex $indice -ServerAddresses @($Operazione.server) -ErrorAction Stop
         }
-        default { throw "operazione di ripristino IP sconosciuta: $($Operazione.tipo)" }
+        default { throw (Get-CCTesto -Chiave 'rete.ripristinoIp.operazioneSconosciuta' -Valori @{ operazione = [string]$Operazione.tipo }) }
     }
 }
 
@@ -1834,7 +1870,7 @@ function Restore-CCNetFotografiaIp {
     if (-not $Forza) {
         $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $Fotografia -Dati (Get-CCNetDatiIpGrezzi))
         if ($mancanti.Count -eq 0) {
-            $msg = ($manuali | ForEach-Object { "Indirizzo manuale gia' presente e verificato sulla $(Format-CCNetValoriManuali $_)." }) -join ' '
+            $msg = ($manuali | ForEach-Object { Get-CCTesto -Chiave 'rete.ripristinoIp.giaPresente' -Valori @{ valori = (Format-CCNetValoriManuali $_) } }) -join ' '
             return [pscustomobject][ordered]@{ messaggio = $msg; schede = @($manuali | ForEach-Object { [string]$_.nome }) }
         }
     }
@@ -1844,7 +1880,7 @@ function Restore-CCNetFotografiaIp {
         $errori = @()
         foreach ($op in @(Get-CCNetOperazioniRipristinoIp -Fotografia $Fotografia)) {
             try { Invoke-CCNetRipristinoSingolo -Operazione $op }
-            catch { $errori += "$($op.tipo) scheda $($op.indice): $($_.Exception.Message)" }
+            catch { $errori += (Get-CCTesto -Chiave 'rete.ripristinoIp.erroreOperazione' -Valori @{ operazione = [string]$op.tipo; indice = [string]$op.indice; errore = [string]$_.Exception.Message }) }
         }
         for ($t = 1; $t -le $TentativiVerifica; $t++) {
             $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $Fotografia -Dati (Get-CCNetDatiIpGrezzi))
@@ -1857,13 +1893,13 @@ function Restore-CCNetFotografiaIp {
     if ($mancanti.Count -gt 0) {
         $valori = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
         $det = ($mancanti -join '; ')
-        if ($errori.Count) { $det += ' | errori: ' + ($errori -join '; ') }
-        throw "Non e' stato possibile ripristinare l'indirizzo manuale dopo il reset. Valori da reimpostare a mano: $valori. Dettaglio: $det"
+        if ($errori.Count) { $det += (Get-CCTesto -Chiave 'rete.ripristinoIp.erroriDettaglio' -Valori @{ errori = ($errori -join '; ') }) }
+        throw (Get-CCTesto -Chiave 'rete.ripristinoIp.nonRiuscito' -Valori @{ valori = $valori; dettaglio = $det })
     }
     $msg = ($manuali | ForEach-Object {
         $ind = @($_.indirizzi4 | ForEach-Object { [string]$_.ip }) + @($_.indirizzi6 | ForEach-Object { [string]$_.ip })
-        if ($ind.Count) { "Indirizzo manuale $($ind -join ', ') riapplicato e verificato sulla $(Format-CCNetValoriManuali $_)." }
-        else { "Configurazione manuale riapplicata e verificata sulla $(Format-CCNetValoriManuali $_)." }
+        if ($ind.Count) { Get-CCTesto -Chiave 'rete.ripristinoIp.riapplicato' -Valori @{ indirizzi = ($ind -join ', '); valori = (Format-CCNetValoriManuali $_) } }
+        else { Get-CCTesto -Chiave 'rete.ripristinoIp.configurazioneRiapplicata' -Valori @{ valori = (Format-CCNetValoriManuali $_) } }
     }) -join ' '
     [pscustomobject][ordered]@{ messaggio = $msg; schede = @($manuali | ForEach-Object { [string]$_.nome }) }
 }
@@ -1901,7 +1937,7 @@ function Get-CCNetDecisionePostRiavvio {
     $indice = [int]$Scheda.indice
     $trovata = @($Dati.schede | Where-Object { $null -ne $_ -and [int]$_.InterfaceIndex -eq $indice }).Count -gt 0
     if (-not $trovata) {
-        return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = "scheda '$($Scheda.nome)' non trovata dopo il riavvio" }
+        return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.schedaNonTrovata' -Valori @{ nome = [string]$Scheda.nome }) }
     }
     $fotoSingola = [pscustomobject][ordered]@{ schede = @($Scheda) }
     $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $fotoSingola -Dati $Dati)
@@ -1915,7 +1951,7 @@ function Get-CCNetDecisionePostRiavvio {
         $dhcpOra = ($if4 -and [string]$if4.Dhcp -eq 'Enabled')
         $validi = @(Get-CCNetIp4Validi -Dati $Dati -Indice $indice)
         if ($dhcpOra -and $validi.Count -gt 0) {
-            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = "scheda '$($Scheda.nome)' in DHCP con indirizzo valido ($($validi -join ', '))" }
+            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.dhcpValido' -Valori @{ nome = [string]$Scheda.nome; indirizzi = ($validi -join ', ') }) }
         }
         return [pscustomobject][ordered]@{ decisione = 'riapplica'; motivo = ($mancanti -join '; ') }
     }
@@ -1924,7 +1960,7 @@ function Get-CCNetDecisionePostRiavvio {
             [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -notlike 'fe80:*' -and [string]$_.IPAddress -ne '::1'
         })
         if ($globali.Count -gt 0) {
-            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = "scheda '$($Scheda.nome)' con indirizzo IPv6 attivo diverso da quello salvato" }
+            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.ipv6Diverso' -Valori @{ nome = [string]$Scheda.nome }) }
         }
         return [pscustomobject][ordered]@{ decisione = 'riapplica'; motivo = ($mancanti -join '; ') }
     }
@@ -1958,20 +1994,20 @@ function Invoke-CCVerificaIpPostRiavvio {
         try {
             $null = Restore-CCNetFotografiaIp -Fotografia ([pscustomobject][ordered]@{ schede = @($daRiapplicare) }) -Forza
             $esito = 'ripristinato'
-            $messaggi += "L'indirizzo manuale non era presente dopo il riavvio: ripristinato dai valori salvati ($valori)."
+            $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.ripristinato' -Valori @{ valori = $valori })
         }
         catch {
             $esito = 'errore'
-            $messaggi += "L'indirizzo manuale non era presente dopo il riavvio e non e' stato possibile ripristinarlo. Valori da reimpostare a mano: $valori. Dettaglio: $($_.Exception.Message)"
+            $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.nonRipristinato' -Valori @{ valori = $valori; dettaglio = [string]$_.Exception.Message })
         }
     }
     foreach ($seg in $segnalazioni) {
         if ($esito -eq 'ok') { $esito = 'segnalato' }
-        $messaggi += "Verifica dopo il riavvio: $($seg.motivo); la configurazione salvata non e' stata forzata. Valori salvati: $(Format-CCNetValoriManuali $seg.scheda). Da Storico si puo' riapplicare."
+        $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.segnalato' -Valori @{ motivo = [string]$seg.motivo; valori = (Format-CCNetValoriManuali $seg.scheda) })
     }
     if ($esito -eq 'ok') {
         $valori = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
-        $messaggi += "Verifica dopo il riavvio: indirizzo manuale presente e verificato ($valori)."
+        $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.presente' -Valori @{ valori = $valori })
     }
     [pscustomobject][ordered]@{ esito = $esito; messaggio = ($messaggi -join ' ') }
 }
@@ -1981,35 +2017,35 @@ function Invoke-CCVerificaIpPostRiavvio {
 # essere IP validi della famiglia giusta, con conteggi limitati.
 function Assert-CCNetFotografiaAmmessa {
     param($Fotografia)
-    if ($null -eq $Fotografia) { throw 'fotografia degli indirizzi mancante' }
+    if ($null -eq $Fotografia) { throw (Get-CCTesto -Chiave 'rete.fotografia.mancante') }
     $schede = @($Fotografia.schede)
-    if ($schede.Count -gt 64) { throw 'fotografia degli indirizzi non valida: troppe schede' }
+    if ($schede.Count -gt 64) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppeSchede') }
     $rxGuid = '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$'
     foreach ($s in $schede) {
-        if ($null -eq $s) { throw 'fotografia degli indirizzi non valida: scheda vuota' }
+        if ($null -eq $s) { throw (Get-CCTesto -Chiave 'rete.fotografia.schedaVuota') }
         $indice = 0
-        if (-not [int]::TryParse([string]$s.indice, [ref]$indice) -or $indice -le 0) { throw "fotografia degli indirizzi non valida: indice scheda '$($s.indice)'" }
-        if ([string]$s.guid -notmatch $rxGuid) { throw "fotografia degli indirizzi non valida: guid scheda '$($s.guid)'" }
-        if ([string]$s.nome -match '[\x00-\x1f\x7f]' -or ([string]$s.nome).Length -gt 256) { throw 'fotografia degli indirizzi non valida: nome scheda' }
+        if (-not [int]::TryParse([string]$s.indice, [ref]$indice) -or $indice -le 0) { throw (Get-CCTesto -Chiave 'rete.fotografia.indiceNonValido' -Valori @{ indice = [string]$s.indice }) }
+        if ([string]$s.guid -notmatch $rxGuid) { throw (Get-CCTesto -Chiave 'rete.fotografia.guidNonValido' -Valori @{ guid = [string]$s.guid }) }
+        if ([string]$s.nome -match '[\x00-\x1f\x7f]' -or ([string]$s.nome).Length -gt 256) { throw (Get-CCTesto -Chiave 'rete.fotografia.nomeNonValido') }
         foreach ($famiglia in @(@{ ind = 'indirizzi4'; gw = 'gateway4'; dns = 'dns4'; max = 32; inet = [System.Net.Sockets.AddressFamily]::InterNetwork },
                 @{ ind = 'indirizzi6'; gw = 'gateway6'; dns = 'dns6'; max = 128; inet = [System.Net.Sockets.AddressFamily]::InterNetworkV6 })) {
             $ind = @($s.($famiglia.ind))
-            if ($ind.Count -gt 32) { throw 'fotografia degli indirizzi non valida: troppi indirizzi' }
+            if ($ind.Count -gt 32) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppiIndirizzi') }
             foreach ($i in $ind) {
                 $ip = $null
-                if (-not [System.Net.IPAddress]::TryParse([string]$i.ip, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw "fotografia degli indirizzi non valida: IP '$($i.ip)'" }
+                if (-not [System.Net.IPAddress]::TryParse([string]$i.ip, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.ipNonValido' -Valori @{ ip = [string]$i.ip }) }
                 $pref = 0
-                if (-not [int]::TryParse([string]$i.prefisso, [ref]$pref) -or $pref -lt 0 -or $pref -gt $famiglia.max) { throw "fotografia degli indirizzi non valida: prefisso '$($i.prefisso)'" }
+                if (-not [int]::TryParse([string]$i.prefisso, [ref]$pref) -or $pref -lt 0 -or $pref -gt $famiglia.max) { throw (Get-CCTesto -Chiave 'rete.fotografia.prefissoNonValido' -Valori @{ prefisso = [string]$i.prefisso }) }
             }
             foreach ($g in @($s.($famiglia.gw))) {
                 $ip = $null
-                if (-not [System.Net.IPAddress]::TryParse([string]$g, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw "fotografia degli indirizzi non valida: gateway '$g'" }
+                if (-not [System.Net.IPAddress]::TryParse([string]$g, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.gatewayNonValido' -Valori @{ gateway = [string]$g }) }
             }
             $dns = @($s.($famiglia.dns))
-            if ($dns.Count -gt 16) { throw 'fotografia degli indirizzi non valida: troppi DNS' }
+            if ($dns.Count -gt 16) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppiDns') }
             foreach ($d in $dns) {
                 $ip = $null
-                if (-not [System.Net.IPAddress]::TryParse([string]$d, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw "fotografia degli indirizzi non valida: DNS '$d'" }
+                if (-not [System.Net.IPAddress]::TryParse([string]$d, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.dnsNonValido' -Valori @{ dns = [string]$d }) }
             }
         }
     }
@@ -2057,17 +2093,17 @@ function Invoke-CCNetResetConFotografia {
     # Senza fotografia non si resetta: non si puo' sapere se un indirizzo
     # manuale andrebbe perso.
     if (@($foto.schede).Count -eq 0) {
-        throw "fotografia degli indirizzi non riuscita (nessuna scheda rilevata): reset non eseguito, per non perdere un eventuale indirizzo manuale"
+        throw (Get-CCTesto -Chiave 'rete.reset.fotografiaNonRiuscita')
     }
     $codice = Invoke-CCNetComandoCodice -Exe 'netsh.exe' -Argomenti $Argomenti
     $manuali = @(Get-CCNetSchedeManuali -Fotografia $foto)
     if ($manuali.Count -eq 0) {
-        if ($codice -ne 0) { throw "netsh.exe ha restituito il codice $codice" }
+        if ($codice -ne 0) { throw (Get-CCTesto -Chiave 'rete.reset.netshCodice' -Valori @{ codice = [string]$codice }) }
         return $null
     }
     $dettaglio = Restore-CCNetFotografiaIp -Fotografia $foto -Forza
     if ($codice -ne 0) {
-        $dettaglio | Add-Member -NotePropertyName 'avviso' -NotePropertyValue "netsh ha restituito il codice ${codice}: alcune chiavi non sono state azzerate, ma la configurazione manuale e' stata ripristinata e verificata."
+        $dettaglio | Add-Member -NotePropertyName 'avviso' -NotePropertyValue (Get-CCTesto -Chiave 'rete.reset.netshAvviso' -Valori @{ codice = [string]$codice })
     }
     $dettaglio
 }
@@ -2165,7 +2201,7 @@ function Invoke-CCNetApplica {
                 else { Set-CCNetNameServerReg -Guid $g -Valore ''; Set-CCNetNameServerReg -Guid $g -Valore '' -Ipv6 }
             }
         }
-        default { throw "Operazione di rete sconosciuta: $op" }
+        default { throw (Get-CCTesto -Chiave 'rete.operazioneSconosciuta' -Valori @{ operazione = $op }) }
     }
 }
 
@@ -2223,7 +2259,7 @@ function Restore-CCNetOperazione {
         }
         'reset-ip' {
             $foto = Get-CCNetProprieta $Stato 'ip'
-            if ($null -eq $foto) { throw "fotografia degli indirizzi mancante: il reset TCP/IP non si annulla" }
+            if ($null -eq $foto) { throw (Get-CCTesto -Chiave 'rete.reset.fotografiaMancante' -Valori @{ reset = 'TCP/IP' }) }
             # Solo schede in DHCP: la configurazione fotografata e' gia' quella
             # attuale, non c'e' nulla da riapplicare (il reset in se' resta).
             if (@(Get-CCNetSchedeManuali -Fotografia $foto).Count -eq 0) { return }
@@ -2231,7 +2267,7 @@ function Restore-CCNetOperazione {
         }
         'reset-winsock' {
             $foto = Get-CCNetProprieta $Stato 'ip'
-            if ($null -eq $foto) { throw "fotografia degli indirizzi mancante: il reset Winsock non si annulla" }
+            if ($null -eq $foto) { throw (Get-CCTesto -Chiave 'rete.reset.fotografiaMancante' -Valori @{ reset = 'Winsock' }) }
             if (@(Get-CCNetSchedeManuali -Fotografia $foto).Count -eq 0) { return }
             $null = Restore-CCNetFotografiaIp -Fotografia $foto
         }
@@ -2240,11 +2276,11 @@ function Restore-CCNetOperazione {
             $server = ''
             $bypass = ''
             if ($null -ne $w) { $server = [string](Get-CCNetProprieta $w 'server'); $bypass = [string](Get-CCNetProprieta $w 'bypass') }
-            if (-not $server) { throw "nessun proxy WinHTTP da ripristinare: l'azzeramento resta" }
+            if (-not $server) { throw (Get-CCTesto -Chiave 'rete.reset.proxyMancante') }
             $arg = @('winhttp', 'set', 'proxy', "proxy-server=`"$server`"")
             if ($bypass) { $arg += "bypass-list=`"$bypass`"" }
             $codice = Invoke-CCNetComandoCodice -Exe 'netsh.exe' -Argomenti $arg
-            if ($codice -ne 0) { throw "netsh.exe ha restituito il codice $codice ripristinando il proxy WinHTTP '$server'" }
+            if ($codice -ne 0) { throw (Get-CCTesto -Chiave 'rete.reset.netshProxyCodice' -Valori @{ codice = [string]$codice; server = [string]$server }) }
         }
         default { return }
     }

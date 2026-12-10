@@ -80,7 +80,7 @@ describe('confronto dopo il riavvio', () => {
     expect(schermo().querySelector('[role="progressbar"]')).toBeTruthy();
     await vi.waitFor(() => expect(chiamate()).toHaveLength(1));
     expect(orologio.giri[0].ms).toBe(15000);
-    expect(chiamate()[0][1].richiesta).toEqual({ tipo: 'sessioni' });
+    expect(chiamate()[0][1].richiesta).toEqual({ tipo: 'sessioni', lingua: 'it' });
     await orologio.scatta();
     await vi.waitFor(() => expect(chiamate()).toHaveLength(2));
     expect(schermo().textContent).toContain(ATTESA);

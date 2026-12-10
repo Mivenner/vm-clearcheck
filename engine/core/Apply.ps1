@@ -62,7 +62,7 @@ function Get-CCAvvisoUtente {
     if ([string]::IsNullOrWhiteSpace([string]$attivo)) { return $null }
     $io = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     if ([string]$attivo -ieq $io) { return $null }
-    "Attenzione: il programma e' eseguito dall'utente '$io' ma sul PC e' collegato '$attivo'. Le impostazioni, le app e i file dell'utente (azioni con hkcu) verrebbero cambiati per '$io' e non per '$attivo': per applicarle all'utente giusto, avviare il programma come amministratore da quell'utente."
+    Get-CCTesto -Chiave 'apply.avvisoUtente' -Valori @{ io = $io; attivo = [string]$attivo }
 }
 
 $script:CCLimitePuntoRipristinoMs = 180000
@@ -108,7 +108,7 @@ function Invoke-CCProcessoConLimite {
 function New-CCRestorePoint {
     [CmdletBinding()]
     param([int]$Millisecondi = $script:CCLimitePuntoRipristinoMs)
-    if (-not (Test-CCAdmin)) { return [pscustomobject]@{ ok = $false; motivo = 'servono i diritti di amministratore' } }
+    if (-not (Test-CCAdmin)) { return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.serveAdmin') } }
     $copione = @'
 $w = $null
 try {
@@ -121,10 +121,10 @@ catch { 'ERR:' + $_.Exception.Message }
     $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     if (-not (Test-Path -LiteralPath $exe)) { $exe = 'powershell.exe' }
     $r = Invoke-CCProcessoConLimite -File $exe -Argomenti "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $cod" -Millisecondi $Millisecondi
-    if ($r.scaduto) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha creato il punto di ripristino entro 3 minuti' } }
+    if ($r.scaduto) { return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.scaduto') } }
     # Solo le righe del copione (OK / ERR:): stderr di powershell.exe puo' aggiungere righe CLIXML in coda.
     $righe = @(@($r.righe) | Where-Object { $_ -match '^(OK|ERR:)' })
-    if ($righe.Count -eq 0) { return [pscustomobject]@{ ok = $false; motivo = 'Windows non ha risposto' } }
+    if ($righe.Count -eq 0) { return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.senzaRisposta') } }
     $ultima = $righe[$righe.Count - 1]
     if ($ultima -eq 'OK') { return [pscustomobject]@{ ok = $true; motivo = '' } }
     $motivo = $ultima -replace '^ERR:', ''
@@ -137,17 +137,17 @@ catch { 'ERR:' + $_.Exception.Message }
 function Read-CCElencoAzioni {
     [CmdletBinding()]
     param([string]$Percorso)
-    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw 'serve il percorso completo di un file su disco' }
-    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw "file non trovato: $Percorso" }
-    if (Test-CCReparsePoint -Path $Percorso) { throw "il file e' un collegamento: $Percorso" }
-    if ((Get-Item -LiteralPath $Percorso).Length -gt 65536) { throw 'file troppo grande (massimo 65536 byte)' }
+    if ($Percorso -notmatch '^[A-Za-z]:\\') { throw (Get-CCTesto -Chiave 'comune.file.percorsoCompleto') }
+    if (-not (Test-Path -LiteralPath $Percorso -PathType Leaf)) { throw (Get-CCTesto -Chiave 'comune.file.nonTrovato' -Valori @{ percorso = $Percorso }) }
+    if (Test-CCReparsePoint -Path $Percorso) { throw (Get-CCTesto -Chiave 'comune.file.collegamento' -Valori @{ percorso = $Percorso }) }
+    if ((Get-Item -LiteralPath $Percorso).Length -gt 65536) { throw (Get-CCTesto -Chiave 'comune.file.troppoGrande' -Valori @{ massimo = 65536 }) }
     $testo = ([System.IO.File]::ReadAllText($Percorso, (New-Object System.Text.UTF8Encoding($false, $true)))).TrimStart([char]0xFEFF)
-    if (-not $testo.TrimStart().StartsWith('[')) { throw "l'elenco delle azioni non e' un elenco" }
+    if (-not $testo.TrimStart().StartsWith('[')) { throw (Get-CCTesto -Chiave 'apply.elenco.nonElenco') }
     try { $letto = ConvertFrom-Json -InputObject $testo }
-    catch { throw "il file non e' JSON" }
+    catch { throw (Get-CCTesto -Chiave 'comune.file.nonJson') }
     $ids = New-Object System.Collections.ArrayList
     foreach ($x in @($letto | ForEach-Object { $_ })) {
-        if ($x -isnot [string] -or $x.Length -eq 0 -or $x.Length -gt 200) { throw "l'elenco delle azioni deve contenere solo testi" }
+        if ($x -isnot [string] -or $x.Length -eq 0 -or $x.Length -gt 200) { throw (Get-CCTesto -Chiave 'apply.elenco.soloTesti') }
         $null = $ids.Add($x.Trim())
     }
     @($ids)
@@ -162,7 +162,7 @@ function Get-CCFileLavoro {
         [Parameter(Mandatory)][string]$Id,
         [Parameter(Mandatory)][ValidateSet('avanzamento', 'continua')][string]$Tipo
     )
-    if (-not (Test-CCUscitaId -Id $Id)) { throw 'Parametro -Out non valido.' }
+    if (-not (Test-CCUscitaId -Id $Id)) { throw (Get-CCTesto -Chiave 'comune.outNonValido') }
     $nome = $Id + '.continua'
     if ($Tipo -eq 'avanzamento') { $nome = $Id + '.avanzamento.json' }
     Join-Path (Get-CCCartellaUscite) $nome
@@ -180,7 +180,7 @@ function New-CCConsensoLavoro {
         $file = Get-CCFileLavoro -Id $Id -Tipo 'continua'
         Assert-CCUsciteScrivibili
         $dir = Get-CCCartellaUscite
-        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "cartella uscite non disponibile: $dir" }
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw (Get-CCTesto -Chiave 'comune.usciteNonDisponibile' -Valori @{ percorso = $dir }) }
         # CreateNew: se al percorso c'e' gia' qualcosa (anche un collegamento) la creazione fallisce.
         $fs = New-Object System.IO.FileStream($file, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
         $fs.Dispose()
@@ -208,7 +208,7 @@ function New-CCConsensoLavoro {
     catch {
         $motivo = [string]$_.Exception.Message
         if ($creato) { try { Remove-Item -LiteralPath $file -Force -ErrorAction Stop } catch { $null = $_ } }
-        Write-CCAvviso ("Il pulsante Ferma non e' disponibile: " + $motivo)
+        Write-CCAvviso (Get-CCTesto -Chiave 'apply.fermaNonDisponibile' -Valori @{ motivo = $motivo })
         return $false
     }
 }
@@ -231,7 +231,9 @@ function Write-CCAvanzamento {
         [int]$Indice = 0,
         [int]$Totale = 0,
         [AllowEmptyString()][string]$Titolo = '',
-        [AllowEmptyString()][string]$Tipo = ''
+        [AllowEmptyString()][string]$Tipo = '',
+        # Nome del programma per le disinstallazioni: l'app lo mostra senza doverlo ricavare dal titolo.
+        [AllowEmptyString()][string]$Nome = ''
     )
     try {
         $file = Get-CCFileLavoro -Id $Id -Tipo 'avanzamento'
@@ -239,6 +241,11 @@ function Write-CCAvanzamento {
         $t = [string]$Titolo
         if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
         $dati = [ordered]@{ fase = $Fase; indice = $Indice; totale = $Totale; titolo = $t; tipo = [string]$Tipo }
+        if ([string]$Tipo -eq 'disinstalla' -or $Nome) {
+            $n = [string]$Nome
+            if ($n.Length -gt 200) { $n = $n.Substring(0, 200) }
+            $dati['nome'] = $n
+        }
         Write-CCJsonFile -Path $file -Oggetto $dati
     }
     catch { $null = $_ }
@@ -272,7 +279,7 @@ function Invoke-CCApply {
         # GUID di -Out: con questo l'applica scrive l'avanzamento e si puo' fermare tra una modifica e l'altra.
         [string]$Lavoro = ''
     )
-    if ($Lavoro -and -not (Test-CCUscitaId -Id $Lavoro)) { throw 'Parametro -Out non valido.' }
+    if ($Lavoro -and -not (Test-CCUscitaId -Id $Lavoro)) { throw (Get-CCTesto -Chiave 'comune.outNonValido') }
     $id = New-CCSessionId
     $voci = New-Object System.Collections.ArrayList
     $sessione = [pscustomobject][ordered]@{
@@ -281,7 +288,7 @@ function Invoke-CCApply {
         descrizione = $Descrizione
         voci        = $voci
         punto_ripristino        = $false
-        punto_ripristino_motivo = 'non richiesto'
+        punto_ripristino_motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.nonRichiesto')
         misura_prima            = $MisuraPrima
     }
     Save-CCSession -Sessione $sessione
@@ -292,7 +299,7 @@ function Invoke-CCApply {
     try {
         # Prima della prima azione; un rifiuto di Windows (protezione spenta, limite di uno ogni 24 ore) non ferma nulla.
         if ($PuntoRipristino) {
-            if ($totale -eq 0) { $sessione.punto_ripristino_motivo = 'nessuna azione da applicare' }
+            if ($totale -eq 0) { $sessione.punto_ripristino_motivo = Get-CCTesto -Chiave 'apply.puntoRipristino.nessunaAzione' }
             else {
                 if ($Lavoro) { Write-CCAvanzamento -Id $Lavoro -Fase 'ripristino' -Indice 0 -Totale $totale }
                 try {
@@ -302,7 +309,7 @@ function Invoke-CCApply {
                 }
                 catch {
                     $sessione.punto_ripristino = $false
-                    $sessione.punto_ripristino_motivo = 'Punto di ripristino non creato: ' + [string]$_.Exception.Message
+                    $sessione.punto_ripristino_motivo = Get-CCTesto -Chiave 'apply.puntoRipristino.nonCreato' -Valori @{ errore = [string]$_.Exception.Message }
                 }
             }
             Save-CCSession -Sessione $sessione
@@ -333,16 +340,20 @@ function Invoke-CCApply {
             if (-not $fermato -and $conFerma -and (Test-CCLavoroFermato -Id $Lavoro)) { $fermato = $true }
             if ($fermato) {
                 $voce.esito = 'saltato'
-                $voce.errore = 'Fermato da te'
+                $voce.errore = Get-CCTesto -Chiave 'apply.fermatoDaTe'
+                # Codice stabile: l'app riconosce la voce fermata da questo, non dal testo tradotto.
+                $voce | Add-Member -NotePropertyName codice -NotePropertyValue 'fermato_da_te' -Force
                 Save-CCSession -Sessione $sessione
                 continue
             }
             if ($Lavoro) {
-                Write-CCAvanzamento -Id $Lavoro -Fase 'modifica' -Indice $indice -Totale $totale -Titolo ([string]$azione.titolo) -Tipo ([string]$azione.tipo)
+                $nomeProgramma = ''
+                if ([string]$azione.tipo -eq 'disinstalla' -and $null -ne $azione.parametri -and $azione.parametri.PSObject.Properties['nome']) { $nomeProgramma = [string]$azione.parametri.nome }
+                Write-CCAvanzamento -Id $Lavoro -Fase 'modifica' -Indice $indice -Totale $totale -Titolo ([string]$azione.titolo) -Tipo ([string]$azione.tipo) -Nome $nomeProgramma
             }
             if ($null -eq $ex) {
                 $voce.esito = 'saltato'
-                $voce.errore = 'Tipo di azione sconosciuto: ' + [string]$azione.tipo
+                $voce.errore = Get-CCTesto -Chiave 'apply.tipoSconosciuto' -Valori @{ tipo = [string]$azione.tipo }
                 Save-CCSession -Sessione $sessione
                 continue
             }
@@ -383,28 +394,28 @@ function Get-CCAzioneRipristino {
     param([Parameter(Mandatory)]$Voce, [object[]]$Catalogo = $null)
     if ($null -eq $Catalogo) { $Catalogo = @(Get-CCCatalog) }
     $azione = $Voce.azione
-    if ($null -eq $azione) { throw "l'azione manca nella sessione" }
+    if ($null -eq $azione) { throw (Get-CCTesto -Chiave 'apply.ripristino.azioneMancante') }
     $statica = @($Catalogo | Where-Object { [string]$_.id -ieq [string]$Voce.id_azione })
     if ($statica.Count -gt 0) { $azione = $statica[0] }
-    if ([string]$azione.tipo -ne [string]$Voce.tipo) { throw "il tipo della voce non corrisponde all'azione" }
+    if ([string]$azione.tipo -ne [string]$Voce.tipo) { throw (Get-CCTesto -Chiave 'apply.ripristino.tipoDiverso') }
     $par = $azione.parametri
     switch ([string]$azione.tipo) {
         'registro' {
             $ammesse = @(Get-CCRegistroAmmesso | Where-Object { [string]$_.chiave -ieq [string]$par.chiave -and [string]$_.nome -ieq [string]$par.nome })
-            if ($ammesse.Count -eq 0) { throw ("chiave di registro non ammessa al ripristino: " + [string]$par.chiave + ' ' + [string]$par.nome) }
+            if ($ammesse.Count -eq 0) { throw (Get-CCTesto -Chiave 'apply.ripristino.chiaveNonAmmessa' -Valori @{ chiave = [string]$par.chiave; nome = [string]$par.nome }) }
             $azione = [pscustomobject]@{ id = [string]$azione.id; tipo = 'registro'; parametri = $ammesse[0] }
         }
         'servizio' {
             $nome = [string]$par.nome
-            if (-not $nome -or $nome -match '[\\/]') { throw "nome di servizio non valido: $nome" }
-            if ($script:CCServiziProtetti -contains $nome) { throw "il servizio '$nome' e' protetto e non si puo' toccare" }
+            if (-not $nome -or $nome -match '[\\/]') { throw (Get-CCTesto -Chiave 'apply.ripristino.servizioNomeNonValido' -Valori @{ nome = $nome }) }
+            if ($script:CCServiziProtetti -contains $nome) { throw (Get-CCTesto -Chiave 'apply.ripristino.servizioProtetto' -Valori @{ nome = $nome }) }
         }
         'avvio-run' {
-            if (@('HKCU', 'HKLM') -notcontains [string]$par.radice) { throw "radice non ammessa per l'avvio: $($par.radice)" }
-            if (@('Run', 'Run32', 'StartupFolder') -notcontains [string]$par.approvato) { throw "chiave StartupApproved non ammessa: $($par.approvato)" }
+            if (@('HKCU', 'HKLM') -notcontains [string]$par.radice) { throw (Get-CCTesto -Chiave 'apply.ripristino.radiceNonAmmessa' -Valori @{ radice = [string]$par.radice }) }
+            if (@('Run', 'Run32', 'StartupFolder') -notcontains [string]$par.approvato) { throw (Get-CCTesto -Chiave 'apply.ripristino.approvatoNonAmmesso' -Valori @{ approvato = [string]$par.approvato }) }
         }
         'attivita' {
-            if ((Format-CCTaskPath ([string]$par.percorso)) -like '\Microsoft\*') { throw "le attivita' di Windows non si toccano: $($par.percorso)" }
+            if ((Format-CCTaskPath ([string]$par.percorso)) -like '\Microsoft\*') { throw (Get-CCTesto -Chiave 'apply.ripristino.attivitaWindows' -Valori @{ percorso = [string]$par.percorso }) }
         }
         'rete' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
         'rete-reset' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
@@ -426,11 +437,11 @@ function Invoke-CCRestore {
     )
     Assert-CCSessionId -Id $Sessione
     $sess = Get-CCSession -Id $Sessione
-    if ($null -eq $sess) { throw ('Sessione non trovata: ' + $Sessione) }
+    if ($null -eq $sess) { throw (Get-CCTesto -Chiave 'comune.sessioneNonTrovata' -Valori @{ id = $Sessione }) }
     $esiti = @()
     $voci = @($sess.voci)
     if ($Voce) { $voci = @($voci | Where-Object { $_.id_azione -eq $Voce }) }
-    if ($Voce -and $voci.Count -eq 0) { throw ('Voce non trovata nella sessione: ' + $Voce) }
+    if ($Voce -and $voci.Count -eq 0) { throw (Get-CCTesto -Chiave 'apply.voceNonTrovata' -Valori @{ voce = $Voce }) }
 
     $catalogo = $null
     foreach ($v in $voci) {
@@ -446,7 +457,7 @@ function Invoke-CCRestore {
         else {
             if ($null -eq $ex) {
                 $esito = 'errore'
-                $errore = 'Esecutore non disponibile: ' + [string]$v.tipo
+                $errore = Get-CCTesto -Chiave 'apply.esecutoreNonDisponibile' -Valori @{ tipo = [string]$v.tipo }
             }
             else {
                 try {

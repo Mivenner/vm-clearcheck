@@ -67,7 +67,7 @@ function Test-CCDiscoSistemaSsd {
 function Get-CCPowercfgTesto {
     param([Parameter(Mandatory)][string[]]$Argomenti, [switch]$Tollera)
     $testo = (& powercfg.exe @Argomenti 2>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -and -not $Tollera) { throw ('powercfg ' + ($Argomenti -join ' ') + " non riuscito (codice $LASTEXITCODE)") }
+    if ($LASTEXITCODE -ne 0 -and -not $Tollera) { throw (Get-CCTesto -Chiave 'prestazioni.powercfgNonRiuscito' -Valori @{ argomenti = ($Argomenti -join ' '); codice = $LASTEXITCODE }) }
     $testo
 }
 
@@ -95,11 +95,11 @@ Register-CCExecutor -Tipo 'piano-energia' -Reversibile $true `
             if ($elenco -notcontains $guid) {
                 $null = Get-CCPowercfgTesto -Argomenti @('/duplicatescheme', $script:CCGuidPrestazioni, $guid)
                 $elenco = @(ConvertFrom-CCPowercfgElenco (Get-CCPowercfgTesto -Argomenti @('/list')))
-                if ($elenco -notcontains $guid) { throw 'Non sono riuscito a creare il piano Prestazioni elevate' }
+                if ($elenco -notcontains $guid) { throw (Get-CCTesto -Chiave 'prestazioni.pianoNonCreato') }
             }
         }
         Set-CCPianoAttivo -Guid $guid
-        'Piano energia impostato su Prestazioni elevate'
+        Get-CCTesto -Chiave 'prestazioni.pianoImpostato'
     } `
     -Restore {
         param($Azione, $Stato)
@@ -133,7 +133,7 @@ Register-CCExecutor -Tipo 'ibernazione' -Reversibile $true `
     -Apply {
         param($Azione)
         $null = Get-CCPowercfgTesto -Argomenti @('/hibernate', 'off')
-        "Ibernazione disattivata (avvio rapido incluso)"
+        Get-CCTesto -Chiave 'prestazioni.ibernazioneDisattivata'
     } `
     -Restore {
         param($Azione, $Stato)
@@ -168,14 +168,14 @@ Register-CCExecutor -Tipo 'trim' -Reversibile $true `
     -Apply {
         param($Azione)
         $null = & fsutil.exe behavior set DisableDeleteNotify 0 2>&1
-        if ($LASTEXITCODE -ne 0) { throw "fsutil non riuscito (codice $LASTEXITCODE)" }
-        'TRIM attivato'
+        if ($LASTEXITCODE -ne 0) { throw (Get-CCTesto -Chiave 'prestazioni.fsutilNonRiuscito' -Valori @{ codice = $LASTEXITCODE }) }
+        Get-CCTesto -Chiave 'prestazioni.trimAttivato'
     } `
     -Restore {
         param($Azione, $Stato)
         if ($Stato -eq $false) {
             $null = & fsutil.exe behavior set DisableDeleteNotify 1 2>&1
-            if ($LASTEXITCODE -ne 0) { throw "fsutil non riuscito (codice $LASTEXITCODE)" }
+            if ($LASTEXITCODE -ne 0) { throw (Get-CCTesto -Chiave 'prestazioni.fsutilNonRiuscito' -Valori @{ codice = $LASTEXITCODE }) }
         }
     } `
     -Esiste {

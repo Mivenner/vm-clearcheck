@@ -1,4 +1,5 @@
 // Costruzione sicura del DOM: il testo resta sempre testo, mai markup.
+import { t } from './lingua.js';
 
 const TAG_VIETATI = new Set(['script', 'iframe', 'object', 'embed']);
 const ATTR_VIETATI = new Set(['style', 'srcdoc', 'formaction']);
@@ -20,16 +21,16 @@ function imposta(nodo, attrs) {
   for (const [chiave, valore] of Object.entries(attrs ?? {})) {
     const k = chiave.toLowerCase();
     if (!NOME_ATTR.test(chiave) || ATTR_VIETATI.has(k)) {
-      throw new Error(`Attributo non consentito: ${chiave}`);
+      throw new Error(t('errori.dom.attributoNonConsentito', { chiave }));
     }
     if (k.startsWith('on')) {
       if (typeof valore !== 'function') {
-        throw new TypeError(`L'attributo ${chiave} richiede una funzione`);
+        throw new TypeError(t('errori.dom.attributoFunzione', { chiave }));
       }
       nodo.addEventListener(k.slice(2), valore);
     } else if (valore !== false && valore != null) {
       if ((k === 'href' || k === 'src') && !urlSicuro(valore)) {
-        throw new Error(`Indirizzo non consentito in ${chiave}`);
+        throw new Error(t('errori.dom.indirizzoNonConsentito', { chiave }));
       }
       nodo.setAttribute(chiave, valore === true ? '' : String(valore));
     }
@@ -47,7 +48,7 @@ function aggiungi(nodo, figli) {
 
 export function el(tag, attrs = {}, ...figli) {
   if (TAG_VIETATI.has(String(tag).toLowerCase())) {
-    throw new Error(`Elemento non consentito: ${tag}`);
+    throw new Error(t('errori.dom.elementoNonConsentito', { tag }));
   }
   const nodo = document.createElement(tag);
   imposta(nodo, attrs);
@@ -65,7 +66,7 @@ export function el(tag, attrs = {}, ...figli) {
 // Come el(), ma nel namespace SVG (grafici e barre): stesse regole, il testo resta testo.
 export function svg(tag, attrs = {}, ...figli) {
   if (TAG_VIETATI_SVG.has(String(tag).toLowerCase())) {
-    throw new Error(`Elemento non consentito: ${tag}`);
+    throw new Error(t('errori.dom.elementoNonConsentito', { tag }));
   }
   const nodo = document.createElementNS(SVG_NS, tag);
   imposta(nodo, attrs);

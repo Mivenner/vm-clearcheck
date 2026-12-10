@@ -67,14 +67,33 @@ pub fn script_motore_accanto(cartella_exe: &Path, esiste: impl Fn(&Path) -> bool
     }
 }
 
+/// Il testo di un errore senza il codice davanti (`codice::testo`): il dialogo nativo
+/// mostra solo il testo, il codice serve all'interfaccia grafica.
+fn senza_codice(testo: &str) -> &str {
+    match testo.split_once("::") {
+        Some((codice, resto))
+            if !codice.is_empty()
+                && codice.chars().all(|c| c.is_ascii_lowercase() || c == '_') =>
+        {
+            resto
+        }
+        _ => testo,
+    }
+}
+
 /// Il file html del report dalla risposta del motore, oppure il messaggio d'errore in italiano.
 pub fn html_del_report(risposta: Result<Busta, String>) -> Result<PathBuf, String> {
-    let busta = risposta?;
+    let busta = risposta.map_err(|e| senza_codice(&e).to_string())?;
     if !busta.ok {
         return Err(if busta.errori.is_empty() {
             "Il report non e' stato creato.".to_string()
         } else {
-            busta.errori.join(" ")
+            busta
+                .errori
+                .iter()
+                .map(|e| senza_codice(e))
+                .collect::<Vec<_>>()
+                .join(" ")
         });
     }
     busta
@@ -206,6 +225,12 @@ mod test {
     #[test]
     fn html_del_report_errori_in_italiano() {
         let uac = "Serve il permesso di amministratore: nessuna modifica fatta.";
+        // Dal motore l'UAC rifiutato arriva con il codice davanti: il dialogo nativo
+        // mostra solo il testo.
+        assert_eq!(
+            html_del_report(Err(format!("uac_rifiutato::{uac}"))).unwrap_err(),
+            uac
+        );
         assert_eq!(html_del_report(Err(uac.into())).unwrap_err(), uac);
         let e = html_del_report(Ok(busta(
             false,

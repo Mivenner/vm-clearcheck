@@ -1,5 +1,6 @@
 // Grafici in SVG costruiti con svg(): ogni barra ha accanto il suo numero.
 import { svg } from './dom.js';
+import { t, locale } from './lingua.js';
 
 const LARGHEZZA = 640;
 const INIZIO_BARRE = 70; // spazio per "prima" / "dopo"
@@ -8,7 +9,7 @@ const ALTEZZA_RIGA = 78;
 const ALTEZZA_BARRA = 18;
 
 export function numero(n) {
-  return n.toLocaleString('it-IT', { maximumFractionDigits: 1, useGrouping: false });
+  return n.toLocaleString(locale(), { maximumFractionDigits: 1, useGrouping: false });
 }
 
 const conUnita = (n, unita) => (unita ? `${numero(n)} ${unita}` : numero(n));
@@ -36,8 +37,8 @@ export function barreConfronto(righe) {
     const classeDopo = migliorato(riga) ? 'barra-dopo migliorato' : 'barra-dopo grigio';
     return svg('g', { class: 'riga-confronto' },
       svg('text', { x: 0, y: y + 16, class: 'etichetta' }, riga.etichetta),
-      barra(y + 24, riga.prima, massimo, 'barra-prima', conUnita(riga.prima, riga.unita), 'prima'),
-      barra(y + 24 + ALTEZZA_BARRA + 6, riga.dopo, massimo, classeDopo, conUnita(riga.dopo, riga.unita), 'dopo'));
+      barra(y + 24, riga.prima, massimo, 'barra-prima', conUnita(riga.prima, riga.unita), t('grafici.prima')),
+      barra(y + 24 + ALTEZZA_BARRA + 6, riga.dopo, massimo, classeDopo, conUnita(riga.dopo, riga.unita), t('grafici.dopo')));
   });
   return svg('svg', {
     class: 'grafico-confronto',
@@ -45,7 +46,7 @@ export function barreConfronto(righe) {
     role: 'img',
     // Per i lettori di schermo: gli stessi numeri del grafico.
     'aria-label': righe.length
-      ? righe.map((r) => `${r.etichetta}: prima ${conUnita(r.prima, r.unita)}, dopo ${conUnita(r.dopo, r.unita)}`).join('; ')
-      : 'Nessun dato da confrontare',
+      ? righe.map((r) => t('grafici.ariaRiga', { etichetta: r.etichetta, prima: conUnita(r.prima, r.unita), dopo: conUnita(r.dopo, r.unita) })).join('; ')
+      : t('grafici.nessunDato'),
   }, gruppi);
 }

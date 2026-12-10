@@ -67,6 +67,23 @@ describe('testoDisinstalla', () => {
     expect(testoDisinstalla({ tipo: 'pulizia', titolo: 'x' })).toBeNull();
     expect(testoDisinstalla(null)).toBeNull();
   });
+
+  it('usa il nome del programma quando c e', () => {
+    // Il titolo e' tradotto, il nome no: col nome si usa quello, anche se il titolo
+    // non comincia col prefisso italiano.
+    expect(testoDisinstalla({ tipo: 'disinstalla', titolo: 'Uninstall Foo Bar', nome: 'Foo Bar' }))
+      .toBe("Si e' aperta la finestra di rimozione di Foo Bar: se ti chiede qualcosa, rispondi li'.");
+    expect(testoDisinstalla({ tipo: 'disinstalla', titolo: 'Disinstalla Altro', nome: 'Foo Bar' }))
+      .toBe("Si e' aperta la finestra di rimozione di Foo Bar: se ti chiede qualcosa, rispondi li'.");
+    // Nome vuoto o non testo: ripiego legacy sul titolo.
+    expect(testoDisinstalla({ tipo: 'disinstalla', titolo: 'Disinstalla Foo Bar', nome: '' }))
+      .toBe("Si e' aperta la finestra di rimozione di Foo Bar: se ti chiede qualcosa, rispondi li'.");
+    expect(testoDisinstalla({ tipo: 'disinstalla', titolo: 'Disinstalla Foo Bar', nome: 3 }))
+      .toBe("Si e' aperta la finestra di rimozione di Foo Bar: se ti chiede qualcosa, rispondi li'.");
+    expect(testoDisinstalla({ tipo: 'disinstalla', nome: 'Foo Bar' }))
+      .toBe("Si e' aperta la finestra di rimozione di Foo Bar: se ti chiede qualcosa, rispondi li'.");
+    expect(testoDisinstalla({ tipo: 'disinstalla', nome: '' })).toBeNull();
+  });
 });
 
 describe('pannelloApplica', () => {

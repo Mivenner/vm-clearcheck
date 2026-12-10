@@ -22,5 +22,14 @@
     "messaggio": "Il processore ha circa 9 anni (Intel(R) Core(TM) i5-7200U CPU @ 2.50GHz).",
     "dettagli": "Stima fatta dalla data del BIOS. Un PC di questa eta' puo' essere lento nei programmi recenti.",
     "azione": ""
+  },
+  {
+    "categoria": "Spazio",
+    "titolo": "Disco quasi pieno",
+    "stato": "WARN",
+    "messaggio": "Resta libero solo il 7.8% del disco.",
+    "dettagli": "Libera spazio con la pulizia.",
+    "azione": "",
+    "codice": "disco_quasi_pieno"
   }
 ]

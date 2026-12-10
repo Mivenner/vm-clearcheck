@@ -2,7 +2,8 @@
 // ctx = { flusso, stato, dati } dove dati e' lo stato della sessione: misuraPrima, punteggioPrima, domande,
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
-import { attesa, FRASI_RETE } from './attesa.js';
+import { attesa, frasiRete } from './attesa.js';
+import { t } from './lingua.js';
 import { conAssistente } from './assistente.js';
 import { el, svg, mostra } from './dom.js';
 import { byte, livello } from './formato.js';
@@ -11,17 +12,18 @@ import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import { pannelloApplica } from './avanzamento.js';
 
-// Il rifiuto dell'UAC arriva da Rust con questo testo esatto.
-export const MESSAGGIO_UAC = 'Serve il permesso di amministratore: nessuna modifica fatta.';
+// Il rifiuto dell'UAC arriva da Rust con il codice `uac_rifiutato` (vedi api.js): si
+// riconosce dal codice, mai dal testo, che cambia con la lingua.
 // L'opzione "Internet e' lento o si interrompe" di engine/catalog/domande.json.
 export const SINTOMO_INTERNET = 'internet';
 
-export const AREE_MISURA = [
-  { titolo: 'Sistema e memoria', dettaglio: 'Windows, processore, RAM' },
-  { titolo: 'Dischi', dettaglio: 'Spazio libero e salute' },
-  { titolo: 'Avvio', dettaglio: 'Programmi che partono con Windows' },
-  { titolo: 'Rete', dettaglio: "Velocita' e stabilita' della connessione" },
-];
+export function areeMisura() {
+  return ['sistema', 'dischi', 'avvio', 'rete'].map((area) => ({
+    titolo: t(`misura.aree.${area}.titolo`),
+    dettaglio: t(`misura.aree.${area}.dettaglio`),
+  }));
+}
+export const AREE_MISURA = areeMisura();
 
 const DURATA_MISURA_MS = 70000;
 const ATTESA_DOPO_MISURA_MS = 400;
@@ -48,8 +50,8 @@ export function schermata(passo, ctx) {
   const costruttore = SCHERMATE[passo];
   if (!costruttore) {
     return el('section', { class: 'schermata' },
-      el('p', {}, 'Questa sezione non e\' ancora disponibile.'),
-      el('button', { type: 'button', class: 'secondario', onclick: () => torna(ctx) }, 'Indietro'));
+      el('p', {}, t('cliente.sezioneNonDisponibile')),
+      el('button', { type: 'button', class: 'secondario', onclick: () => torna(ctx) }, t('comune.indietro')));
   }
   return costruttore(ctx);
 }
@@ -95,19 +97,46 @@ export const ancoraSu = (ctx, passo) => ctx.flusso.stato.passo === passo;
 
 // ---------------------------------------------------------------- pezzi comuni ----------------------------------
 
-export function erroriDi(busta) {
-  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
-  return errori.length ? errori : ['Il motore ha risposto in modo inatteso.'];
+// Un errore del motore puo' portare il codice davanti (`codice::testo`): si stacca dal
+// testo da mostrare e viaggia a parte, per decidere dal codice e non dal testo.
+const CON_CODICE = /^([a-z_]+)::([\s\S]*)$/;
+
+function separaCodice(testo) {
+  const m = CON_CODICE.exec(testo);
+  return m ? { codice: m[1], testo: m[2] } : { codice: undefined, testo };
 }
 
-// Chiama il motore e restituisce { ok, dati, avvisi } oppure { ok:false, errori } senza mai lanciare.
+// Il testo da mostrare per un errore: per l'UAC rifiutato e' quello dell'interfaccia
+// nella lingua attiva, non il testo italiano di Rust.
+function testoErrore(codice, testo) {
+  return codice === 'uac_rifiutato' ? t('errori.uacRifiutato') : testo;
+}
+
+export function erroriDi(busta) {
+  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
+  return errori.length
+    ? errori.map((e) => { const s = separaCodice(e); return testoErrore(s.codice, s.testo); })
+    : [t('cliente.motoreInatteso')];
+}
+
+// Il primo codice tra gli errori di una busta, se ce n'e' uno.
+function codiceDi(busta) {
+  const errori = Array.isArray(busta?.errori) ? busta.errori.filter(Boolean).map(String) : [];
+  for (const e of errori) {
+    const { codice } = separaCodice(e);
+    if (codice) return codice;
+  }
+  return undefined;
+}
+
+// Chiama il motore e restituisce { ok, dati, avvisi } oppure { ok:false, errori, codice } senza mai lanciare.
 export async function chiedi(richiesta) {
   try {
     const b = await motore(richiesta);
     if (b?.ok) return { ok: true, dati: b.dati, avvisi: Array.isArray(b.avvisi) ? b.avvisi.map(String) : [] };
-    return { ok: false, errori: erroriDi(b) };
+    return { ok: false, errori: erroriDi(b), codice: codiceDi(b) };
   } catch (e) {
-    return { ok: false, errori: [e.message] };
+    return { ok: false, errori: [testoErrore(e?.codice, e.message)], codice: e?.codice };
   }
 }
 
@@ -123,7 +152,8 @@ export function riquadroAvvisi(avvisi) {
 }
 
 // Barra di avanzamento in SVG (niente attributi style). Senza valore e' indeterminata.
-export function barraAvanzamento({ indeterminata = false, etichetta = 'Avanzamento' } = {}) {
+export function barraAvanzamento({ indeterminata = false, etichetta = null } = {}) {
+  etichetta ??= t('cliente.avanzamento');
   const riempimento = svg('rect', { class: 'progresso-riempimento', x: 0, y: 0, width: indeterminata ? 30 : 0, height: 4 });
   const attributi = { class: indeterminata ? 'progresso-barra indeterminata' : 'progresso-barra', role: 'progressbar', 'aria-label': etichetta };
   if (!indeterminata) Object.assign(attributi, { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 });
@@ -152,11 +182,11 @@ function schermataBenvenuto(ctx) {
   ctx.dati = {};
   return el('section', { class: 'schermata benvenuto' },
     conAssistente(ctx, 'benvenuto',
-      el('h1', {}, 'Benvenuto'),
-      el('p', {}, "Controllo il PC in pochi minuti e ti propongo cosa sistemare. Non tocco i tuoi file e ogni modifica si puo' annullare."),
+      el('h1', {}, t('benvenuto.titolo')),
+      el('p', {}, t('benvenuto.testo')),
       // Lo Storico e' nel menu in alto a ogni livello.
       el('div', { class: 'azioni' },
-        bottone('Iniziamo', () => {
+        bottone(t('benvenuto.iniziamo'), () => {
           ctx.dati = {};
           vaiA(ctx, 'misura');
         }))));
@@ -165,14 +195,14 @@ function schermataBenvenuto(ctx) {
 // ---------------------------------------------------------------- misura ----------------------------------------
 
 function schermataMisura(ctx) {
-  const barra = barraAvanzamento({ etichetta: 'Misura del PC' });
+  const barra = barraAvanzamento({ etichetta: t('misura.etichettaBarra') });
   const esito = el('div', { class: 'esito' });
   const sezione = el('section', { class: 'schermata misura' },
     conAssistente(ctx, 'misura',
-      el('p', { class: 'progresso' }, 'Passo 2 di 7'),
-      el('h1', {}, 'Misuro il PC'),
-      el('p', {}, 'Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.'),
-      attesa('Sto misurando il PC...', { grande: true, aree: AREE_MISURA }),
+      el('p', { class: 'progresso' }, t('misura.passo')),
+      el('h1', {}, t('misura.titolo')),
+      el('p', {}, t('misura.testo')),
+      attesa(t('misura.attesa'), { grande: true, aree: areeMisura() }),
       barra.nodo, esito));
 
   const inizio = Date.now();
@@ -188,8 +218,8 @@ function schermataMisura(ctx) {
     if (!r.ok) {
       sostituisci(esito, riquadroErrore(r.errori),
         el('div', { class: 'azioni' },
-          bottone('Riprova', () => vaiA(ctx, 'misura')),
-          bottone('Continua senza misura', () => vaiA(ctx, 'colloquio'), { class: 'secondario' })));
+          bottone(t('comune.riprova'), () => vaiA(ctx, 'misura')),
+          bottone(t('misura.continuaSenza'), () => vaiA(ctx, 'colloquio'), { class: 'secondario' })));
       return;
     }
     barra.imposta(100);
@@ -220,7 +250,7 @@ export function costruisciProfilo(domande, risposte) {
 
 // I passi del colloquio: i fatti con la spunta, quello attuale evidenziato (attuale parte da 0).
 export function passiNumerati(totale, attuale) {
-  return el('ol', { class: 'passi', 'aria-label': 'Avanzamento delle domande' },
+  return el('ol', { class: 'passi', 'aria-label': t('colloquio.passiAria') },
     Array.from({ length: totale }, (_, i) => {
       const attr = { class: i < attuale ? 'passo fatto' : i === attuale ? 'passo ora' : 'passo' };
       if (i === attuale) attr['aria-current'] = 'step';
@@ -255,7 +285,7 @@ function schermataColloquio(ctx) {
   }
 
   function bottoniSiNo(domanda) {
-    const nota = el('span', { class: 'nota' }, ' (rilevato automaticamente)');
+    const nota = el('span', { class: 'nota' }, t('colloquio.rilevato'));
     const risposta = (testo, valore) => {
       const suggerita = domanda.suggerimento === valore;
       return el('button', {
@@ -265,7 +295,7 @@ function schermataColloquio(ctx) {
         onclick: () => rispondi(valore),
       }, testo, suggerita ? nota : null);
     };
-    return [risposta("Sì", true), risposta('No', false)];
+    return [risposta(t('comune.si'), true), risposta(t('comune.no'), false)];
   }
 
   function bottoniOpzioni(domanda) {
@@ -288,17 +318,17 @@ function schermataColloquio(ctx) {
     const domanda = d.domande[d.indice];
     const domandaSiNo = siNo(domanda);
     // Le risposte nell'ordine delle opzioni.
-    const avanti = domandaSiNo ? null : bottone('Avanti', () => {
+    const avanti = domandaSiNo ? null : bottone(t('colloquio.avanti'), () => {
       const scelte = new Set(
         [...sezione.querySelectorAll('button.opzione[aria-pressed="true"]')].map((b) => b.dataset.id));
       rispondi(domanda.opzioni.filter((o) => scelte.has(o.id)).map((o) => o.id));
     });
     const indietro = d.indice > 0
-      ? bottone('Indietro', () => { d.indice -= 1; disegna(); }, { class: 'secondario' })
+      ? bottone(t('comune.indietro'), () => { d.indice -= 1; disegna(); }, { class: 'secondario' })
       : el('span', { class: 'segnaposto' });
     mostraQui(
       passiNumerati(d.domande.length, d.indice),
-      el('p', { class: 'progresso' }, `Domanda ${d.indice + 1} di ${d.domande.length}`),
+      el('p', { class: 'progresso' }, t('colloquio.domandaDi', { n: d.indice + 1, totale: d.domande.length })),
       el('h1', {}, domanda.testo),
       domanda.aiuto ? el('p', { class: 'aiuto' }, domanda.aiuto) : null,
       el('div', { class: 'risposte' }, domandaSiNo ? bottoniSiNo(domanda) : bottoniOpzioni(domanda)),
@@ -306,11 +336,11 @@ function schermataColloquio(ctx) {
   }
 
   async function carica() {
-    mostraQui(attesa('Preparo le domande...'));
+    mostraQui(attesa(t('colloquio.preparo')));
     const r = await chiedi({ tipo: 'domande' });
     if (!ancoraSu(ctx, 'colloquio')) return;
     if (!r.ok) {
-      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone(t('comune.riprova'), carica));
       return;
     }
     d.domande = Array.isArray(r.dati) ? r.dati : [];
@@ -338,27 +368,27 @@ export function idScelti(piano, scelte) {
 
 // Il pannello "non annullabile": Task 8 lo riusa con le sue azioni.
 export function pannelloNonAnnullabili(voci, { procedi, annulla }) {
-  return el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': 'Conferma' },
-    el('p', { class: 'titolo-conferma' }, 'Queste azioni non si possono annullare:'),
+  return el('div', { class: 'pannello-conferma', role: 'group', 'aria-label': t('comune.conferma') },
+    el('p', { class: 'titolo-conferma' }, t('piano.nonAnnullabiliTitolo')),
     el('ul', {}, voci.map((v) => el('li', {}, v.titolo))),
     el('div', { class: 'azioni' },
-      bottone('Ho capito, procedi', procedi),
-      bottone('Torna alle scelte', annulla, { class: 'secondario' })));
+      bottone(t('piano.hoCapito'), procedi),
+      bottone(t('piano.tornaScelte'), annulla, { class: 'secondario' })));
 }
 
 // Il segno delle azioni che possono durare fino a un'ora: solo nel Tecnico, mai nel percorso guidato.
 export function etichettaLunga(voce) {
-  return voce?.lunga === true ? el('span', { class: 'etichetta-lunga' }, 'Lunga: fino a un\'ora') : null;
+  return voce?.lunga === true ? el('span', { class: 'etichetta-lunga' }, t('piano.lunga')) : null;
 }
 
 function rigaPiano(voce, scelte, modalita, cambia) {
   const id = `voce-${voce.id}`;
   const dettagli = [];
   if (voce.tipo === 'pulizia' && typeof voce.byte === 'number') {
-    dettagli.push(`${byte(voce.byte)} da liberare`, `${voce.file ?? 0} file`);
+    dettagli.push(t('piano.daLiberare', { dimensione: byte(voce.byte) }), t('piano.file', { n: voce.file ?? 0 }));
   }
-  if (voce.annullabile === false) dettagli.push('non si puo\' annullare');
-  if (voce.riavvio) dettagli.push('richiede il riavvio');
+  if (voce.annullabile === false) dettagli.push(t('piano.nonAnnullabile'));
+  if (voce.riavvio) dettagli.push(t('piano.riavvio'));
   return el('li', { class: voce.in_evidenza ? 'voce-piano in-evidenza' : 'voce-piano' },
     el('input', {
       type: 'checkbox', id, class: 'interruttore', checked: scelte.has(voce.id),
@@ -378,7 +408,7 @@ function schedaRete(ctx) {
   const passo = ctx.flusso.stato.passo;
   const stato = el('div', { class: 'stato-rete', 'aria-live': 'polite' });
   async function esegui(richiesta, testo) {
-    sostituisci(stato, attesa(testo, { frasi: FRASI_RETE }));
+    sostituisci(stato, attesa(testo, { frasi: frasiRete() }));
     const r = await mentreOccupato(chiedi(richiesta));
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
@@ -396,12 +426,12 @@ function schedaRete(ctx) {
       riquadroAvvisi(r.avvisi));
   }
   const bottoni = [
-    bottone('Diagnosi completa', () => esegui({ tipo: 'rete', completa: true }, 'Controllo la connessione...')),
-    bottone('Controlla per 5 minuti', () => esegui({ tipo: 'monitora', minuti: 5, intervallo: 30 }, 'Controllo la connessione per 5 minuti...'), { class: 'secondario' }),
+    bottone(t('rete.diagnosiCompleta'), () => esegui({ tipo: 'rete', completa: true }, t('rete.controlloConnessione'))),
+    bottone(t('rete.controlla5'), () => esegui({ tipo: 'monitora', minuti: 5, intervallo: 30 }, t('rete.controllo5')), { class: 'secondario' }),
   ];
   return el('div', { class: 'scheda scheda-rete' },
-    el('h2', {}, 'Controllo approfondito di internet'),
-    el('p', {}, 'Hai detto che internet si blocca: posso controllarlo meglio.'),
+    el('h2', {}, t('rete.titoloApprofondito')),
+    el('p', {}, t('rete.haiDetto')),
     el('div', { class: 'azioni' }, bottoni),
     stato);
 }
@@ -423,11 +453,11 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
     // (nato spento, quindi la fine dell'attesa in occupato.js non lo riaccende).
     const inCorso = d.applicazione?.inCorso === true;
     const conferma = el('div', { class: 'conferma' },
-      inCorso ? el('p', { role: 'status' }, 'Sto ancora applicando le modifiche precedenti...') : null);
+      inCorso ? el('p', { role: 'status' }, t('piano.inCorso')) : null);
     const applica = el('button', { type: 'button', disabled: inCorso });
     const aggiorna = () => {
       const n = idScelti(piano, d.scelte).length;
-      applica.textContent = `Applica le modifiche scelte (${n})`;
+      applica.textContent = t('piano.applica', { n });
       applica.disabled = inCorso || n === 0;
     };
     const cambia = (id, acceso) => {
@@ -439,7 +469,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
     // Ogni conferma vale per una sola applicazione: qui si rimette in gioco (vedi applicaScelte).
     const confermato = () => {
       if (d.applicazione?.inCorso) {
-        sostituisci(conferma, el('p', { role: 'status' }, 'Sto ancora applicando le modifiche precedenti...'));
+        sostituisci(conferma, el('p', { role: 'status' }, t('piano.inCorso')));
         return;
       }
       delete d.applicazione;
@@ -459,11 +489,11 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
     aggiorna();
     const internet = (d.profilo?.sintomi ?? []).includes(SINTOMO_INTERNET);
     mostraQui(
-      el('h1', {}, 'Ecco cosa posso sistemare'),
+      el('h1', {}, t('piano.titolo')),
       errore ? riquadroErrore(errore) : null,
       piano.length
-        ? el('p', {}, 'Le modifiche sono tutte attive: togli quelle che non vuoi.')
-        : el('p', {}, 'Non ho trovato niente da sistemare: questo PC e\' gia\' in ordine.'),
+        ? el('p', {}, t('piano.tutteAttive'))
+        : el('p', {}, t('piano.niente')),
       riquadroAvvisi(d.avvisiPiano),
       el('ul', { class: 'elenco-piano' }, piano.map((v) => rigaPiano(v, d.scelte, modalita, cambia))),
       internet ? schedaRete(ctx) : null,
@@ -472,12 +502,12 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
   }
 
   async function carica() {
-    mostraQui(attesa('Preparo il piano...'));
+    mostraQui(attesa(t('piano.preparo')));
     const passo = ctx.flusso.stato.passo;
     const r = await chiedi({ tipo: 'piano', profilo: d.profilo ?? PROFILO_VUOTO });
     if (!ancoraSu(ctx, passo)) return;
     if (!r.ok) {
-      mostraQui(riquadroErrore(r.errori), bottone('Riprova', carica));
+      mostraQui(riquadroErrore(r.errori), bottone(t('comune.riprova'), carica));
       return;
     }
     const voci = Array.isArray(r.dati) ? r.dati : [];
@@ -542,7 +572,7 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true, appli
   const misura = d.misuraPrima ?? d.punteggioPrima?.misura;
   if (misura && typeof misura === 'object' && !Array.isArray(misura)) richiesta.misura_prima = misura;
   const r = await chiedi(richiesta);
-  if (!r.ok) return { ok: false, uac: r.errori.includes(MESSAGGIO_UAC), errori: r.errori };
+  if (!r.ok) return { ok: false, uac: r.codice === 'uac_rifiutato', errori: r.errori };
   d.sessione = r.dati;
   d.avvisiApplica = r.avvisi;
   applicata();
@@ -555,10 +585,10 @@ async function eseguiApplica(ctx, { azioni, profilo, punteggioDopo = true, appli
 }
 
 function schermataApplico(ctx) {
-  const barra = barraAvanzamento({ indeterminata: true, etichetta: 'Applico le modifiche' });
+  const barra = barraAvanzamento({ indeterminata: true, etichetta: t('applico.etichettaBarra') });
   const pannello = pannelloApplica();
   const sezione = el('section', { class: 'schermata applico' },
-    el('h1', {}, 'Ci siamo quasi'),
+    el('h1', {}, t('applico.titolo')),
     pannello.nodo,
     barra.nodo);
   // Il motore ha finito: durante la misura "dopo" niente piu' Ferma ne' fase vecchia. chiudi() resta come rete.
@@ -578,11 +608,11 @@ function schermataApplico(ctx) {
 // ---------------------------------------------------------------- prima / dopo ----------------------------------
 
 const VOCI_CONFRONTO = [
-  { campo: 'ram_usata_pct', etichetta: 'RAM usata', unita: '%', meglio: 'meno' },
-  { campo: 'processi', etichetta: 'Processi', unita: '', meglio: 'meno' },
-  { campo: 'avvio_attivi', etichetta: "Programmi all'avvio", unita: '', meglio: 'meno' },
-  { campo: 'servizi_automatici_attivi', etichetta: 'Servizi automatici', unita: '', meglio: 'meno' },
-  { campo: 'spazio_libero_gb', etichetta: 'Spazio libero', unita: 'GB', meglio: 'piu' },
+  { campo: 'ram_usata_pct', chiave: 'primadopo.ramUsata', unita: '%', meglio: 'meno' },
+  { campo: 'processi', chiave: 'primadopo.processi', unita: '', meglio: 'meno' },
+  { campo: 'avvio_attivi', chiave: 'primadopo.programmiAvvio', unita: '', meglio: 'meno' },
+  { campo: 'servizi_automatici_attivi', chiave: 'primadopo.servizi', unita: '', meglio: 'meno' },
+  { campo: 'spazio_libero_gb', chiave: 'primadopo.spazioLibero', unita: 'GB', meglio: 'piu' },
 ];
 
 const numerico = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -592,28 +622,28 @@ export function righeConfronto(prima, dopo) {
   if (!prima || !dopo) return [];
   return VOCI_CONFRONTO
     .filter((v) => numerico(prima[v.campo]) && numerico(dopo[v.campo]))
-    .map((v) => ({ etichetta: v.etichetta, prima: prima[v.campo], dopo: dopo[v.campo], unita: v.unita, meglio: v.meglio }));
+    .map((v) => ({ etichetta: t(v.chiave), prima: prima[v.campo], dopo: dopo[v.campo], unita: v.unita, meglio: v.meglio }));
 }
 
 // Senza confronto (manca la misura "prima" o la "dopo") accanto al punteggio restano i numeri della misura che
 // c'e' e le sue penalita': il punteggio non e' mai l'unico dato mostrato.
 function numeriMisura(misura, penalita, titolo) {
   const righe = VOCI_CONFRONTO.filter((v) => numerico(misura?.[v.campo]))
-    .map((v) => el('li', {}, `${v.etichetta}: `, el('strong', {}, v.unita ? `${numero(misura[v.campo])} ${v.unita}` : numero(misura[v.campo]))));
+    .map((v) => el('li', {}, `${t(v.chiave)}: `, el('strong', {}, v.unita ? `${numero(misura[v.campo])} ${v.unita}` : numero(misura[v.campo]))));
   const motivi = (Array.isArray(penalita) ? penalita : []).filter((p) => p?.motivo).map((p) => el('li', {}, String(p.motivo)));
   if (!righe.length && !motivi.length) return null;
   return el('div', { class: 'numeri-senza-confronto' },
     el('p', {}, titolo),
     righe.length ? el('ul', { class: 'numeri-misura' }, righe) : null,
-    motivi.length ? el('div', {}, el('p', {}, 'Cosa abbassa il punteggio:'), el('ul', { class: 'penalita' }, motivi)) : null);
+    motivi.length ? el('div', {}, el('p', {}, t('primadopo.abbassa')), el('ul', { class: 'penalita' }, motivi)) : null);
 }
 
 function blocchiPunteggio(prima, dopo) {
   const blocco = (valore, nome) => el('div', { class: 'punteggio' },
     el('span', { class: 'punteggio-numero' }, numerico(valore) ? String(valore) : '-'),
     el('span', { class: 'punteggio-nome' }, nome));
-  return el('div', { class: 'punteggi', 'aria-label': 'Punteggio su 100' },
-    blocco(prima, 'prima'), el('span', { class: 'freccia', 'aria-hidden': 'true' }, '→'), blocco(dopo, 'dopo'));
+  return el('div', { class: 'punteggi', 'aria-label': t('primadopo.punteggioAria') },
+    blocco(prima, t('primadopo.prima')), el('span', { class: 'freccia', 'aria-hidden': 'true' }, '→'), blocco(dopo, t('primadopo.dopo')));
 }
 
 function schermataPrimaDopo(ctx) {
@@ -623,38 +653,44 @@ function schermataPrimaDopo(ctx) {
   const dopo = d.punteggioDopo?.misura ?? sessione.misura_dopo;
   const righe = righeConfronto(prima, dopo);
   // Le modifiche non partite per Ferma non sono fallite: hanno il loro elenco.
-  const fermata = (v) => v.esito === 'saltato' && v.errore === 'Fermato da te';
+  // Si riconoscono dal codice `fermato_da_te`; le sessioni salvate da versioni vecchie
+  // non hanno il codice e si riconoscono dal testo di allora, in italiano ('Fermato da te',
+  // il testo storico salvato nelle sessioni) o nella lingua attiva (ripiego legacy: vale
+  // in entrambe le lingue, cosi' una sessione vecchia si riconosce anche con l'app in inglese).
+  const fermata = (v) => v.esito === 'saltato'
+    && (v.codice === 'fermato_da_te'
+      || (!v.codice && (v.errore === 'Fermato da te' || v.errore === t('apply.fermatoDaTe'))));
   const fermate = (sessione.voci ?? []).filter(fermata);
   const fallite = (sessione.voci ?? []).filter((v) => v.esito !== 'fatto' && !fermata(v));
-  const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, 'I numeri di prima delle modifiche:'))
-    || (dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, 'I numeri di dopo le modifiche:'))
-    || el('p', {}, 'I numeri del confronto non sono disponibili.');
+  const senzaConfronto = () => (prima && numeriMisura(prima, d.punteggioPrima?.penalita, t('primadopo.numeriPrima')))
+    || (dopo && numeriMisura(dopo, d.punteggioDopo?.penalita, t('primadopo.numeriDopo')))
+    || el('p', {}, t('primadopo.nonDisponibili'));
   const liberati = (sessione.voci ?? [])
     .filter((v) => v.esito === 'fatto' && numerico(v.dettaglio?.liberati_byte))
     .reduce((t, v) => t + v.dettaglio.liberati_byte, 0);
 
   return el('section', { class: 'schermata prima-dopo' },
-    el('h1', {}, 'Prima e dopo'),
+    el('h1', {}, t('primadopo.titolo')),
     blocchiPunteggio(d.punteggioPrima?.punteggio, d.punteggioDopo?.punteggio),
-    el('p', { class: 'sotto-punteggio' }, 'Punteggio su 100. Ecco i numeri da cui nasce:'),
+    el('p', { class: 'sotto-punteggio' }, t('primadopo.sottoPunteggio')),
     righe.length ? barreConfronto(righe) : senzaConfronto(),
-    liberati > 0 ? el('p', {}, `Spazio liberato: ${byte(liberati)}.`) : null,
-    sessione.misura_dopo_attesa === true ? el('p', { class: 'nota-riavvio' }, 'Il tempo di avvio si confronta dopo il prossimo riavvio.') : null,
+    liberati > 0 ? el('p', {}, t('primadopo.liberato', { dimensione: byte(liberati) })) : null,
+    sessione.misura_dopo_attesa === true ? el('p', { class: 'nota-riavvio' }, t('primadopo.notaRiavvio')) : null,
     fallite.length
       ? el('div', { class: 'fallite' },
-        el('p', {}, 'Queste modifiche non sono riuscite:'),
+        el('p', {}, t('primadopo.fallite')),
         el('ul', {}, fallite.map((v) => el('li', {}, v.titolo ?? v.id_azione, v.errore ? `: ${v.errore}` : ''))))
       : null,
     fermate.length
       ? el('div', { class: 'fermate' },
-        el('p', {}, "Non sono partite perche' hai premuto Ferma:"),
+        el('p', {}, t('primadopo.fermate')),
         el('ul', {}, fermate.map((v) => el('li', {}, v.titolo ?? v.id_azione))))
       : null,
     sessione.punto_ripristino === false && sessione.punto_ripristino_motivo
-      ? el('p', { class: 'nota' }, `Il punto di ripristino non e' stato creato: ${sessione.punto_ripristino_motivo}`)
+      ? el('p', { class: 'nota' }, t('primadopo.puntoRipristino', { motivo: sessione.punto_ripristino_motivo }))
       : null,
     riquadroAvvisi(d.avvisiApplica),
-    el('div', { class: 'azioni' }, bottone('Vedi il report', () => vaiA(ctx, 'report'))));
+    el('div', { class: 'azioni' }, bottone(t('primadopo.vediReport'), () => vaiA(ctx, 'report'))));
 }
 
 // ---------------------------------------------------------------- report ----------------------------------------
@@ -675,19 +711,19 @@ export function pannelloReport(html, avvisi = []) {
   }
 
   return el('div', { class: 'pannello-report' },
-    el('p', {}, 'Il report e\' pronto: lo puoi aprire, stampare o conservare.'),
+    el('p', {}, t('report.pronto')),
     el('p', { class: 'percorso' }, html),
     el('div', { class: 'azioni' },
-      bottone('Apri il report', () => prova(async () => { await apriPercorso(html); return false; })),
-      bottone('Salva una copia...', () => prova(async () => {
+      bottone(t('report.apri'), () => prova(async () => { await apriPercorso(html); return false; })),
+      bottone(t('report.salvaCopia'), () => prova(async () => {
         const destinazione = await scegliDestinazione({
           defaultPath: nomeFile(html),
-          filters: [{ name: 'Report', extensions: ['html'] }],
+          filters: [{ name: t('report.filtro'), extensions: ['html'] }],
         });
         if (!destinazione) return false;
         await salvaCopia(html, destinazione);
         return true;
-      }, 'Copia salvata.'), { class: 'secondario' })),
+      }, t('report.copiaSalvata')), { class: 'secondario' })),
     riquadroAvvisi(avvisi),
     esito);
 }
@@ -695,7 +731,7 @@ export function pannelloReport(html, avvisi = []) {
 function schermataReport(ctx) {
   const d = ctx.dati;
   const corpo = el('div', {});
-  const sezione = el('section', { class: 'schermata report' }, el('h1', {}, 'Il report'), corpo);
+  const sezione = el('section', { class: 'schermata report' }, el('h1', {}, t('report.titolo')), corpo);
 
   function disegna() {
     sostituisci(corpo, pannelloReport(d.report.html, d.avvisiReport));
@@ -703,15 +739,15 @@ function schermataReport(ctx) {
 
   async function carica() {
     if (!d.sessione?.id) {
-      sostituisci(corpo, riquadroErrore('Nessuna sessione da raccontare nel report.'));
+      sostituisci(corpo, riquadroErrore(t('report.nessunaSessione')));
       return;
     }
-    sostituisci(corpo, attesa('Preparo il report...'));
+    sostituisci(corpo, attesa(t('report.preparo')));
     // Il report chiede l'UAC: una richiesta alla volta, con ogni bottone spento.
     const r = await mentreOccupato(chiedi({ tipo: 'report', sessione: d.sessione.id, cliente: '' }));
     if (!ancoraSu(ctx, 'report')) return;
     if (!r.ok || !r.dati?.html) {
-      sostituisci(corpo, riquadroErrore(r.ok ? 'Il report non e\' stato creato.' : r.errori), bottone('Riprova', carica));
+      sostituisci(corpo, riquadroErrore(r.ok ? t('report.nonCreato') : r.errori), bottone(t('comune.riprova'), carica));
       return;
     }
     d.report = r.dati;
