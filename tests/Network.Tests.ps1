@@ -760,4 +760,111 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
         $decisione.decisione | Should -Be 'segnala'
         $decisione.motivo | Should -BeLike '*non trovata*'
     }
+
+    It 'operazioni di ripristino: rotte predefinite rimosse prima dell indirizzo con gateway' {
+        $ops = @(Get-CCNetOperazioniRipristinoIp -Fotografia (Get-TestFoto))
+        $tipi = @($ops | ForEach-Object { $_.tipo })
+        $tipi | Should -Contain 'rimuovi-rotte'
+        $iRotte = [array]::IndexOf($tipi, 'rimuovi-rotte')
+        $iInd = [array]::IndexOf($tipi, 'indirizzo')
+        $iRotte | Should -BeLessThan $iInd
+        $ops[$iRotte].destinazione | Should -Be '0.0.0.0/0'
+        $ops[$iRotte].indice | Should -Be 7
+    }
+
+    It 'caso DefaultGateway gia presente: la riapplicazione riesce dopo la rimozione delle rotte' {
+        # Simula il difetto del 2026-12-10: nello stack in funzione la rotta
+        # predefinita esiste ancora e New-NetIPAddress -DefaultGateway
+        # fallisce con "Instance DefaultGateway already exists" finche' la
+        # rotta non viene rimossa.
+        $script:RottaPresente = $true
+        $script:IndirizzoOk = $false
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo {
+            param($Operazione)
+            switch ([string]$Operazione.tipo) {
+                'rimuovi-rotte' { $script:RottaPresente = $false }
+                'indirizzo' {
+                    if ([string]$Operazione.gateway -and $script:RottaPresente) { throw 'Instance DefaultGateway already exists' }
+                    $script:IndirizzoOk = $true
+                }
+            }
+            $script:OpsEseguite += $Operazione
+        }
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
+            if ($script:IndirizzoOk) { New-TestDatiIp -Stato 'manuale' } else { New-TestDatiIp -Stato 'dopo-reset' }
+        }
+        $dettaglio = Restore-CCNetFotografiaIp -Fotografia (Get-TestFoto) -Forza -TentativiVerifica 1 -PausaVerifica 0
+        $script:IndirizzoOk | Should -BeTrue
+        $dettaglio.messaggio | Should -BeLike '*192.168.1.50 riapplicato e verificato*192.168.1.1*'
+    }
+
+    It 'verifica: gateway e DNS presenti ma indirizzo assente, verifica fallita' {
+        # Fotografia degradata (presa dopo che un reset precedente aveva
+        # gia' tolto l'indirizzo): gateway e DNS ci sono, l'indirizzo no.
+        $dati = New-TestDatiIp -Stato 'apipa'
+        $dati.rotte4 = @($dati.rotte4) + [pscustomobject]@{ InterfaceIndex = 7; NextHop = '192.168.1.1' }
+        $foto = ConvertTo-CCNetFotografiaIp -Dati $dati
+        $manuali = @(Get-CCNetSchedeManuali -Fotografia $foto)
+        $manuali.Count | Should -Be 1
+        @($manuali[0].indirizzi4).Count | Should -Be 0
+        $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $foto -Dati $dati)
+        $mancanti | Should -Contain "scheda 'Ethernet': indirizzo IPv4 assente (gateway senza indirizzo)"
+    }
+
+    It 'fotografia degradata: mai verificata senza indirizzo, errore onesto' {
+        $dati = New-TestDatiIp -Stato 'apipa'
+        $dati.rotte4 = @($dati.rotte4) + [pscustomobject]@{ InterfaceIndex = 7; NextHop = '192.168.1.1' }
+        $foto = ConvertTo-CCNetFotografiaIp -Dati $dati
+        Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi { $dati }
+        Mock -ModuleName VMClearCheck Invoke-CCNetRipristinoSingolo { param($Operazione) $script:OpsEseguite += $Operazione }
+        $errore = $null
+        try { Restore-CCNetFotografiaIp -Fotografia $foto -Forza -TentativiVerifica 1 -PausaVerifica 0 } catch { $errore = $_.Exception.Message }
+        $errore | Should -BeLike '*reimpostare a mano*indirizzo IPv4 assente*'
+        $errore | Should -Not -BeLike '*riapplicata e verificata*'
+    }
+
+    It 'fusione fotografie: l indirizzo della prima fotografia non si perde' {
+        $datiDegradati = New-TestDatiIp -Stato 'apipa'
+        $datiDegradati.rotte4 = @($datiDegradati.rotte4) + [pscustomobject]@{ InterfaceIndex = 7; NextHop = '192.168.1.1' }
+        $fotoDegradata = ConvertTo-CCNetFotografiaIp -Dati $datiDegradati
+        $fusa = Merge-CCNetFotografieIp -Fotografie @((Get-TestFoto), $fotoDegradata)
+        $manuali = @(Get-CCNetSchedeManuali -Fotografia $fusa)
+        $manuali.Count | Should -Be 1
+        $manuali[0].indirizzi4[0].ip | Should -Be '192.168.1.50'
+        $manuali[0].dhcp4 | Should -BeFalse
+        $manuali[0].gateway4 | Should -Contain '192.168.1.1'
+        $ops = @(Get-CCNetOperazioniRipristinoIp -Fotografia $fusa)
+        @($ops | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
+    }
+}
+
+Describe 'Test-CCNetOperazionePropria' {
+    BeforeAll {
+        $script:MotoreProprio = 'C:\ProgramData\VM ClearCheck\motore\clearcheck.ps1'
+        $script:ArgPropria = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\VM ClearCheck\motore\clearcheck.ps1" -Comando misura-dopo'
+    }
+
+    It 'riconosce l operazione MisuraDopo di VM ClearCheck' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeTrue
+    }
+
+    It 'un imitazione con lo stesso nome ma script diverso resta segnalata' {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\Users\Public\clearcheck.ps1" -Comando misura-dopo'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+    }
+
+    It 'nome o percorso diversi non sono esclusi' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'AltraOperazione' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+        Test-CCNetOperazionePropria -TaskPath '\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+    }
+
+    It 'maiuscole e barre diverse non ingannano il confronto' {
+        $arg = '-File "c:/programdata/vm clearcheck/motore/CLEARCHECK.PS1" -Comando misura-dopo'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeTrue
+    }
+
+    It 'senza -File o senza percorso motore non esclude' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments '-Comando misura-dopo' -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore '' | Should -BeFalse
+    }
 }

@@ -671,6 +671,28 @@ function Test-CCNetWinsock {
     catch { Write-Verbose 'NRPT non disponibile' }
 }
 
+function Test-CCNetOperazionePropria {
+    # True solo per l'operazione MisuraDopo di VM ClearCheck stessa: percorso e
+    # nome esatti E script -File uguale al clearcheck.ps1 di questo motore.
+    # Un'imitazione con lo stesso nome ma script diverso resta segnalata.
+    param(
+        [string]$TaskPath,
+        [string]$TaskName,
+        [string]$Arguments,
+        [string]$PercorsoMotore
+    )
+    if ($TaskPath -ne '\VM ClearCheck\' -or $TaskName -ne 'MisuraDopo') { return $false }
+    if (-not $Arguments -or -not $PercorsoMotore) { return $false }
+    $m = [regex]::Match($Arguments, '(?i)-File\s+"([^"]+)"|-File\s+(\S+)')
+    if (-not $m.Success) { return $false }
+    $script = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+    $norm = {
+        param([string]$p)
+        ([Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"')) -replace '/', '\').ToLowerInvariant()
+    }
+    (& $norm $script) -eq (& $norm $PercorsoMotore)
+}
+
 function Test-CCNetAvvioSospetto {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = 'Registro e dirottamenti'
@@ -711,6 +733,7 @@ function Test-CCNetAvvioSospetto {
 
     try {
         $attivita = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -ne 'Disabled' })
+        $percorsoMotore = Join-Path (Split-Path $PSScriptRoot -Parent) 'clearcheck.ps1'
         $tsos = @()
         $ttutte = @()
         foreach ($task in $attivita) {
@@ -718,6 +741,7 @@ function Test-CCNetAvvioSospetto {
                 if (-not $az.Execute) { continue }
                 $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $($az.Arguments)"
                 $ttutte += $linea
+                if (Test-CCNetOperazionePropria -TaskPath ([string]$task.TaskPath) -TaskName ([string]$task.TaskName) -Arguments ([string]$az.Arguments) -PercorsoMotore $percorsoMotore) { continue }
                 if ($linea -match $rx) { $tsos += $linea }
             }
         }
@@ -1515,6 +1539,70 @@ function Get-CCNetSchedeManuali {
     @(@($Fotografia.schede) | Where-Object { $null -ne $_ -and [bool]$_.manuale })
 }
 
+# Fusione pura di piu' fotografie della stessa sessione: quando due reset si
+# susseguono (Winsock poi TCP/IP), la fotografia del secondo puo' essere
+# degradata se la riapplicazione del primo e' fallita (indirizzo gia' tolto,
+# restano gateway e DNS). La verifica post-riavvio deve usare l'unione dei
+# valori fotografati, mai l'ultima fotografia da sola: un indirizzo presente
+# in una fotografia precedente non deve andare perso (difetto del
+# 2026-12-10). Per scheda (indice): unione di indirizzi, gateway e DNS;
+# DHCP considerato disattivato se una fotografia lo dichiara tale con valori
+# manuali da proteggere.
+function Merge-CCNetFotografieIp {
+    param([Parameter(Mandatory)][AllowEmptyCollection()]$Fotografie)
+    $perIndice = [ordered]@{}
+    foreach ($foto in @($Fotografie)) {
+        if ($null -eq $foto) { continue }
+        foreach ($s in @($foto.schede)) {
+            if ($null -eq $s) { continue }
+            $indice = [int]$s.indice
+            # Chiave stringa: con chiave intera l'OrderedDictionary
+            # indicizza per posizione, non per chiave.
+            $chiave = [string]$indice
+            if (-not $perIndice.Contains($chiave)) {
+                $perIndice[$chiave] = [ordered]@{
+                    nome = [string]$s.nome; indice = $indice; guid = [string]$s.guid; attiva = [bool]$s.attiva
+                    dhcp4 = $true; dhcp6 = $true
+                    indirizzi4 = @(); indirizzi6 = @()
+                    gateway4 = @(); gateway6 = @()
+                    dns4 = @(); dns6 = @()
+                    dns_manuale4 = $false; dns_manuale6 = $false
+                    manuale = $false
+                }
+            }
+            $m = $perIndice[$chiave]
+            $m.nome = [string]$s.nome
+            $m.guid = [string]$s.guid
+            $m.attiva = [bool]$s.attiva
+            foreach ($ind in @($s.indirizzi4)) {
+                if (@($m.indirizzi4 | Where-Object { [string]$_.ip -eq [string]$ind.ip -and [int]$_.prefisso -eq [int]$ind.prefisso }).Count -eq 0) {
+                    $m.indirizzi4 += [pscustomobject][ordered]@{ ip = [string]$ind.ip; prefisso = [int]$ind.prefisso }
+                }
+            }
+            foreach ($ind in @($s.indirizzi6)) {
+                if (@($m.indirizzi6 | Where-Object { [string]$_.ip -eq [string]$ind.ip -and [int]$_.prefisso -eq [int]$ind.prefisso }).Count -eq 0) {
+                    $m.indirizzi6 += [pscustomobject][ordered]@{ ip = [string]$ind.ip; prefisso = [int]$ind.prefisso }
+                }
+            }
+            foreach ($g in @($s.gateway4)) { if ($m.gateway4 -notcontains [string]$g) { $m.gateway4 += [string]$g } }
+            foreach ($g in @($s.gateway6)) { if ($m.gateway6 -notcontains [string]$g) { $m.gateway6 += [string]$g } }
+            foreach ($d in @($s.dns4)) { if ($m.dns4 -notcontains [string]$d) { $m.dns4 += [string]$d } }
+            foreach ($d in @($s.dns6)) { if ($m.dns6 -notcontains [string]$d) { $m.dns6 += [string]$d } }
+            if ([bool]$s.dns_manuale4) { $m.dns_manuale4 = $true }
+            if ([bool]$s.dns_manuale6) { $m.dns_manuale6 = $true }
+            if (-not [bool]$s.dhcp4 -and (@($s.indirizzi4).Count -or @($s.gateway4).Count -or [bool]$s.dns_manuale4)) { $m.dhcp4 = $false }
+            if (-not [bool]$s.dhcp6 -and (@($s.indirizzi6).Count -or @($s.gateway6).Count -or [bool]$s.dns_manuale6)) { $m.dhcp6 = $false }
+        }
+    }
+    $schede = @()
+    foreach ($chiave in @($perIndice.Keys)) {
+        $m = $perIndice[$chiave]
+        $m.manuale = ($m.indirizzi4.Count -gt 0 -or $m.indirizzi6.Count -gt 0 -or $m.dns_manuale4 -or $m.dns_manuale6)
+        $schede += [pscustomobject]$m
+    }
+    [pscustomobject][ordered]@{ schede = @($schede) }
+}
+
 # I valori manuali di una scheda in una riga, per messaggi ed errori onesti.
 function Format-CCNetValoriManuali {
     param([Parameter(Mandatory)]$Scheda)
@@ -1545,6 +1633,15 @@ function Get-CCNetOperazioniRipristinoIp {
             $ops += [pscustomobject][ordered]@{ tipo = 'dhcp-off'; indice = $indice; famiglia = 'IPv4' }
             $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-indirizzi'; indice = $indice; famiglia = 'IPv4' }
             $gw = @($s.gateway4)
+            # Prima di riscrivere indirizzo+gateway vanno tolte le rotte
+            # predefinite gia' presenti sulla scheda: New-NetIPAddress
+            # -DefaultGateway fallisce con "Instance DefaultGateway already
+            # exists" se la rotta in funzione esiste ancora (difetto trovato
+            # sul campo il 2026-12-10: riapplicazione dopo il reset Winsock
+            # fallita, indirizzo perso).
+            if ($gw.Count -and @($s.indirizzi4).Count) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-rotte'; indice = $indice; famiglia = 'IPv4'; destinazione = '0.0.0.0/0' }
+            }
             $primo = $true
             foreach ($ind in @($s.indirizzi4)) {
                 $op = [ordered]@{ tipo = 'indirizzo'; indice = $indice; famiglia = 'IPv4'; ip = [string]$ind.ip; prefisso = [int]$ind.prefisso; gateway = '' }
@@ -1560,6 +1657,9 @@ function Get-CCNetOperazioniRipristinoIp {
             $ops += [pscustomobject][ordered]@{ tipo = 'dhcp-off'; indice = $indice; famiglia = 'IPv6' }
             $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-indirizzi'; indice = $indice; famiglia = 'IPv6' }
             $gw = @($s.gateway6)
+            if ($gw.Count -and @($s.indirizzi6).Count) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-rotte'; indice = $indice; famiglia = 'IPv6'; destinazione = '::/0' }
+            }
             $primo = $true
             foreach ($ind in @($s.indirizzi6)) {
                 $op = [ordered]@{ tipo = 'indirizzo'; indice = $indice; famiglia = 'IPv6'; ip = [string]$ind.ip; prefisso = [int]$ind.prefisso; gateway = '' }
@@ -1598,6 +1698,21 @@ function Test-CCNetFotografiaRipristinata {
                 $trovato = @($Dati.rotte4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
                 if (-not $trovato) { $mancanti += "scheda '$($s.nome)': gateway $g assente" }
             }
+            # Gateway atteso ma nessun indirizzo nella fotografia: la
+            # fotografia e' stata presa dopo che un reset precedente aveva
+            # gia' tolto l'indirizzo (difetto del 2026-12-10: verifica
+            # superata con soli gateway e DNS, indirizzo perso in silenzio).
+            # Un gateway senza indirizzo non e' una configurazione
+            # ripristinata: serve almeno un IPv4 valido sulla scheda.
+            if (@($s.gateway4).Count -and @($s.indirizzi4).Count -eq 0) {
+                $validi = @($Dati.indirizzi4 | Where-Object {
+                    [int]$_.InterfaceIndex -eq $indice -and
+                    [string]$_.IPAddress -notlike '169.254.*' -and
+                    [string]$_.IPAddress -ne '0.0.0.0' -and
+                    [string]$_.IPAddress
+                })
+                if ($validi.Count -eq 0) { $mancanti += "scheda '$($s.nome)': indirizzo IPv4 assente (gateway senza indirizzo)" }
+            }
         }
         if (-not [bool]$s.dhcp6) {
             $if6 = @($Dati.interfacce6 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
@@ -1609,6 +1724,15 @@ function Test-CCNetFotografiaRipristinata {
             foreach ($g in @($s.gateway6)) {
                 $trovato = @($Dati.rotte6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
                 if (-not $trovato) { $mancanti += "scheda '$($s.nome)': gateway $g assente" }
+            }
+            if (@($s.gateway6).Count -and @($s.indirizzi6).Count -eq 0) {
+                $globali = @($Dati.indirizzi6 | Where-Object {
+                    [int]$_.InterfaceIndex -eq $indice -and
+                    [string]$_.IPAddress -notlike 'fe80:*' -and
+                    [string]$_.IPAddress -ne '::1' -and
+                    [string]$_.IPAddress
+                })
+                if ($globali.Count -eq 0) { $mancanti += "scheda '$($s.nome)': indirizzo IPv6 assente (gateway senza indirizzo)" }
             }
         }
         $dnsAttesi = @()
@@ -1660,6 +1784,16 @@ function Invoke-CCNetRipristinoSingolo {
             $arg = @{ InterfaceIndex = $indice; IPAddress = [string]$Operazione.ip; PrefixLength = [int]$Operazione.prefisso; ErrorAction = 'Stop' }
             if ([string]$Operazione.gateway) { $arg.DefaultGateway = [string]$Operazione.gateway }
             $null = New-NetIPAddress @arg
+        }
+        'rimuovi-rotte' {
+            # Fa spazio alla riscrittura di indirizzo+gateway: toglie le
+            # rotte predefinite esistenti sulla scheda. L'assenza e' normale
+            # (dopo un riavvio non ce ne sono) e un'eventuale rimozione
+            # fallita non blocca qui: decide la verifica finale.
+            $esistenti = @(Get-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -ErrorAction SilentlyContinue)
+            foreach ($r in $esistenti) {
+                Remove-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -NextHop ([string]$r.NextHop) -Confirm:$false -ErrorAction SilentlyContinue
+            }
         }
         'rotta' {
             # Come per l'indirizzo: riscrittura vera, mai "gia' presente".

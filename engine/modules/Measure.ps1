@@ -478,14 +478,17 @@ function Set-CCMisuraDopo {
     Save-CCSession -Sessione $Sessione
 }
 
-# Fotografia da ricontrollare dopo il riavvio: quella dell'ultima azione di
-# reset di rete applicata (riuscita o finita in errore: anche in quel caso il
-# ripristino immediato potrebbe non sopravvivere al riavvio) e non annullata,
-# se contiene schede manuali.
+# Fotografia da ricontrollare dopo il riavvio: la fusione delle fotografie
+# di tutte le azioni di reset di rete applicate (riuscite o finite in errore:
+# anche in quel caso il ripristino immediato potrebbe non sopravvivere al
+# riavvio) e non annullate, se contengono schede manuali. La fusione evita
+# che la fotografia degradata di un reset successivo (indirizzo gia' tolto
+# da una riapplicazione fallita) faccia perdere l'indirizzo fotografato dal
+# reset precedente (difetto del 2026-12-10).
 function Get-CCFotografiaVerificaIp {
     param($Sessione)
     if ($null -eq $Sessione) { return $null }
-    $foto = $null
+    $fotografie = @()
     foreach ($v in @($Sessione.voci)) {
         if ($null -eq $v) { continue }
         if ([string]$v.tipo -ne 'rete-reset') { continue }
@@ -495,9 +498,10 @@ function Get-CCFotografiaVerificaIp {
         if ($null -eq $stato) { continue }
         $ip = Get-CCProprieta $stato 'ip'
         if ($null -eq $ip) { continue }
-        if (@(Get-CCNetSchedeManuali -Fotografia $ip).Count -gt 0) { $foto = $ip }
+        if (@(Get-CCNetSchedeManuali -Fotografia $ip).Count -gt 0) { $fotografie += $ip }
     }
-    $foto
+    if ($fotografie.Count -eq 0) { return $null }
+    Merge-CCNetFotografieIp -Fotografie $fotografie
 }
 
 # La verifica post-riavvio e' in attesa finche' la sessione non ha un esito
