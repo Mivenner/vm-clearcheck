@@ -837,3 +837,34 @@ Describe 'Fotografia indirizzi manuali (reset TCP/IP)' {
         @($ops | Where-Object { $_.tipo -eq 'indirizzo' }).Count | Should -Be 1
     }
 }
+
+Describe 'Test-CCNetOperazionePropria' {
+    BeforeAll {
+        $script:MotoreProprio = 'C:\ProgramData\VM ClearCheck\motore\clearcheck.ps1'
+        $script:ArgPropria = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\VM ClearCheck\motore\clearcheck.ps1" -Comando misura-dopo'
+    }
+
+    It 'riconosce l operazione MisuraDopo di VM ClearCheck' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeTrue
+    }
+
+    It 'un imitazione con lo stesso nome ma script diverso resta segnalata' {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\Users\Public\clearcheck.ps1" -Comando misura-dopo'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+    }
+
+    It 'nome o percorso diversi non sono esclusi' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'AltraOperazione' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+        Test-CCNetOperazionePropria -TaskPath '\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+    }
+
+    It 'maiuscole e barre diverse non ingannano il confronto' {
+        $arg = '-File "c:/programdata/vm clearcheck/motore/CLEARCHECK.PS1" -Comando misura-dopo'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeTrue
+    }
+
+    It 'senza -File o senza percorso motore non esclude' {
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments '-Comando misura-dopo' -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore '' | Should -BeFalse
+    }
+}

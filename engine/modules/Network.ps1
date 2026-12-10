@@ -671,6 +671,28 @@ function Test-CCNetWinsock {
     catch { Write-Verbose 'NRPT non disponibile' }
 }
 
+function Test-CCNetOperazionePropria {
+    # True solo per l'operazione MisuraDopo di VM ClearCheck stessa: percorso e
+    # nome esatti E script -File uguale al clearcheck.ps1 di questo motore.
+    # Un'imitazione con lo stesso nome ma script diverso resta segnalata.
+    param(
+        [string]$TaskPath,
+        [string]$TaskName,
+        [string]$Arguments,
+        [string]$PercorsoMotore
+    )
+    if ($TaskPath -ne '\VM ClearCheck\' -or $TaskName -ne 'MisuraDopo') { return $false }
+    if (-not $Arguments -or -not $PercorsoMotore) { return $false }
+    $m = [regex]::Match($Arguments, '(?i)-File\s+"([^"]+)"|-File\s+(\S+)')
+    if (-not $m.Success) { return $false }
+    $script = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+    $norm = {
+        param([string]$p)
+        ([Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"')) -replace '/', '\').ToLowerInvariant()
+    }
+    (& $norm $script) -eq (& $norm $PercorsoMotore)
+}
+
 function Test-CCNetAvvioSospetto {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = 'Registro e dirottamenti'
@@ -711,6 +733,7 @@ function Test-CCNetAvvioSospetto {
 
     try {
         $attivita = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -ne 'Disabled' })
+        $percorsoMotore = Join-Path (Split-Path $PSScriptRoot -Parent) 'clearcheck.ps1'
         $tsos = @()
         $ttutte = @()
         foreach ($task in $attivita) {
@@ -718,6 +741,7 @@ function Test-CCNetAvvioSospetto {
                 if (-not $az.Execute) { continue }
                 $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $($az.Arguments)"
                 $ttutte += $linea
+                if (Test-CCNetOperazionePropria -TaskPath ([string]$task.TaskPath) -TaskName ([string]$task.TaskName) -Arguments ([string]$az.Arguments) -PercorsoMotore $percorsoMotore) { continue }
                 if ($linea -match $rx) { $tsos += $linea }
             }
         }
