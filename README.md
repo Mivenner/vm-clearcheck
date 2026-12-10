@@ -1,12 +1,94 @@
 # VM ClearCheck
 
-Ottimizzazione guidata dei PC Windows - vm technology.
+Ottimizzazione guidata dei PC Windows — VM Technology.
 
-## Cos'e'
+**Sito:** <https://mivenner.github.io/vm-clearcheck-sito/> · **Scarica:** [ultima versione stabile](https://github.com/Mivenner/vm-clearcheck/releases/latest) · **Licenza:** MIT
 
 VM ClearCheck guarda come va il PC (avvio, memoria, spazio, programmi che partono da soli, rete), propone un piano di
 interventi sicuri, li applica solo dopo conferma e permette di tornare indietro. Alla fine produce un report (HTML e JSON)
 con il punteggio prima e dopo, quello che e' stato fatto e come annullarlo.
+
+Pensata per chi assiste PC di casa e di clienti: un percorso guidato per i non esperti e una home tecnico con i dati
+in tabella per chi fa assistenza. Dalla versione 0.6.0 l'interfaccia, il motore e i rapporti sono **bilingui
+italiano/inglese**, con rilevamento automatico della lingua di Windows e selettore manuale.
+
+## Scarica
+
+- **Versione stabile (Latest):** la [0.5.6](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.5.6), promossa
+  dopo la prova completa su PC Windows vero, riavvio incluso. Dalla pagina della release scarichi l'installer
+  (`...-setup.exe`) o la versione portatile (`...-portatile.zip`, per la chiavetta).
+- **In prova:** la 0.6.0 bilingue e' in [pre-release](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.6.0):
+  sara' promossa a Latest solo dopo la prova completa su PC vero. Le pre-release non arrivano con l'aggiornamento
+  automatico: si installano a mano.
+- **Aggiornamenti:** l'app installata con licenza Casa o Tecnico controlla le nuove versioni solo quando premi
+  **Cerca aggiornamenti** (mai da sola), leggendo `latest.json` dalle release di questo repository.
+
+Gli eseguibili non sono ancora firmati con certificato Authenticode: Windows SmartScreen puo' mostrare un avviso
+all'avvio. La firma e' in preparazione (vedi [Code signing policy](#code-signing-policy)).
+
+## Livelli e prezzi
+
+| Livello | Per chi | Prezzo (IVA inclusa) |
+|---|---|---|
+| **Gratis** | Chiunque: percorso guidato, azioni sicure, report semplice | 0 € |
+| **Casa** | Persona di casa, 1–3 PC della famiglia: strumenti avanzati, senza scadenza | 29,90 € una tantum |
+| **Tecnico** | Tecnici e negozi: piano completo, rete avanzata, report col nome del tecnico, uso su PC di clienti senza limite | 59 €/anno |
+
+Con **VM Migration Suite** (migrazione completa da un PC all'altro): Casa 39,90 € una tantum per una migrazione,
+Tecnico 99 €/anno con migrazioni illimitate. **Bundle** ClearCheck + Migration Suite: 59,90 € (Casa) e 129 €/anno
+(Tecnico), con un unico file di licenza per entrambi i prodotti. Dettaglio delle funzioni per livello in
+[Livelli](#livelli); l'acquisto online sara' attivato sul [sito](https://mivenner.github.io/vm-clearcheck-sito/).
+
+## Requisiti
+
+- Windows 10 1809 o Windows 11, 64 bit (x64).
+- WebView2 (gia' presente in Windows 11 e nei Windows 10 aggiornati; se manca, l'installer lo scarica da Microsoft).
+- Diritti di amministratore solo quando servono: applicare e annullare le modifiche, creare il report, importare la
+  licenza. L'app parte senza privilegi e Windows chiede il permesso (UAC) al momento giusto.
+- Nessun dato esce dal PC: le uniche connessioni sono le prove di rete avviate dall'utente e il controllo
+  aggiornamenti su richiesta.
+
+## Sicurezza e metodo
+
+- **Punto di ripristino** di Windows creato prima della prima modifica (attesa massima 3 minuti; se non riesce, lo
+  dice e prosegue: l'annullamento dallo Storico resta valido).
+- **Stato salvato prima di toccare il sistema**: ogni azione reversibile registra lo stato di partenza; dallo
+  **Storico** si annulla la singola azione o l'intera sessione. Le azioni non annullabili (disinstallazioni,
+  pulizia file, azzeramenti di rete) sono mostrate prima, con il loro effetto, e richiedono conferma esplicita.
+- **Azzeramenti di rete con rete di sicurezza**: prima di un reset Winsock o TCP/IP l'app fotografa la
+  configurazione manuale (IP statico, gateway, DNS, proxy), dopo il reset la riapplica e la verifica, e al primo
+  accesso dopo il riavvio ricontrolla che l'indirizzo ci sia davvero. Se qualcosa non torna, dichiara l'errore in
+  chiaro con i valori da reinserire a mano.
+- **Nessuna promozione senza prova su PC vero**: una versione diventa Latest solo dopo una prova completa superata
+  su un PC Windows vero, riavvio incluso. Le versioni che non la superano restano Pre-release.
+- **Rapporti veritieri**: ogni sessione produce un rapporto con cosa e' stato fatto, cosa e' fallito e come
+  annullarlo. Dalla 0.6.0 il rapporto nomina le operazioni pianificate sospette (nome, percorso, eseguibile) invece
+  di limitarsi a contarle.
+
+## Case history
+
+Casi reali dalle prove su PC veri, ricostruiti dai rapporti dell'app:
+
+- **L'IP statico che spariva**: tre prove fallite (0.5.3→0.5.5) per tre cause diverse — riapplicazione saltata,
+  verifica che si fidava dello stato prima del riavvio, rotta predefinita gia' presente — corrette nella 0.5.6 e
+  verificate con la riprova decisiva superata.
+- **Il PC cliente compromesso**: una diagnosi che ha distinto, con prove, una compromissione preesistente da un
+  effetto dell'app (caso anonimizzato).
+- **Il falso allarme MisuraDopo**: l'app segnalava la propria operazione post-riavvio come sospetta; corretta
+  riconoscendola dal percorso del motore installato, cosi' un'imitazione resta segnalata.
+- **La scheda-energia validata** sul PC vero, con la fonte di verita' giusta per decidere se l'azione entra nel piano.
+
+Il racconto completo, con diagnosi e correzioni, e' nel documento
+[Case history di VM ClearCheck](https://mivenner.github.io/vm-clearcheck-sito/) sul sito del prodotto.
+
+## Gli altri strumenti VM Technology
+
+- **VM Migration Suite** — migrazione completa da un PC Windows all'altro (programmi, impostazioni, file), con
+  canale cifrato in rete locale e controllo delle versioni dei programmi.
+- Gli altri strumenti della famiglia `vm-*` (controlli di rete, salute del sistema, toolkit per server e
+  virtualizzazione) sono gratuiti e presentati sul [sito](https://mivenner.github.io/vm-clearcheck-sito/).
+
+## Cos'e' (in dettaglio)
 
 Questo repository contiene l'app (vedi [App](#app)) e il motore: una riga di comando PowerShell che risponde sempre con una busta JSON. Compatibile
 con Windows 10 1809 e Windows 11 (x64), Windows PowerShell 5.1 e PowerShell 7. Nessun dato esce dal PC: le uniche
@@ -19,13 +101,14 @@ L'app (Windows, 64 bit) e' l'interfaccia grafica del motore: chi la usa non vede
 
 ### Installazione
 
-L'installer si prende dalla build automatica:
+L'installer si scarica dalle [release](https://github.com/Mivenner/vm-clearcheck/releases):
 
-1. su GitHub apri **Actions**, workflow **App**, l'ultima esecuzione riuscita del ramo che ti interessa;
-2. in fondo alla pagina, in **Artifacts**, scarica `vm-clearcheck-installer` (uno zip con il file `...-setup.exe`);
-3. avvia il file `...-setup.exe` (servono i diritti di amministratore: l'installazione e' per tutti gli utenti del PC).
-   Il programma si installa in `C:\Program Files\VM ClearCheck\`, in italiano;
-4. se manca WebView2 (gia' presente in Windows 11 e nei Windows 10 aggiornati) l'installer lo scarica e lo installa: serve la rete.
+1. apri la [release Latest](https://github.com/Mivenner/vm-clearcheck/releases/latest) e scarica il file
+   `VM.ClearCheck_<versione>_x64-setup.exe` (oppure lo zip portatile, vedi sotto);
+2. avvia il file `...-setup.exe` (servono i diritti di amministratore: l'installazione e' per tutti gli utenti del PC).
+   Il programma si installa in `C:\Program Files\VM ClearCheck\`. Dalla 0.6.0 la lingua (italiano o inglese) segue
+   quella di Windows e si puo' cambiare nell'app;
+3. se manca WebView2 (gia' presente in Windows 11 e nei Windows 10 aggiornati) l'installer lo scarica e lo installa: serve la rete.
 
 La disinstallazione non cancella mai `%ProgramData%\VM ClearCheck\`: li' ci sono i backup per annullare le modifiche.
 
@@ -37,7 +120,7 @@ portatile lo copia anche sulla chiavetta; **Annulla** esce senza fare nulla.
 
 ### Versione portatile
 
-Per la chiavetta: dalla stessa pagina scarica `vm-clearcheck-portatile` (uno zip) ed estrailo in una cartella, anche su una chiavetta. Dentro ci sono
+Per la chiavetta: dalla stessa release scarica `vm-clearcheck-<versione>-portatile.zip` ed estrailo in una cartella, anche su una chiavetta. Dentro ci sono
 `vm-clearcheck.exe`, la cartella `motore\`, il file vuoto `portatile` e `LEGGIMI.txt`: devono restare insieme, nella stessa cartella.
 Senza `motore\` accanto l'app non funziona; senza il file `portatile` non lavora in modalita' portatile. I report si copiano anche
 in `dati\report\` accanto all'exe. Non cerca aggiornamenti.
@@ -157,8 +240,9 @@ barra. Come si emettono le licenze e' spiegato in [Licenze tecnico](#licenze-tec
 
 I rilasci li crea Mike da GitHub, mai a mano dalla riga di comando:
 
-1. porta `version` al numero del rilascio in **tutti e tre** i file: `app/src-tauri/Cargo.toml` (da qui l'app prende
-   la versione che mostra), `app/src-tauri/tauri.conf.json` e `app/package.json` (con `npm install` in `app/` si
+1. porta `version` al numero del rilascio in **tutti e sei** i punti: `app/package.json`,
+   `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml` (da qui l'app prende la versione che mostra),
+   `engine/core/Output.ps1`, `engine/VMClearCheck.psd1` e `app/package-lock.json` (con `npm install` in `app/` si
    aggiorna anche `app/package-lock.json`; `Cargo.lock` si aggiorna da solo alla prima build). Un test
    (`versione_uguale_in_tutti_i_file`) fallisce se non sono uguali. Poi fai il commit;
 2. in GitHub: Releases, **Draft a new release**, scrivi un tag nuovo `vX.Y.Z` (per esempio `v0.3.0`), spunta
@@ -184,8 +268,8 @@ creare rilasci ne' caricare file.
 Restano da fare, e dipendono da Mike:
 
 - la firma digitale dell'eseguibile (fino ad allora Windows SmartScreen puo' mostrare un avviso all'avvio);
-- le prove a mano su Windows (installazione, versione portatile, riapertura dopo il riavvio, aggiornamento,
-  estensione di C: con BitLocker attivo, SFC con un riavvio in attesa);
+- la prova completa su PC vero della 0.6.0 bilingue (in corso; la 0.5.6 ha gia' superato la sua riprova decisiva
+  ed e' la Latest) e alcune prove a mano residue (estensione di C: con BitLocker attivo, SFC con un riavvio in attesa);
 - il negozio: gli indirizzi `NEGOZIO_CASA` e `NEGOZIO_TECNICO` in `app/src-tauri/src/comandi.rs` sono vuoti, quindi
   i pulsanti di acquisto non compaiono.
 
@@ -216,7 +300,8 @@ L'app ha tre livelli di licenza: **Gratis**, **Casa** e **Tecnico**. Lo Storico 
 Le azioni lunghe (DISM, SFC, pulizia dei componenti) non compaiono mai nel percorso guidato. Nelle schermate del Tecnico
 hanno l'etichetta "Lunga: fino a un'ora".
 
-Prezzi e acquisto: in arrivo.
+Prezzi (IVA inclusa): Casa 29,90 € una tantum, Tecnico 59 €/anno. Bundle con VM Migration Suite: 59,90 € (Casa) e
+129 €/anno (Tecnico). L'acquisto online sara' attivato sul [sito](https://mivenner.github.io/vm-clearcheck-sito/).
 
 ## La riga di comando
 
