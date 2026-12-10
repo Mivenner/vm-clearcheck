@@ -234,6 +234,9 @@
   "misura.processoreDatato.dettagli": "Stima fatta dalla data del BIOS. Un PC di questa eta' puo' essere lento nei programmi recenti.",
   "misura.processoreDatato.messaggio": "Il processore ha circa {anni} anni ({nome}).",
   "misura.processoreDatato.titolo": "Processore datato",
+  "misura.reteDettagliNonTesti": "il campo 'rete.dettagli' deve contenere solo testi",
+  "misura.reteDettagliNonValido": "il campo 'rete.dettagli' contiene un testo non valido",
+  "misura.reteDettagliTroppi": "il campo 'rete.dettagli' ha troppi elementi",
   "misura.reteMancaCampo": "manca 'rete.{campo}'",
   "misura.reteNonOggetto": "il campo 'rete' non e' un oggetto",
   "misura.senzaData": "manca la data della misura",
@@ -494,6 +497,12 @@
   "rete.connettivita.uscita.nonRilevata": "IP pubblico non rilevato",
   "rete.connettivita.uscita.titolo": "Uscita su Internet",
   "rete.controlloNonCompletato.titolo": "Controllo non completato",
+  "rete.dettagli.altre": {
+    "altro": "+{n} altre righe",
+    "uno": "+{n} altra riga"
+  },
+  "rete.dettagli.avviso": "Avviso",
+  "rete.dettagli.critico": "Critico",
   "rete.dns.cache.azione": "Svuotare la cache DNS (azione dedicata)",
   "rete.dns.cache.messaggio": "la cache contiene siti noti puntati a indirizzi locali",
   "rete.dns.cache.titolo": "Cache DNS",

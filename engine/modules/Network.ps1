@@ -700,9 +700,15 @@ function Test-CCNetAvvioSospetto {
         foreach ($task in $attivita) {
             foreach ($az in @($task.Actions)) {
                 if (-not $az.Execute) { continue }
-                $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $($az.Arguments)"
+                # Il riconoscimento gira sulla riga intera; quella mostrata tronca gli
+                # argomenti (possono essere comandi codificati lunghissimi): percorso,
+                # nome ed eseguibile restano leggibili nel rapporto.
+                $argomenti = [string]$az.Arguments
+                $rigaIntera = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $argomenti"
+                if ($argomenti.Length -gt 120) { $argomenti = $argomenti.Substring(0, 117) + '...' }
+                $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $argomenti"
                 $ttutte += $linea
-                if ($linea -match $rx) { $tsos += $linea }
+                if ($rigaIntera -match $rx) { $tsos += $linea }
             }
         }
         if ($tsos.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.attivita.titolo') -Stato 'CRIT' -Msg (Get-CCTesto -Chiave 'rete.attivita.sospette' -Valori @{ n = $tsos.Count }) -Det ($tsos -join "`n") -Act (Get-CCTesto -Chiave 'rete.attivita.sospetteAzione') }
@@ -1122,13 +1128,48 @@ function Invoke-CCNetDiagnosi {
     ConvertTo-CCNetDiagnosi -Ctx $Ctx
 }
 
+# Righe di dettaglio della prova rapida per i controlli falliti (gravi e avvisi): il solo
+# conteggio non basta a capire dal rapporto quale controllo e' fallito e su cosa. Ogni
+# risultato porta la sua intestazione e le righe del suo Dettagli (per le operazioni
+# pianificate: percorso, nome ed eseguibile), con tetti che tengono la misura leggera.
+function ConvertTo-CCNetDettagliRapidi {
+    [CmdletBinding()]
+    param([AllowNull()]$Risultati)
+    $prefisso = '  ' + [char]0x00B7 + ' '
+    $righe = @()
+    $omesse = 0
+    foreach ($r in @($Risultati | Where-Object { $null -ne $_ -and $_.stato -in 'CRIT', 'WARN' })) {
+        $livello = Get-CCTesto -Chiave 'rete.dettagli.avviso'
+        if ($r.stato -eq 'CRIT') { $livello = Get-CCTesto -Chiave 'rete.dettagli.critico' }
+        $intestazione = "$livello - $($r.titolo): $($r.messaggio)"
+        if ($intestazione.Length -gt 200) { $intestazione = $intestazione.Substring(0, 197) + '...' }
+        $voci = @($intestazione)
+        $dettagli = @(([string]$r.dettagli -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        $mostrate = @($dettagli | Select-Object -First 10)
+        foreach ($d in $mostrate) {
+            $riga = $prefisso + $d
+            if ($riga.Length -gt 300) { $riga = $riga.Substring(0, 297) + '...' }
+            $voci += $riga
+        }
+        if ($dettagli.Count -gt $mostrate.Count) {
+            $voci += $prefisso + (Get-CCTesto -Chiave 'rete.dettagli.altre' -Valori @{ n = ($dettagli.Count - $mostrate.Count) })
+        }
+        foreach ($v in $voci) {
+            if ($righe.Count -lt 60) { $righe += $v } else { $omesse++ }
+        }
+    }
+    if ($omesse -gt 0) { $righe += $prefisso + (Get-CCTesto -Chiave 'rete.dettagli.altre' -Valori @{ n = $omesse }) }
+    $righe
+}
+
 function Invoke-CCNetQuick {
     [CmdletBinding()]
     param()
     $diag = Invoke-CCNetDiagnosi -Siti @($script:CCNetSitiPredefiniti[0], $script:CCNetSitiPredefiniti[1])
     [pscustomobject][ordered]@{
-        critici = @($diag.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
-        avvisi  = @($diag.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
+        critici  = @($diag.risultati | Where-Object { $_.stato -eq 'CRIT' }).Count
+        avvisi   = @($diag.risultati | Where-Object { $_.stato -eq 'WARN' }).Count
+        dettagli = @(ConvertTo-CCNetDettagliRapidi -Risultati $diag.risultati)
     }
 }
 

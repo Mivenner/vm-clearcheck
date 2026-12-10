@@ -334,8 +334,13 @@ function New-CCReport {
         $cr = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'critici')
         $av = [int](Get-CCNumero -Oggetto $reteDopo -Nome 'avvisi')
         $stRete = 'OK'; if ($cr -gt 0) { $stRete = 'CRIT' } elseif ($av -gt 0) { $stRete = 'WARN' }
+        # Quale controllo e' fallito e su cosa, non solo il conteggio: le righe
+        # della prova rapida nominano anche le operazioni pianificate sospette.
+        $detRete = ''
+        $dettagliRete = Get-CCProprieta $reteDopo 'dettagli'
+        if ($null -ne $dettagliRete) { $detRete = (@($dettagliRete) | ForEach-Object { [string]$_ }) -join "`n" }
         [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.rete.titolo') + '</h2>' + "`n")
-        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo (Get-CCTesto -Chiave 'report.rete.provaRapida') -Messaggio (Get-CCTesto -Chiave 'report.rete.messaggio' -Valori @{ critici = $cr; avvisi = $av })))
+        [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo (Get-CCTesto -Chiave 'report.rete.provaRapida') -Messaggio (Get-CCTesto -Chiave 'report.rete.messaggio' -Valori @{ critici = $cr; avvisi = $av }) -Dettagli $detRete))
     }
 
     # Dischi (solo nel report tecnico): una lettura fallita non ferma il report.

@@ -272,6 +272,28 @@ Describe 'Read-CCMisuraPrima' {
         $futura = New-TestTestoMisura -Cambia @{ data = (Get-Date).AddHours(1).ToString('yyyy-MM-ddTHH:mm:ss') }
         Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima $futura) | Should -BeNullOrEmpty
     }
+    It 'i dettagli di rete validi vengono conservati' {
+        $rete = [ordered]@{ critici = 1; avvisi = 0; dettagli = @('Critico - Operazioni pianificate: 2 operazioni con comandi sospetti', '\InetHealth: conhost.exe --headless powershell -e JABz...') }
+        $m = Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima (New-TestTestoMisura -Cambia @{ rete = $rete }))
+        @($m.rete.dettagli).Count | Should -Be 2
+        $m.rete.dettagli[1] | Should -Match 'InetHealth'
+    }
+    It 'una misura vecchia senza dettagli di rete resta accettata' {
+        $m = Read-CCMisuraPrima -Percorso (Write-TestMisuraPrima (New-TestTestoMisura))
+        @($m.rete.dettagli).Count | Should -Be 0
+    }
+    It 'rifiuta dettagli di rete non validi' {
+        $casi = @(
+            [ordered]@{ critici = 0; avvisi = 0; dettagli = @(1, 2) }
+            [ordered]@{ critici = 0; avvisi = 0; dettagli = @(1..101 | ForEach-Object { "riga $_" }) }
+            [ordered]@{ critici = 0; avvisi = 0; dettagli = @(('x' * 301)) }
+            [ordered]@{ critici = 0; avvisi = 0; dettagli = @('riga' + [char]1 + 'sporca') }
+        )
+        foreach ($rete in $casi) {
+            $f = Write-TestMisuraPrima (New-TestTestoMisura -Cambia @{ rete = $rete })
+            { Read-CCMisuraPrima -Percorso $f } | Should -Throw
+        }
+    }
     It 'il file non viene mai cambiato' {
         $f = Write-TestMisuraPrima (New-TestTestoMisura)
         $hash = (Get-FileHash -LiteralPath $f).Hash

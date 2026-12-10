@@ -234,6 +234,9 @@
   "misura.processoreDatato.dettagli": "Estimate based on the BIOS date. A PC of this age can be slow with recent programs.",
   "misura.processoreDatato.messaggio": "The processor is about {anni} years old ({nome}).",
   "misura.processoreDatato.titolo": "Dated processor",
+  "misura.reteDettagliNonTesti": "the 'rete.dettagli' field must contain text only",
+  "misura.reteDettagliNonValido": "the 'rete.dettagli' field contains invalid text",
+  "misura.reteDettagliTroppi": "the 'rete.dettagli' field has too many items",
   "misura.reteMancaCampo": "'rete.{campo}' is missing",
   "misura.reteNonOggetto": "the 'rete' field is not an object",
   "misura.senzaData": "the check date is missing",
@@ -494,6 +497,12 @@
   "rete.connettivita.uscita.nonRilevata": "Public IP not detected",
   "rete.connettivita.uscita.titolo": "Internet exit",
   "rete.controlloNonCompletato.titolo": "Check not completed",
+  "rete.dettagli.altre": {
+    "altro": "+{n} more lines",
+    "uno": "+{n} more line"
+  },
+  "rete.dettagli.avviso": "Warning",
+  "rete.dettagli.critico": "Critical",
   "rete.dns.cache.azione": "Clear the DNS cache (dedicated action)",
   "rete.dns.cache.messaggio": "the cache contains well-known sites pointing to local addresses",
   "rete.dns.cache.titolo": "DNS cache",

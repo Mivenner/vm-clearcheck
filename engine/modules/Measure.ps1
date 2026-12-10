@@ -91,7 +91,10 @@ function Get-CCMeasure {
         try {
             $q = Invoke-CCNetQuick
             if ($null -ne $q) {
-                $rete = [pscustomobject][ordered]@{ critici = [int](Get-CCNumero -Oggetto $q -Nome 'critici'); avvisi = [int](Get-CCNumero -Oggetto $q -Nome 'avvisi') }
+                $dettagliRete = @()
+                $pd = $q.PSObject.Properties['dettagli']
+                if ($null -ne $pd -and $null -ne $pd.Value) { $dettagliRete = @($pd.Value | ForEach-Object { [string]$_ }) }
+                $rete = [pscustomobject][ordered]@{ critici = [int](Get-CCNumero -Oggetto $q -Nome 'critici'); avvisi = [int](Get-CCNumero -Oggetto $q -Nome 'avvisi'); dettagli = $dettagliRete }
             }
         }
         catch { $rete = $null }
@@ -160,7 +163,8 @@ function ConvertTo-CCNumeroMisura {
 
 # La misura "prima" che l'app ha mostrato al cliente (applica -MisuraPrima). Il file e' scritto dall'app non elevata:
 # per il motore elevato sono dati non fidati. Si accetta solo un oggetto con la forma di Get-CCMeasure (data
-# 'yyyy-MM-ddTHH:mm:ss', campi numerici null o numeri entro i limiti, rete null o { critici, avvisi } interi) e se ne
+# 'yyyy-MM-ddTHH:mm:ss', campi numerici null o numeri entro i limiti, rete null o { critici, avvisi } interi
+# con dettagli facoltativi) e se ne
 # ricostruisce una misura nuova con quei soli campi. Una misura di oltre 2 ore fa (o nel futuro) non vale: $null,
 # e applica misura di nuovo. Qualunque altra cosa: throw con il motivo. Il file si legge e basta: mai scritto.
 function Read-CCMisuraPrima {
@@ -223,6 +227,21 @@ function ConvertFrom-CCMisuraPrima {
             if ($null -eq $pc) { throw (Get-CCTesto -Chiave 'misura.reteMancaCampo' -Valori @{ campo = $c }) }
             $valori[$c] = ConvertTo-CCNumeroMisura -Nome "rete.$c" -Valore $pc.Value -Massimo 1000 -Intero
         }
+        # Dettaglio dei controlli di rete falliti: facoltativo (misure vecchie
+        # senza), ma se c'e' deve essere un elenco breve di testi puliti. Il tetto
+        # segue quello della prova rapida (60 righe + la riga delle omesse).
+        $dettagli = @()
+        $pd = $pr.Value.PSObject.Properties['dettagli']
+        if ($null -ne $pd -and $null -ne $pd.Value) {
+            $voci = @($pd.Value)
+            if ($voci.Count -gt 100) { throw (Get-CCTesto -Chiave 'misura.reteDettagliTroppi') }
+            foreach ($v in $voci) {
+                if ($v -isnot [string]) { throw (Get-CCTesto -Chiave 'misura.reteDettagliNonTesti') }
+                if ($v.Length -gt 300 -or $v -match '[\x00-\x1f\x7f]') { throw (Get-CCTesto -Chiave 'misura.reteDettagliNonValido') }
+                $dettagli += $v
+            }
+        }
+        $valori['dettagli'] = $dettagli
         $rete = [pscustomobject]$valori
     }
     $pulita['rete'] = $rete

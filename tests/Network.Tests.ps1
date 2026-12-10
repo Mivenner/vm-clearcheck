@@ -106,6 +106,75 @@ Describe 'Invoke-CCNetDiagnosi rapida' {
         $q.critici | Should -BeOfType [int]
         $q.avvisi | Should -BeOfType [int]
         $q.critici | Should -BeGreaterOrEqual 0
+        foreach ($d in @($q.dettagli)) {
+            $d | Should -BeOfType [string]
+            $d.Length | Should -BeLessOrEqual 300
+        }
+        if (($q.critici + $q.avvisi) -gt 0) { @($q.dettagli).Count | Should -BeGreaterThan 0 }
+    }
+}
+
+Describe 'ConvertTo-CCNetDettagliRapidi' {
+    BeforeAll {
+        function New-TestRisultatoRete {
+            param([string]$Stato, [string]$Titolo, [string]$Messaggio, [string]$Dettagli = '')
+            New-CCResult -Categoria 'Registro' -Titolo $Titolo -Stato $Stato -Messaggio $Messaggio -Dettagli $Dettagli
+        }
+    }
+
+    It 'nomina le operazioni sospette sotto la loro intestazione' {
+        $r = New-TestRisultatoRete -Stato 'CRIT' -Titolo 'Operazioni pianificate' -Messaggio '2 operazioni con comandi sospetti' -Dettagli "\InetHealth: conhost.exe --headless powershell -e JABz...`n\exodusUpdate: C:\Users\Michele\AppData\Roaming\exodusUpdater\exodus.exe "
+        $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati @($r))
+        $righe.Count | Should -Be 3
+        $righe[0] | Should -Be 'Critico - Operazioni pianificate: 2 operazioni con comandi sospetti'
+        $righe[1] | Should -Match 'InetHealth: conhost\.exe'
+        $righe[2] | Should -Match 'exodusUpdate: C:\\Users\\Michele'
+        $righe[1].StartsWith('  ') | Should -BeTrue
+    }
+    It 'gli avvisi hanno la loro intestazione e gli altri stati restano fuori' {
+        $ris = @(
+            (New-TestRisultatoRete -Stato 'WARN' -Titolo 'Firewall' -Messaggio 'profilo spento'),
+            (New-TestRisultatoRete -Stato 'OK' -Titolo 'DNS' -Messaggio 'ok' -Dettagli 'dettaglio ok'),
+            (New-TestRisultatoRete -Stato 'INFO' -Titolo 'Avvio' -Messaggio 'info' -Dettagli 'dettaglio info')
+        )
+        $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati $ris)
+        $righe.Count | Should -Be 1
+        $righe[0] | Should -Be 'Avviso - Firewall: profilo spento'
+    }
+    It 'oltre 10 righe di dettaglio tronca e dichiara le altre' {
+        $det = ((1..13 | ForEach-Object { "operazione $_" }) -join "`n")
+        $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati @((New-TestRisultatoRete -Stato 'CRIT' -Titolo 'Operazioni pianificate' -Messaggio '13 operazioni con comandi sospetti' -Dettagli $det)))
+        $righe.Count | Should -Be 12
+        $righe[11] | Should -Match '\+3 altre righe$'
+        $det11 = ((1..11 | ForEach-Object { "operazione $_" }) -join "`n")
+        $righe11 = @(ConvertTo-CCNetDettagliRapidi -Risultati @((New-TestRisultatoRete -Stato 'CRIT' -Titolo 'Operazioni pianificate' -Messaggio '11 operazioni con comandi sospetti' -Dettagli $det11)))
+        $righe11[11] | Should -Match '\+1 altra riga$'
+    }
+    It 'le righe lunghissime vengono troncate a 300 caratteri' {
+        $lunga = '\Operazione: eseguibile.exe ' + ('A' * 500)
+        $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati @((New-TestRisultatoRete -Stato 'CRIT' -Titolo 'Operazioni pianificate' -Messaggio '1 operazioni con comandi sospetti' -Dettagli $lunga)))
+        $righe[1].Length | Should -Be 300
+        $righe[1] | Should -Match '\.\.\.$'
+    }
+    It 'il tetto complessivo ferma a 60 righe e dichiara le omesse' {
+        $ris = @()
+        foreach ($i in 1..8) {
+            $det = ((1..10 | ForEach-Object { "voce $_" }) -join "`n")
+            $ris += New-TestRisultatoRete -Stato 'CRIT' -Titolo "Controllo $i" -Messaggio 'fallito' -Dettagli $det
+        }
+        $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati $ris)
+        $righe.Count | Should -Be 61
+        $righe[60] | Should -Match '\+28 altre righe$'
+    }
+    It 'in inglese intestazioni e conteggio sono tradotti' {
+        try {
+            $null = Set-CCLingua -Codice 'en'
+            $det = ((1..11 | ForEach-Object { "task $_" }) -join "`n")
+            $righe = @(ConvertTo-CCNetDettagliRapidi -Risultati @((New-TestRisultatoRete -Stato 'CRIT' -Titolo 'Scheduled tasks' -Messaggio '11 tasks with suspicious commands' -Dettagli $det)))
+            $righe[0] | Should -Be 'Critical - Scheduled tasks: 11 tasks with suspicious commands'
+            $righe[11] | Should -Match '\+1 more line$'
+        }
+        finally { $null = Set-CCLingua -Codice 'it' }
     }
 }
 
