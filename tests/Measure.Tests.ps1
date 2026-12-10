@@ -525,6 +525,26 @@ Describe 'Verifica IP dopo il riavvio (sessione)' {
         Test-CCVerificaIpInAttesa -Sessione $inErrore | Should -BeTrue
     }
 
+    It 'fotografia di verifica: fusione dei reset, l indirizzo non si perde' {
+        # Winsock in errore con fotografia buona, poi reset-ip con
+        # fotografia degradata (indirizzo gia' tolto): la verifica
+        # post-riavvio deve usare la fusione, non l'ultima fotografia.
+        $s = New-TestSessioneReset
+        $fotoDegradata = New-TestFotoSessione
+        $fotoDegradata.schede[0].indirizzi4 = @()
+        $voceWinsock = [pscustomobject][ordered]@{
+            id_azione = 'rete-reset-winsock'; tipo = 'rete-reset'; esito = 'errore'; ripristinata = $false
+            stato_prima = [pscustomobject][ordered]@{ operazione = 'reset-winsock'; ip = (New-TestFotoSessione) }
+        }
+        $s.voci[0].stato_prima.ip = $fotoDegradata
+        $s.voci = @($voceWinsock, $s.voci[0])
+        $foto = Get-CCFotografiaVerificaIp -Sessione $s
+        $manuali = @(Get-CCNetSchedeManuali -Fotografia $foto)
+        $manuali.Count | Should -Be 1
+        $manuali[0].indirizzi4[0].ip | Should -Be '192.168.1.50'
+        Test-CCVerificaIpInAttesa -Sessione $s | Should -BeTrue
+    }
+
     It 'registra esito e messaggio e salva la sessione' {
         Mock -ModuleName VMClearCheck Save-CCSession { param($Sessione) $script:Salvate += $Sessione }
         Mock -ModuleName VMClearCheck Get-CCNetDatiIpGrezzi {
