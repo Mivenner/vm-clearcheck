@@ -190,15 +190,15 @@
     },
     "rete-reset-winhttp": {
       "titolo": "Reset the proxy for Windows services",
-      "spiegazione": "Removes the proxy (an intermediary for the connection) used by Windows services and Windows Update. Useful if it was set by a program you do not recognize."
+      "spiegazione": "Removes the proxy (an intermediary for the connection) used by Windows services and Windows Update. Useful if it was set by a program you do not recognize. The previous proxy can be restored."
     },
     "rete-reset-winsock": {
       "titolo": "Reset Winsock (requires a restart)",
-      "spiegazione": "Restores the catalog Windows uses for networking to its factory state, removing components added by other programs. Antivirus and VPN software may need to be reinstalled."
+      "spiegazione": "Resets the catalog Windows uses for networking to factory state, removing components added by other programs. Antivirus and VPN software may need to be reinstalled. Manually set network addresses are saved first, restored right after, and checked again at the first sign-in after the restart."
     },
     "rete-reset-ip": {
       "titolo": "Reset the TCP/IP configuration (requires a restart)",
-      "spiegazione": "Restores the way your computer communicates on the network to its factory configuration. Static IP addresses will need to be entered again."
+      "spiegazione": "Resets the way the computer talks on the network to factory settings. Manually set addresses (IP, gateway, DNS) are saved first, restored right after with verification, and checked again at the first sign-in after the restart; they can be reapplied from History."
     },
     "prestazioni-effetti-visivi-animazione-finestre": {
       "titolo": "Turn off window animations",

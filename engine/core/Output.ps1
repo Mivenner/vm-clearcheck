@@ -1,5 +1,5 @@
 # Unica fonte della versione del motore: il manifesto VMClearCheck.psd1 deve coincidere (c'e' un test).
-$script:CCVersione = '0.5.3'
+$script:CCVersione = '0.6.0'
 
 function Get-CCVersion {
     [CmdletBinding()]

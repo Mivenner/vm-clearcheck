@@ -835,6 +835,24 @@ describe('schermate tecnico', () => {
     await vi.waitFor(() => expect(schermo().querySelectorAll('select option')).toHaveLength(2));
     const opzioni = [...schermo().querySelectorAll('select option')].map((o) => o.value);
     expect(opzioni).toEqual(['20261205-102030-a1b2', '20261201-091500-c3d4']);
+    // Etichette leggibili: data e conteggio, mai gli id tecnici della descrizione.
+    const testi = [...schermo().querySelectorAll('select option')].map((o) => o.textContent);
+    expect(testi).toEqual([
+      '05/12/2026 10:20 · 3 modifiche fatte, 1 errore',
+      '01/12/2026 09:15 · 2 modifiche',
+    ]);
+    expect(schermo().querySelector('select').textContent).not.toContain('applica:');
+    // Dettaglio espandibile con i nomi leggibili della sessione scelta.
+    const dettaglio = schermo().querySelector('.dettaglio-sessione');
+    expect(dettaglio.textContent).toContain('Modifiche della sessione scelta (4)');
+    expect(dettaglio.textContent).toContain('Svuota la memoria dei nomi di siti (DNS)');
+    const select = schermo().querySelector('select');
+    select.value = '20261201-091500-c3d4';
+    select.dispatchEvent(new Event('change'));
+    expect(dettaglio.textContent).toContain('Modifiche della sessione scelta (2)');
+    expect(dettaglio.textContent).toContain('Ferma il servizio SysMain');
+    select.value = '20261205-102030-a1b2';
+    select.dispatchEvent(new Event('change'));
     const tecnico = schermo().querySelector('input[name="tecnico"]');
     expect(tecnico.readOnly).toBe(true);
     expect(tecnico.value).toBe('Mario Rossi');

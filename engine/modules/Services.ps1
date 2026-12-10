@@ -63,6 +63,28 @@ Register-CCExecutor -Tipo 'servizio' -Reversibile $true `
 
 # --- Risparmio energia delle schede di rete (root\wmi MSPower_DeviceEnable) ---
 
+# Trasformazione pura: una voce per istanza WMI, con pnp sempre stringa
+# scalare. Prima l'elenco tornava come array annidato (operatore virgola):
+# nel ciclo di Apply diventava un unico elemento-array, $s.pnp arrivava come
+# array e Set-CCSchedaEnergia esplodeva sulla conversione a System.String.
+function ConvertTo-CCSchedeEnergia {
+    param($Schede, $Istanze)
+    $elenco = New-Object System.Collections.ArrayList
+    $visti = @{}
+    foreach ($ad in @($Schede)) {
+        if ($null -eq $ad) { continue }
+        $pnpId = [string]$ad.PnPDeviceID
+        if ([string]::IsNullOrWhiteSpace($pnpId)) { continue }
+        foreach ($ist in @($Istanze | Where-Object { $null -ne $_ -and [string]$_.InstanceName -like ($pnpId + '*') })) {
+            $nomeIstanza = [string]$ist.InstanceName
+            if ($visti.ContainsKey($nomeIstanza)) { continue }
+            $visti[$nomeIstanza] = $true
+            $null = $elenco.Add([pscustomobject][ordered]@{ nome = [string]$ad.Name; pnp = $nomeIstanza; abilitato = [bool]$ist.Enable })
+        }
+    }
+    @($elenco)
+}
+
 function Get-CCSchedeEnergia {
     param($Azione)
     $p = $Azione.parametri
@@ -75,16 +97,9 @@ function Get-CCSchedeEnergia {
     elseif ($null -ne $p -and $p.PSObject.Properties['scheda']) {
         $schede = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq [string]$p.scheda })
     }
-    if ($schede.Count -eq 0) { return @() }
+    if ($schede.Count -eq 0) { return }
     $istanze = @(Get-CimInstance -Namespace 'root\wmi' -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue)
-    $elenco = New-Object System.Collections.ArrayList
-    foreach ($ad in $schede) {
-        if ([string]::IsNullOrWhiteSpace([string]$ad.PnPDeviceID)) { continue }
-        $w = @($istanze | Where-Object { $_.InstanceName -like ([string]$ad.PnPDeviceID + '*') })
-        if ($w.Count -eq 0) { continue }
-        $null = $elenco.Add([pscustomobject][ordered]@{ nome = [string]$ad.Name; pnp = [string]$ad.PnPDeviceID; abilitato = [bool]$w[0].Enable })
-    }
-    , @($elenco)
+    ConvertTo-CCSchedeEnergia -Schede $schede -Istanze $istanze
 }
 
 function Set-CCSchedaEnergia {
@@ -104,7 +119,7 @@ Register-CCExecutor -Tipo 'scheda-energia' -Reversibile $true `
     -Apply {
         param($Azione)
         foreach ($s in @(Get-CCSchedeEnergia -Azione $Azione)) {
-            if ($s.abilitato) { Set-CCSchedaEnergia -Pnp $s.pnp -Abilitato $false }
+            if ($s.abilitato) { Set-CCSchedaEnergia -Pnp ([string]$s.pnp) -Abilitato $false }
         }
     } `
     -Restore {

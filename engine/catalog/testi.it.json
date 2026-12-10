@@ -190,15 +190,15 @@
     },
     "rete-reset-winhttp": {
       "titolo": "Azzera il proxy dei servizi di Windows",
-      "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci."
+      "spiegazione": "Toglie il proxy (un intermediario per la connessione) usato dai servizi di Windows e da Windows Update. Utile se è stato impostato da un programma che non riconosci. Il proxy precedente si può ripristinare."
     },
     "rete-reset-winsock": {
       "titolo": "Ripristina Winsock (richiede il riavvio)",
-      "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare."
+      "spiegazione": "Riporta allo stato di fabbrica il catalogo che Windows usa per la rete, togliendo i componenti aggiunti da altri programmi. Antivirus e VPN potrebbero doversi reinstallare. Gli indirizzi di rete impostati a mano vengono salvati prima, ripristinati subito dopo e ricontrollati al primo accesso dopo il riavvio."
     },
     "rete-reset-ip": {
       "titolo": "Ripristina la configurazione TCP/IP (richiede il riavvio)",
-      "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi fissi vanno reinseriti."
+      "spiegazione": "Riporta alla configurazione di fabbrica il modo in cui il computer parla in rete. Gli indirizzi impostati a mano (IP, gateway, DNS) vengono salvati prima, ripristinati subito dopo con verifica e ricontrollati al primo accesso dopo il riavvio; da Storico si possono riapplicare."
     },
     "prestazioni-effetti-visivi-animazione-finestre": {
       "titolo": "Disattiva l'animazione delle finestre",

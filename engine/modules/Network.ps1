@@ -65,6 +65,22 @@ function Assert-CCNetRipristinoAmmesso {
             if ($null -ne $Stato) { $guid += @(@($Stato.interfacce) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.guid }) }
             foreach ($g in $guid) { if ($g -notmatch $rx) { throw (Get-CCTesto -Chiave 'rete.ripristino.interfacciaNonValida' -Valori @{ interfaccia = $g }) } }
         }
+        'reset-ip' {
+            if ($null -ne $Stato -and $null -ne (Get-CCNetProprieta $Stato 'ip')) { Assert-CCNetFotografiaAmmessa -Fotografia (Get-CCNetProprieta $Stato 'ip') }
+        }
+        'reset-winsock' {
+            if ($null -ne $Stato -and $null -ne (Get-CCNetProprieta $Stato 'ip')) { Assert-CCNetFotografiaAmmessa -Fotografia (Get-CCNetProprieta $Stato 'ip') }
+        }
+        'reset-winhttp' {
+            $w = $null
+            if ($null -ne $Stato) { $w = Get-CCNetProprieta $Stato 'winhttp' }
+            if ($null -ne $w) {
+                foreach ($nome in 'server', 'bypass') {
+                    $v = [string](Get-CCNetProprieta $w $nome)
+                    if ($v.Length -gt 1024 -or $v -match '["\x00-\x1f\x7f]') { throw (Get-CCTesto -Chiave 'rete.ripristino.proxyWinHttpNonValido' -Valori @{ nome = $nome }) }
+                }
+            }
+        }
         default { throw (Get-CCTesto -Chiave 'rete.ripristino.operazioneNonAmmessa' -Valori @{ operazione = $op }) }
     }
 }
@@ -655,6 +671,28 @@ function Test-CCNetWinsock {
     catch { Write-Verbose 'NRPT non disponibile' }
 }
 
+function Test-CCNetOperazionePropria {
+    # True solo per l'operazione MisuraDopo di VM ClearCheck stessa: percorso e
+    # nome esatti E script -File uguale al clearcheck.ps1 di questo motore.
+    # Un'imitazione con lo stesso nome ma script diverso resta segnalata.
+    param(
+        [string]$TaskPath,
+        [string]$TaskName,
+        [string]$Arguments,
+        [string]$PercorsoMotore
+    )
+    if ($TaskPath -ne '\VM ClearCheck\' -or $TaskName -ne 'MisuraDopo') { return $false }
+    if (-not $Arguments -or -not $PercorsoMotore) { return $false }
+    $m = [regex]::Match($Arguments, '(?i)-File\s+"([^"]+)"|-File\s+(\S+)')
+    if (-not $m.Success) { return $false }
+    $script = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+    $norm = {
+        param([string]$p)
+        ([Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"')) -replace '/', '\').ToLowerInvariant()
+    }
+    (& $norm $script) -eq (& $norm $PercorsoMotore)
+}
+
 function Test-CCNetAvvioSospetto {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
@@ -695,6 +733,7 @@ function Test-CCNetAvvioSospetto {
 
     try {
         $attivita = @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -ne 'Disabled' })
+        $percorsoMotore = Join-Path (Split-Path $PSScriptRoot -Parent) 'clearcheck.ps1'
         $tsos = @()
         $ttutte = @()
         foreach ($task in $attivita) {
@@ -708,6 +747,7 @@ function Test-CCNetAvvioSospetto {
                 if ($argomenti.Length -gt 120) { $argomenti = $argomenti.Substring(0, 117) + '...' }
                 $linea = "$($task.TaskPath)$($task.TaskName): $($az.Execute) $argomenti"
                 $ttutte += $linea
+                if (Test-CCNetOperazionePropria -TaskPath ([string]$task.TaskPath) -TaskName ([string]$task.TaskName) -Arguments ([string]$az.Arguments) -PercorsoMotore $percorsoMotore) { continue }
                 if ($rigaIntera -match $rx) { $tsos += $linea }
             }
         }
@@ -1226,6 +1266,18 @@ function New-CCNetAzione {
     if ($null -ne $Parametri) { foreach ($prop in @($Parametri.PSObject.Properties)) { $par[$prop.Name] = $prop.Value } }
     $spiegazione = $info.s
     if ($Motivo) { $spiegazione = Get-CCTesto -Chiave 'rete.azione.spiegazioneConMotivo' -Valori @{ motivo = $Motivo; spiegazione = $spiegazione } }
+    if ($Operazione -in 'reset-ip', 'reset-winsock') {
+        # Nel piano si dichiara l'indirizzo manuale di questo PC, se c'e':
+        # verra' salvato prima del reset e ripristinato subito dopo.
+        try {
+            $manuali = @(Get-CCNetSchedeManuali -Fotografia (Get-CCNetFotografiaIp))
+            if ($manuali.Count) {
+                $elenco = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
+                $spiegazione += ' ' + (Get-CCTesto -Chiave 'rete.piano.configurazioneManuale' -Valori @{ valori = $elenco })
+            }
+        }
+        catch { Write-Verbose (Get-CCTesto -Chiave 'rete.piano.indirizziNonRilevati' -Valori @{ errore = [string]$_.Exception.Message }) }
+    }
     $sintomi = @()
     if ($Operazione -in 'flush-dns', 'flush-arp') { $sintomi = @('internet') }
     [pscustomobject]@{
@@ -1370,6 +1422,14 @@ function Invoke-CCNetMonitor {
 
 # ---------------------------------------------------------------- esecutori ---------------------------------------
 
+function Get-CCNetProprieta {
+    param($Oggetto, [string]$Nome)
+    if ($null -eq $Oggetto) { return $null }
+    $p = $Oggetto.PSObject.Properties[$Nome]
+    if ($null -eq $p) { return $null }
+    $p.Value
+}
+
 function Get-CCNetParametro {
     param($Azione, [string]$Nome, $Predefinito = $null)
     $par = $Azione.parametri
@@ -1401,10 +1461,666 @@ function Set-CCNetNameServerReg {
     else { Remove-ItemProperty -LiteralPath $k -Name 'NameServer' -ErrorAction SilentlyContinue }
 }
 
+# --- Fotografia e ripristino degli indirizzi manuali (reset TCP/IP e Winsock) ---
+# netsh int ip reset riscrive le chiavi TCP/IP: le schede con indirizzo manuale
+# tornano in DHCP e il PC perde il suo indirizzo (successo sul PC di prova:
+# netsh aveva restituito codice 1, ma il reset parziale era bastato). Prima del
+# reset si fotografa la configurazione manuale di ogni scheda e subito dopo la
+# si riapplica sempre, con verifica (il reset ha effetto solo dal riavvio: lo
+# stato in funzione pre-riavvio non prova nulla). Al primo accesso dopo il
+# riavvio la fotografia viene ricontrollata (Invoke-CCVerificaIpPostRiavvio).
+# La fotografia sta anche nello stato di sessione: da Storico, "Annulla" la
+# riapplica (il reset in se' non si annulla).
+
+# Unico punto che chiama i cmdlet Net*: il resto e' trasformazione pura, cosi'
+# fotografia, operazioni di ripristino e verifica si provano con dati finti.
+# Niente Get-NetIPConfiguration (vedi Test-CCNetAdattatori): cmdlet granulari
+# incrociati per InterfaceIndex.
+function Get-CCNetDatiIpGrezzi {
+    # Ogni raccolta e' protetta: un cmdlet assente o in errore da' un elenco
+    # vuoto, mai un'eccezione (altrimenti l'azione sparisce dal piano).
+    $raccogli = {
+        param([scriptblock]$Chiamata)
+        try { @(& $Chiamata) } catch { @() }
+    }
+    $schede = & $raccogli { Get-NetAdapter -ErrorAction Stop }
+    $dnsRegistro = @{}
+    foreach ($ad in $schede) {
+        $guid = '{' + ([string]$ad.InterfaceGuid).Trim('{}') + '}'
+        $dnsRegistro[$guid] = [pscustomobject][ordered]@{
+            server4 = [string](Get-CCNetNameServer -Guid $guid)
+            server6 = [string](Get-CCNetNameServer -Guid $guid -Ipv6)
+        }
+    }
+    [pscustomobject][ordered]@{
+        schede      = $schede
+        interfacce4 = & $raccogli { Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop }
+        interfacce6 = & $raccogli { Get-NetIPInterface -AddressFamily IPv6 -ErrorAction Stop }
+        indirizzi4  = & $raccogli { Get-NetIPAddress -AddressFamily IPv4 -ErrorAction Stop }
+        indirizzi6  = & $raccogli { Get-NetIPAddress -AddressFamily IPv6 -ErrorAction Stop }
+        rotte4      = & $raccogli { Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop }
+        rotte6      = & $raccogli { Get-NetRoute -AddressFamily IPv6 -DestinationPrefix '::/0' -ErrorAction Stop }
+        dns4        = & $raccogli { Get-DnsClientServerAddress -AddressFamily IPv4 -ErrorAction Stop }
+        dns6        = & $raccogli { Get-DnsClientServerAddress -AddressFamily IPv6 -ErrorAction Stop }
+        dns_registro = $dnsRegistro
+    }
+}
+
+# Trasformazione pura: dai dati grezzi alla fotografia da salvare in sessione.
+# Entrano le schede attive e, per prudenza, anche quelle con configurazione
+# manuale ma non collegate (il reset riscrive le chiavi di tutte).
+function ConvertTo-CCNetFotografiaIp {
+    param([Parameter(Mandatory)]$Dati)
+    $schede = @()
+    foreach ($ad in @($Dati.schede)) {
+        if ($null -eq $ad) { continue }
+        $indice = [int]$ad.InterfaceIndex
+        $guid = '{' + ([string]$ad.InterfaceGuid).Trim('{}') + '}'
+        $attiva = ([string]$ad.Status -eq 'Up')
+        $dhcp4 = $true
+        $if4 = @($Dati.interfacce4 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+        if ($if4) { $dhcp4 = ([string]$if4.Dhcp -eq 'Enabled') }
+        $dhcp6 = $true
+        $if6 = @($Dati.interfacce6 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+        if ($if6) { $dhcp6 = ([string]$if6.Dhcp -eq 'Enabled') }
+        $ind4 = @($Dati.indirizzi4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.PrefixOrigin -eq 'Manual' } |
+            ForEach-Object { [pscustomobject][ordered]@{ ip = [string]$_.IPAddress; prefisso = [int]$_.PrefixLength } })
+        $ind6 = @($Dati.indirizzi6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.PrefixOrigin -eq 'Manual' } |
+            ForEach-Object { [pscustomobject][ordered]@{ ip = [string]$_.IPAddress; prefisso = [int]$_.PrefixLength } })
+        $gw4 = @($Dati.rotte4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and $_.NextHop -and [string]$_.NextHop -ne '0.0.0.0' } |
+            ForEach-Object { [string]$_.NextHop } | Select-Object -Unique)
+        $gw6 = @($Dati.rotte6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and $_.NextHop -and [string]$_.NextHop -ne '::' } |
+            ForEach-Object { [string]$_.NextHop } | Select-Object -Unique)
+        $dns4 = @()
+        $d4 = @($Dati.dns4 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+        if ($d4) { $dns4 = @($d4.ServerAddresses | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
+        $dns6 = @()
+        $d6 = @($Dati.dns6 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+        if ($d6) { $dns6 = @($d6.ServerAddresses | Where-Object { $_ } | ForEach-Object { [string]$_ }) }
+        # DNS manuale = NameServer nel registro: Get-DnsClientServerAddress
+        # restituisce anche quelli ricevuti dal DHCP.
+        $dnsManuale4 = $false
+        $dnsManuale6 = $false
+        if ($Dati.dns_registro -and $Dati.dns_registro.ContainsKey($guid)) {
+            $dnsManuale4 = -not [string]::IsNullOrWhiteSpace([string]$Dati.dns_registro[$guid].server4)
+            $dnsManuale6 = -not [string]::IsNullOrWhiteSpace([string]$Dati.dns_registro[$guid].server6)
+        }
+        # Manuale = valori da proteggere: indirizzi con origine Manual o DNS
+        # nel registro. Il solo DHCP disattivato non basta: su molte schede
+        # (Wi-Fi, Bluetooth) l'IPv6 ha il DHCP disattivato di serie senza
+        # nessun valore manuale, e nominarle nei messaggi produceva righe
+        # vuote ("verificato: .").
+        $manuale = $ind4.Count -gt 0 -or $ind6.Count -gt 0 -or $dnsManuale4 -or $dnsManuale6
+        if (-not $attiva -and -not $manuale) { continue }
+        $schede += [pscustomobject][ordered]@{
+            nome = [string]$ad.Name; indice = $indice; guid = $guid; attiva = $attiva
+            dhcp4 = $dhcp4; dhcp6 = $dhcp6
+            indirizzi4 = $ind4; indirizzi6 = $ind6
+            gateway4 = $gw4; gateway6 = $gw6
+            dns4 = $dns4; dns6 = $dns6
+            dns_manuale4 = $dnsManuale4; dns_manuale6 = $dnsManuale6
+            manuale = $manuale
+        }
+    }
+    [pscustomobject][ordered]@{ schede = @($schede) }
+}
+
+function Get-CCNetFotografiaIp {
+    ConvertTo-CCNetFotografiaIp -Dati (Get-CCNetDatiIpGrezzi)
+}
+
+function Get-CCNetSchedeManuali {
+    param($Fotografia)
+    if ($null -eq $Fotografia) { return @() }
+    @(@($Fotografia.schede) | Where-Object { $null -ne $_ -and [bool]$_.manuale })
+}
+
+# Fusione pura di piu' fotografie della stessa sessione: quando due reset si
+# susseguono (Winsock poi TCP/IP), la fotografia del secondo puo' essere
+# degradata se la riapplicazione del primo e' fallita (indirizzo gia' tolto,
+# restano gateway e DNS). La verifica post-riavvio deve usare l'unione dei
+# valori fotografati, mai l'ultima fotografia da sola: un indirizzo presente
+# in una fotografia precedente non deve andare perso (difetto del
+# 2026-12-10). Per scheda (indice): unione di indirizzi, gateway e DNS;
+# DHCP considerato disattivato se una fotografia lo dichiara tale con valori
+# manuali da proteggere.
+function Merge-CCNetFotografieIp {
+    param([Parameter(Mandatory)][AllowEmptyCollection()]$Fotografie)
+    $perIndice = [ordered]@{}
+    foreach ($foto in @($Fotografie)) {
+        if ($null -eq $foto) { continue }
+        foreach ($s in @($foto.schede)) {
+            if ($null -eq $s) { continue }
+            $indice = [int]$s.indice
+            # Chiave stringa: con chiave intera l'OrderedDictionary
+            # indicizza per posizione, non per chiave.
+            $chiave = [string]$indice
+            if (-not $perIndice.Contains($chiave)) {
+                $perIndice[$chiave] = [ordered]@{
+                    nome = [string]$s.nome; indice = $indice; guid = [string]$s.guid; attiva = [bool]$s.attiva
+                    dhcp4 = $true; dhcp6 = $true
+                    indirizzi4 = @(); indirizzi6 = @()
+                    gateway4 = @(); gateway6 = @()
+                    dns4 = @(); dns6 = @()
+                    dns_manuale4 = $false; dns_manuale6 = $false
+                    manuale = $false
+                }
+            }
+            $m = $perIndice[$chiave]
+            $m.nome = [string]$s.nome
+            $m.guid = [string]$s.guid
+            $m.attiva = [bool]$s.attiva
+            foreach ($ind in @($s.indirizzi4)) {
+                if (@($m.indirizzi4 | Where-Object { [string]$_.ip -eq [string]$ind.ip -and [int]$_.prefisso -eq [int]$ind.prefisso }).Count -eq 0) {
+                    $m.indirizzi4 += [pscustomobject][ordered]@{ ip = [string]$ind.ip; prefisso = [int]$ind.prefisso }
+                }
+            }
+            foreach ($ind in @($s.indirizzi6)) {
+                if (@($m.indirizzi6 | Where-Object { [string]$_.ip -eq [string]$ind.ip -and [int]$_.prefisso -eq [int]$ind.prefisso }).Count -eq 0) {
+                    $m.indirizzi6 += [pscustomobject][ordered]@{ ip = [string]$ind.ip; prefisso = [int]$ind.prefisso }
+                }
+            }
+            foreach ($g in @($s.gateway4)) { if ($m.gateway4 -notcontains [string]$g) { $m.gateway4 += [string]$g } }
+            foreach ($g in @($s.gateway6)) { if ($m.gateway6 -notcontains [string]$g) { $m.gateway6 += [string]$g } }
+            foreach ($d in @($s.dns4)) { if ($m.dns4 -notcontains [string]$d) { $m.dns4 += [string]$d } }
+            foreach ($d in @($s.dns6)) { if ($m.dns6 -notcontains [string]$d) { $m.dns6 += [string]$d } }
+            if ([bool]$s.dns_manuale4) { $m.dns_manuale4 = $true }
+            if ([bool]$s.dns_manuale6) { $m.dns_manuale6 = $true }
+            if (-not [bool]$s.dhcp4 -and (@($s.indirizzi4).Count -or @($s.gateway4).Count -or [bool]$s.dns_manuale4)) { $m.dhcp4 = $false }
+            if (-not [bool]$s.dhcp6 -and (@($s.indirizzi6).Count -or @($s.gateway6).Count -or [bool]$s.dns_manuale6)) { $m.dhcp6 = $false }
+        }
+    }
+    $schede = @()
+    foreach ($chiave in @($perIndice.Keys)) {
+        $m = $perIndice[$chiave]
+        $m.manuale = ($m.indirizzi4.Count -gt 0 -or $m.indirizzi6.Count -gt 0 -or $m.dns_manuale4 -or $m.dns_manuale6)
+        $schede += [pscustomobject]$m
+    }
+    [pscustomobject][ordered]@{ schede = @($schede) }
+}
+
+# I valori manuali di una scheda in una riga, per messaggi ed errori onesti.
+function Format-CCNetValoriManuali {
+    param([Parameter(Mandatory)]$Scheda)
+    $parti = @()
+    $ind4 = @($Scheda.indirizzi4 | ForEach-Object { "$($_.ip)/$($_.prefisso)" })
+    if ($ind4.Count) { $parti += 'IP ' + ($ind4 -join ', ') }
+    $ind6 = @($Scheda.indirizzi6 | ForEach-Object { "$($_.ip)/$($_.prefisso)" })
+    if ($ind6.Count) { $parti += 'IPv6 ' + ($ind6 -join ', ') }
+    if (@($Scheda.gateway4).Count) { $parti += 'gateway ' + (@($Scheda.gateway4) -join ', ') }
+    if (@($Scheda.gateway6).Count) { $parti += 'gateway IPv6 ' + (@($Scheda.gateway6) -join ', ') }
+    $dns = @()
+    if ([bool]$Scheda.dns_manuale4) { $dns += @($Scheda.dns4) }
+    if ([bool]$Scheda.dns_manuale6) { $dns += @($Scheda.dns6) }
+    if ($dns.Count) { $parti += 'DNS ' + ($dns -join ', ') }
+    if ($parti.Count -eq 0) { return (Get-CCTesto -Chiave 'rete.scheda' -Valori @{ nome = [string]$Scheda.nome }) }
+    Get-CCTesto -Chiave 'rete.schedaValori' -Valori @{ nome = [string]$Scheda.nome; valori = ($parti -join '; ') }
+}
+
+# Operazioni per riapplicare la fotografia, in ordine. Pura: chi le esegue e'
+# Invoke-CCNetRipristinoSingolo, cosi' i test registrano le operazioni senza
+# toccare la rete vera.
+function Get-CCNetOperazioniRipristinoIp {
+    param([Parameter(Mandatory)]$Fotografia)
+    $ops = @()
+    foreach ($s in @(Get-CCNetSchedeManuali -Fotografia $Fotografia)) {
+        $indice = [int]$s.indice
+        if (-not [bool]$s.dhcp4) {
+            $ops += [pscustomobject][ordered]@{ tipo = 'dhcp-off'; indice = $indice; famiglia = 'IPv4' }
+            $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-indirizzi'; indice = $indice; famiglia = 'IPv4' }
+            $gw = @($s.gateway4)
+            # Prima di riscrivere indirizzo+gateway vanno tolte le rotte
+            # predefinite gia' presenti sulla scheda: New-NetIPAddress
+            # -DefaultGateway fallisce con "Instance DefaultGateway already
+            # exists" se la rotta in funzione esiste ancora (difetto trovato
+            # sul campo il 2026-12-10: riapplicazione dopo il reset Winsock
+            # fallita, indirizzo perso).
+            if ($gw.Count -and @($s.indirizzi4).Count) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-rotte'; indice = $indice; famiglia = 'IPv4'; destinazione = '0.0.0.0/0' }
+            }
+            $primo = $true
+            foreach ($ind in @($s.indirizzi4)) {
+                $op = [ordered]@{ tipo = 'indirizzo'; indice = $indice; famiglia = 'IPv4'; ip = [string]$ind.ip; prefisso = [int]$ind.prefisso; gateway = '' }
+                if ($primo -and $gw.Count) { $op.gateway = [string]$gw[0] }
+                $ops += [pscustomobject]$op
+                $primo = $false
+            }
+            foreach ($g in @($gw | Select-Object -Skip 1)) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rotta'; indice = $indice; famiglia = 'IPv4'; destinazione = '0.0.0.0/0'; gateway = [string]$g }
+            }
+        }
+        if (-not [bool]$s.dhcp6) {
+            $ops += [pscustomobject][ordered]@{ tipo = 'dhcp-off'; indice = $indice; famiglia = 'IPv6' }
+            $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-indirizzi'; indice = $indice; famiglia = 'IPv6' }
+            $gw = @($s.gateway6)
+            if ($gw.Count -and @($s.indirizzi6).Count) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rimuovi-rotte'; indice = $indice; famiglia = 'IPv6'; destinazione = '::/0' }
+            }
+            $primo = $true
+            foreach ($ind in @($s.indirizzi6)) {
+                $op = [ordered]@{ tipo = 'indirizzo'; indice = $indice; famiglia = 'IPv6'; ip = [string]$ind.ip; prefisso = [int]$ind.prefisso; gateway = '' }
+                if ($primo -and $gw.Count) { $op.gateway = [string]$gw[0] }
+                $ops += [pscustomobject]$op
+                $primo = $false
+            }
+            foreach ($g in @($gw | Select-Object -Skip 1)) {
+                $ops += [pscustomobject][ordered]@{ tipo = 'rotta'; indice = $indice; famiglia = 'IPv6'; destinazione = '::/0'; gateway = [string]$g }
+            }
+        }
+        $dns = @()
+        if ([bool]$s.dns_manuale4) { $dns += @($s.dns4) }
+        if ([bool]$s.dns_manuale6) { $dns += @($s.dns6) }
+        if ($dns.Count) {
+            $ops += [pscustomobject][ordered]@{ tipo = 'dns'; indice = $indice; server = @($dns | ForEach-Object { [string]$_ }) }
+        }
+    }
+    @($ops)
+}
+
+# Verifica pura: cosa della fotografia manca nei dati di adesso.
+function Test-CCNetFotografiaRipristinata {
+    param([Parameter(Mandatory)]$Fotografia, [Parameter(Mandatory)]$Dati)
+    $mancanti = @()
+    foreach ($s in @(Get-CCNetSchedeManuali -Fotografia $Fotografia)) {
+        $indice = [int]$s.indice
+        if (-not [bool]$s.dhcp4) {
+            $if4 = @($Dati.interfacce4 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+            if ($if4 -and [string]$if4.Dhcp -eq 'Enabled') { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dhcp4Attivo' -Valori @{ nome = [string]$s.nome }) }
+            foreach ($ind in @($s.indirizzi4)) {
+                $trovato = @($Dati.indirizzi4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -eq [string]$ind.ip -and [int]$_.PrefixLength -eq [int]$ind.prefisso }).Count -gt 0
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzoAssente' -Valori @{ nome = [string]$s.nome; indirizzo = "$($ind.ip)/$($ind.prefisso)" }) }
+            }
+            foreach ($g in @($s.gateway4)) {
+                $trovato = @($Dati.rotte4 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.gatewayAssente' -Valori @{ nome = [string]$s.nome; gateway = [string]$g }) }
+            }
+            # Gateway atteso ma nessun indirizzo nella fotografia: la
+            # fotografia e' stata presa dopo che un reset precedente aveva
+            # gia' tolto l'indirizzo (difetto del 2026-12-10: verifica
+            # superata con soli gateway e DNS, indirizzo perso in silenzio).
+            # Un gateway senza indirizzo non e' una configurazione
+            # ripristinata: serve almeno un IPv4 valido sulla scheda.
+            if (@($s.gateway4).Count -and @($s.indirizzi4).Count -eq 0) {
+                $validi = @($Dati.indirizzi4 | Where-Object {
+                    [int]$_.InterfaceIndex -eq $indice -and
+                    [string]$_.IPAddress -notlike '169.254.*' -and
+                    [string]$_.IPAddress -ne '0.0.0.0' -and
+                    [string]$_.IPAddress
+                })
+                if ($validi.Count -eq 0) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzo4SenzaGateway' -Valori @{ nome = [string]$s.nome }) }
+            }
+        }
+        if (-not [bool]$s.dhcp6) {
+            $if6 = @($Dati.interfacce6 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+            if ($if6 -and [string]$if6.Dhcp -eq 'Enabled') { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dhcp6Attivo' -Valori @{ nome = [string]$s.nome }) }
+            foreach ($ind in @($s.indirizzi6)) {
+                $trovato = @($Dati.indirizzi6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -eq [string]$ind.ip -and [int]$_.PrefixLength -eq [int]$ind.prefisso }).Count -gt 0
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzoAssente' -Valori @{ nome = [string]$s.nome; indirizzo = "$($ind.ip)/$($ind.prefisso)" }) }
+            }
+            foreach ($g in @($s.gateway6)) {
+                $trovato = @($Dati.rotte6 | Where-Object { [int]$_.InterfaceIndex -eq $indice -and [string]$_.NextHop -eq [string]$g }).Count -gt 0
+                if (-not $trovato) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.gatewayAssente' -Valori @{ nome = [string]$s.nome; gateway = [string]$g }) }
+            }
+            if (@($s.gateway6).Count -and @($s.indirizzi6).Count -eq 0) {
+                $globali = @($Dati.indirizzi6 | Where-Object {
+                    [int]$_.InterfaceIndex -eq $indice -and
+                    [string]$_.IPAddress -notlike 'fe80:*' -and
+                    [string]$_.IPAddress -ne '::1' -and
+                    [string]$_.IPAddress
+                })
+                if ($globali.Count -eq 0) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.indirizzo6SenzaGateway' -Valori @{ nome = [string]$s.nome }) }
+            }
+        }
+        $dnsAttesi = @()
+        if ([bool]$s.dns_manuale4) { $dnsAttesi += @($s.dns4 | ForEach-Object { [string]$_ }) }
+        if ([bool]$s.dns_manuale6) { $dnsAttesi += @($s.dns6 | ForEach-Object { [string]$_ }) }
+        if ($dnsAttesi.Count) {
+            $dnsOra = @()
+            foreach ($d in @($Dati.dns4) + @($Dati.dns6)) {
+                if ([int]$d.InterfaceIndex -eq $indice) { $dnsOra += @($d.ServerAddresses | ForEach-Object { [string]$_ }) }
+            }
+            foreach ($srv in $dnsAttesi) {
+                if ($dnsOra -notcontains $srv) { $mancanti += (Get-CCTesto -Chiave 'rete.verifica.dnsAssente' -Valori @{ nome = [string]$s.nome; server = [string]$srv }) }
+            }
+        }
+    }
+    @($mancanti)
+}
+
+# Esegue una singola operazione di ripristino con i cmdlet Net* (Windows).
+function Invoke-CCNetRipristinoSingolo {
+    param([Parameter(Mandatory)]$Operazione)
+    $indice = [int]$Operazione.indice
+    switch ([string]$Operazione.tipo) {
+        'dhcp-off' {
+            Set-NetIPInterface -InterfaceIndex $indice -AddressFamily ([string]$Operazione.famiglia) -Dhcp Disabled -ErrorAction Stop
+        }
+        'rimuovi-indirizzi' {
+            $famiglia = [string]$Operazione.famiglia
+            # Via gli indirizzi manuali e DHCP e anche gli APIPA (169.254.x.x,
+            # l'indirizzo di emergenza quando la scheda resta senza IP): la
+            # riapplicazione deve partire da una scheda pulita.
+            $esistenti = @(Get-NetIPAddress -InterfaceIndex $indice -AddressFamily $famiglia -ErrorAction SilentlyContinue |
+                Where-Object { [string]$_.PrefixOrigin -in 'Manual', 'Dhcp' -or [string]$_.IPAddress -like '169.254.*' })
+            foreach ($e in $esistenti) {
+                Remove-NetIPAddress -InterfaceIndex $indice -IPAddress ([string]$e.IPAddress) -Confirm:$false -ErrorAction Stop
+            }
+        }
+        'indirizzo' {
+            # Riscrittura vera, mai "gia' presente": dopo un reset netsh lo
+            # stato in funzione mostra ancora il vecchio indirizzo fino al
+            # riavvio, ma la configurazione persistente e' gia' azzerata.
+            # Se l'indirizzo risulta presente si toglie e si reinserisce, cosi'
+            # New-NetIPAddress lo scrive nella configurazione persistente.
+            $presente = @(Get-NetIPAddress -InterfaceIndex $indice -AddressFamily ([string]$Operazione.famiglia) -ErrorAction SilentlyContinue |
+                Where-Object { [string]$_.IPAddress -eq [string]$Operazione.ip })
+            foreach ($p in $presente) {
+                Remove-NetIPAddress -InterfaceIndex $indice -IPAddress ([string]$p.IPAddress) -Confirm:$false -ErrorAction Stop
+            }
+            $arg = @{ InterfaceIndex = $indice; IPAddress = [string]$Operazione.ip; PrefixLength = [int]$Operazione.prefisso; ErrorAction = 'Stop' }
+            if ([string]$Operazione.gateway) { $arg.DefaultGateway = [string]$Operazione.gateway }
+            $null = New-NetIPAddress @arg
+        }
+        'rimuovi-rotte' {
+            # Fa spazio alla riscrittura di indirizzo+gateway: toglie le
+            # rotte predefinite esistenti sulla scheda. L'assenza e' normale
+            # (dopo un riavvio non ce ne sono) e un'eventuale rimozione
+            # fallita non blocca qui: decide la verifica finale.
+            $esistenti = @(Get-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -ErrorAction SilentlyContinue)
+            foreach ($r in $esistenti) {
+                Remove-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -NextHop ([string]$r.NextHop) -Confirm:$false -ErrorAction SilentlyContinue
+            }
+        }
+        'rotta' {
+            # Come per l'indirizzo: riscrittura vera, mai "gia' presente".
+            $presente = @(Get-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -ErrorAction SilentlyContinue |
+                Where-Object { [string]$_.NextHop -eq [string]$Operazione.gateway })
+            foreach ($p in $presente) {
+                Remove-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -NextHop ([string]$p.NextHop) -Confirm:$false -ErrorAction Stop
+            }
+            $null = New-NetRoute -InterfaceIndex $indice -DestinationPrefix ([string]$Operazione.destinazione) -NextHop ([string]$Operazione.gateway) -ErrorAction Stop
+        }
+        'dns' {
+            Set-DnsClientServerAddress -InterfaceIndex $indice -ServerAddresses @($Operazione.server) -ErrorAction Stop
+        }
+        default { throw (Get-CCTesto -Chiave 'rete.ripristinoIp.operazioneSconosciuta' -Valori @{ operazione = [string]$Operazione.tipo }) }
+    }
+}
+
+# Riapplica la fotografia e verifica. Con -Forza (dopo un reset netsh) la
+# riapplicazione avviene SEMPRE: il reset ha effetto solo dal riavvio, quindi
+# lo stato in funzione mostra ancora il vecchio indirizzo e una verifica
+# "gia' presente" non prova nulla sulla configurazione persistente (difetto
+# trovato sul campo il 2026-12-09: verifica superata a vuoto, dopo il riavvio
+# scheda senza indirizzo). Senza -Forza (annullamento da Storico) se la
+# configurazione e' gia' tutta presente non si tocca nulla. Se la verifica
+# dopo la riapplicazione fallisce si ripete l'intera riapplicazione una
+# seconda volta; poi errore onesto con i valori da reimpostare a mano.
+function Restore-CCNetFotografiaIp {
+    param(
+        [Parameter(Mandatory)]$Fotografia,
+        [switch]$Forza,
+        [int]$TentativiVerifica = 3,
+        [int]$PausaVerifica = 2,
+        [int]$TentativiRiapplicazione = 2
+    )
+    Assert-CCNetFotografiaAmmessa -Fotografia $Fotografia
+    $manuali = @(Get-CCNetSchedeManuali -Fotografia $Fotografia)
+    if ($manuali.Count -eq 0) { return [pscustomobject][ordered]@{ messaggio = ''; schede = @() } }
+    if (-not $Forza) {
+        $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $Fotografia -Dati (Get-CCNetDatiIpGrezzi))
+        if ($mancanti.Count -eq 0) {
+            $msg = ($manuali | ForEach-Object { Get-CCTesto -Chiave 'rete.ripristinoIp.giaPresente' -Valori @{ valori = (Format-CCNetValoriManuali $_) } }) -join ' '
+            return [pscustomobject][ordered]@{ messaggio = $msg; schede = @($manuali | ForEach-Object { [string]$_.nome }) }
+        }
+    }
+    $errori = @()
+    $mancanti = @('da verificare')
+    for ($tentativo = 1; $tentativo -le $TentativiRiapplicazione; $tentativo++) {
+        $errori = @()
+        foreach ($op in @(Get-CCNetOperazioniRipristinoIp -Fotografia $Fotografia)) {
+            try { Invoke-CCNetRipristinoSingolo -Operazione $op }
+            catch { $errori += (Get-CCTesto -Chiave 'rete.ripristinoIp.erroreOperazione' -Valori @{ operazione = [string]$op.tipo; indice = [string]$op.indice; errore = [string]$_.Exception.Message }) }
+        }
+        for ($t = 1; $t -le $TentativiVerifica; $t++) {
+            $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $Fotografia -Dati (Get-CCNetDatiIpGrezzi))
+            if ($mancanti.Count -eq 0) { break }
+            if ($t -lt $TentativiVerifica -and $PausaVerifica -gt 0) { Start-Sleep -Seconds $PausaVerifica }
+        }
+        if ($mancanti.Count -eq 0) { break }
+        if ($tentativo -lt $TentativiRiapplicazione -and $PausaVerifica -gt 0) { Start-Sleep -Seconds $PausaVerifica }
+    }
+    if ($mancanti.Count -gt 0) {
+        $valori = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
+        $det = ($mancanti -join '; ')
+        if ($errori.Count) { $det += (Get-CCTesto -Chiave 'rete.ripristinoIp.erroriDettaglio' -Valori @{ errori = ($errori -join '; ') }) }
+        throw (Get-CCTesto -Chiave 'rete.ripristinoIp.nonRiuscito' -Valori @{ valori = $valori; dettaglio = $det })
+    }
+    $msg = ($manuali | ForEach-Object {
+        $ind = @($_.indirizzi4 | ForEach-Object { [string]$_.ip }) + @($_.indirizzi6 | ForEach-Object { [string]$_.ip })
+        if ($ind.Count) { Get-CCTesto -Chiave 'rete.ripristinoIp.riapplicato' -Valori @{ indirizzi = ($ind -join ', '); valori = (Format-CCNetValoriManuali $_) } }
+        else { Get-CCTesto -Chiave 'rete.ripristinoIp.configurazioneRiapplicata' -Valori @{ valori = (Format-CCNetValoriManuali $_) } }
+    }) -join ' '
+    [pscustomobject][ordered]@{ messaggio = $msg; schede = @($manuali | ForEach-Object { [string]$_.nome }) }
+}
+
+# --- Verifica dell'indirizzo manuale dopo il riavvio -------------------------
+# Il reset netsh ha effetto solo dal riavvio: la verifica immediata dopo la
+# riapplicazione non puo' vedere l'esito finale. Al primo accesso successivo
+# (attivita' della misura dopo) la fotografia salvata in sessione viene
+# ricontrollata scheda per scheda:
+# - valori fotografati presenti: nessuna azione;
+# - scheda in DHCP con un indirizzo valido: la configurazione e' cambiata
+#   (volontariamente o per scelta dell'utente): si segnala soltanto, non si
+#   forza mai il manuale sopra una configurazione funzionante;
+# - scheda senza indirizzo valido (APIPA o nessun IPv4) o in manuale senza
+#   l'indirizzo fotografato: l'indirizzo e' andato perso, si riapplica la
+#   fotografia e si avvisa in chiaro.
+# Le discrepanze sui soli DNS (indirizzo a posto) si segnalano soltanto:
+# cambiare i DNS e' una scelta frequente e legittima.
+
+# Indirizzi IPv4 "veri" di una scheda nei dati grezzi: esclusi APIPA
+# (169.254.0.0/16, l'indirizzo di emergenza) e 0.0.0.0.
+function Get-CCNetIp4Validi {
+    param([Parameter(Mandatory)]$Dati, [Parameter(Mandatory)][int]$Indice)
+    @($Dati.indirizzi4 | Where-Object {
+        [int]$_.InterfaceIndex -eq $Indice -and
+        [string]$_.IPAddress -notlike '169.254.*' -and
+        [string]$_.IPAddress -ne '0.0.0.0' -and
+        [string]$_.IPAddress
+    } | ForEach-Object { [string]$_.IPAddress })
+}
+
+# Decisione pura per una scheda fotografata: ok, segnala o riapplica.
+function Get-CCNetDecisionePostRiavvio {
+    param([Parameter(Mandatory)]$Scheda, [Parameter(Mandatory)]$Dati)
+    $indice = [int]$Scheda.indice
+    $trovata = @($Dati.schede | Where-Object { $null -ne $_ -and [int]$_.InterfaceIndex -eq $indice }).Count -gt 0
+    if (-not $trovata) {
+        return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.schedaNonTrovata' -Valori @{ nome = [string]$Scheda.nome }) }
+    }
+    $fotoSingola = [pscustomobject][ordered]@{ schede = @($Scheda) }
+    $mancanti = @(Test-CCNetFotografiaRipristinata -Fotografia $fotoSingola -Dati $Dati)
+    if ($mancanti.Count -eq 0) {
+        return [pscustomobject][ordered]@{ decisione = 'ok'; motivo = '' }
+    }
+    $ind4Foto = @($Scheda.indirizzi4)
+    $ind6Foto = @($Scheda.indirizzi6)
+    if ($ind4Foto.Count -gt 0) {
+        $if4 = @($Dati.interfacce4 | Where-Object { [int]$_.InterfaceIndex -eq $indice })[0]
+        $dhcpOra = ($if4 -and [string]$if4.Dhcp -eq 'Enabled')
+        $validi = @(Get-CCNetIp4Validi -Dati $Dati -Indice $indice)
+        if ($dhcpOra -and $validi.Count -gt 0) {
+            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.dhcpValido' -Valori @{ nome = [string]$Scheda.nome; indirizzi = ($validi -join ', ') }) }
+        }
+        return [pscustomobject][ordered]@{ decisione = 'riapplica'; motivo = ($mancanti -join '; ') }
+    }
+    if ($ind6Foto.Count -gt 0) {
+        $globali = @($Dati.indirizzi6 | Where-Object {
+            [int]$_.InterfaceIndex -eq $indice -and [string]$_.IPAddress -notlike 'fe80:*' -and [string]$_.IPAddress -ne '::1'
+        })
+        if ($globali.Count -gt 0) {
+            return [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = (Get-CCTesto -Chiave 'rete.verificaRiavvio.ipv6Diverso' -Valori @{ nome = [string]$Scheda.nome }) }
+        }
+        return [pscustomobject][ordered]@{ decisione = 'riapplica'; motivo = ($mancanti -join '; ') }
+    }
+    # Solo DNS manuali fotografati e indirizzo a posto: si segnala soltanto.
+    [pscustomobject][ordered]@{ decisione = 'segnala'; motivo = ($mancanti -join '; ') }
+}
+
+# Verifica post-riavvio di una fotografia intera. Restituisce esito
+# (ok | ripristinato | segnalato | errore) e messaggio per l'utente.
+function Invoke-CCVerificaIpPostRiavvio {
+    param([Parameter(Mandatory)]$Fotografia)
+    Assert-CCNetFotografiaAmmessa -Fotografia $Fotografia
+    $manuali = @(Get-CCNetSchedeManuali -Fotografia $Fotografia)
+    if ($manuali.Count -eq 0) {
+        return [pscustomobject][ordered]@{ esito = 'ok'; messaggio = '' }
+    }
+    $dati = Get-CCNetDatiIpGrezzi
+    $daRiapplicare = @()
+    $segnalazioni = @()
+    foreach ($s in $manuali) {
+        $decisione = Get-CCNetDecisionePostRiavvio -Scheda $s -Dati $dati
+        switch ([string]$decisione.decisione) {
+            'riapplica' { $daRiapplicare += $s }
+            'segnala' { $segnalazioni += [pscustomobject][ordered]@{ scheda = $s; motivo = [string]$decisione.motivo } }
+        }
+    }
+    $messaggi = @()
+    $esito = 'ok'
+    if ($daRiapplicare.Count -gt 0) {
+        $valori = ($daRiapplicare | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
+        try {
+            $null = Restore-CCNetFotografiaIp -Fotografia ([pscustomobject][ordered]@{ schede = @($daRiapplicare) }) -Forza
+            $esito = 'ripristinato'
+            $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.ripristinato' -Valori @{ valori = $valori })
+        }
+        catch {
+            $esito = 'errore'
+            $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.nonRipristinato' -Valori @{ valori = $valori; dettaglio = [string]$_.Exception.Message })
+        }
+    }
+    foreach ($seg in $segnalazioni) {
+        if ($esito -eq 'ok') { $esito = 'segnalato' }
+        $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.segnalato' -Valori @{ motivo = [string]$seg.motivo; valori = (Format-CCNetValoriManuali $seg.scheda) })
+    }
+    if ($esito -eq 'ok') {
+        $valori = ($manuali | ForEach-Object { Format-CCNetValoriManuali $_ }) -join '; '
+        $messaggi += (Get-CCTesto -Chiave 'rete.verificaRiavvio.presente' -Valori @{ valori = $valori })
+    }
+    [pscustomobject][ordered]@{ esito = $esito; messaggio = ($messaggi -join ' ') }
+}
+
+# Difesa al ripristino: la fotografia arriva dal file di sessione, che da
+# amministratore non decide valori arbitrari. Indirizzi, gateway e DNS devono
+# essere IP validi della famiglia giusta, con conteggi limitati.
+function Assert-CCNetFotografiaAmmessa {
+    param($Fotografia)
+    if ($null -eq $Fotografia) { throw (Get-CCTesto -Chiave 'rete.fotografia.mancante') }
+    $schede = @($Fotografia.schede)
+    if ($schede.Count -gt 64) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppeSchede') }
+    $rxGuid = '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$'
+    foreach ($s in $schede) {
+        if ($null -eq $s) { throw (Get-CCTesto -Chiave 'rete.fotografia.schedaVuota') }
+        $indice = 0
+        if (-not [int]::TryParse([string]$s.indice, [ref]$indice) -or $indice -le 0) { throw (Get-CCTesto -Chiave 'rete.fotografia.indiceNonValido' -Valori @{ indice = [string]$s.indice }) }
+        if ([string]$s.guid -notmatch $rxGuid) { throw (Get-CCTesto -Chiave 'rete.fotografia.guidNonValido' -Valori @{ guid = [string]$s.guid }) }
+        if ([string]$s.nome -match '[\x00-\x1f\x7f]' -or ([string]$s.nome).Length -gt 256) { throw (Get-CCTesto -Chiave 'rete.fotografia.nomeNonValido') }
+        foreach ($famiglia in @(@{ ind = 'indirizzi4'; gw = 'gateway4'; dns = 'dns4'; max = 32; inet = [System.Net.Sockets.AddressFamily]::InterNetwork },
+                @{ ind = 'indirizzi6'; gw = 'gateway6'; dns = 'dns6'; max = 128; inet = [System.Net.Sockets.AddressFamily]::InterNetworkV6 })) {
+            $ind = @($s.($famiglia.ind))
+            if ($ind.Count -gt 32) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppiIndirizzi') }
+            foreach ($i in $ind) {
+                $ip = $null
+                if (-not [System.Net.IPAddress]::TryParse([string]$i.ip, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.ipNonValido' -Valori @{ ip = [string]$i.ip }) }
+                $pref = 0
+                if (-not [int]::TryParse([string]$i.prefisso, [ref]$pref) -or $pref -lt 0 -or $pref -gt $famiglia.max) { throw (Get-CCTesto -Chiave 'rete.fotografia.prefissoNonValido' -Valori @{ prefisso = [string]$i.prefisso }) }
+            }
+            foreach ($g in @($s.($famiglia.gw))) {
+                $ip = $null
+                if (-not [System.Net.IPAddress]::TryParse([string]$g, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.gatewayNonValido' -Valori @{ gateway = [string]$g }) }
+            }
+            $dns = @($s.($famiglia.dns))
+            if ($dns.Count -gt 16) { throw (Get-CCTesto -Chiave 'rete.fotografia.troppiDns') }
+            foreach ($d in $dns) {
+                $ip = $null
+                if (-not [System.Net.IPAddress]::TryParse([string]$d, [ref]$ip) -or $ip.AddressFamily -ne $famiglia.inet) { throw (Get-CCTesto -Chiave 'rete.fotografia.dnsNonValido' -Valori @{ dns = [string]$d }) }
+            }
+        }
+    }
+}
+
+# Proxy WinHTTP fotografato per intero (server + eccezioni) dal blob di
+# registro, per poterlo ripristinare dopo l'azzeramento.
+function Get-CCNetWinHttpProxyDettaglio {
+    foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Internet Settings\Connections') {
+        $b = Get-CCNetValoreReg $k 'WinHttpSettings'
+        if ($b -and $b.Length -ge 16) {
+            $len = [BitConverter]::ToInt32($b, 12)
+            if ($len -gt 0 -and (16 + $len) -le $b.Length) {
+                $server = [Text.Encoding]::ASCII.GetString($b, 16, $len)
+                $bypass = ''
+                $pos = 16 + $len
+                if (($pos + 4) -le $b.Length) {
+                    $lenB = [BitConverter]::ToInt32($b, $pos)
+                    if ($lenB -gt 0 -and ($pos + 4 + $lenB) -le $b.Length) { $bypass = [Text.Encoding]::ASCII.GetString($b, $pos + 4, $lenB) }
+                }
+                return [pscustomobject][ordered]@{ server = $server; bypass = $bypass }
+            }
+        }
+    }
+    [pscustomobject][ordered]@{ server = ''; bypass = '' }
+}
+
+# Come Invoke-CCNetComando ma restituisce il codice invece di lanciare: serve
+# per netsh int ip reset, che restituisce spesso 1 pur avendo resettato.
+function Invoke-CCNetComandoCodice {
+    param([Parameter(Mandatory)][string]$Exe, [string[]]$Argomenti = @())
+    $null = & $Exe @Argomenti
+    [int]$LASTEXITCODE
+}
+
+# Reset con fotografia: fotografa, resetta, riapplica SEMPRE (con -Forza:
+# dopo netsh lo stato in funzione non prova nulla, vedi
+# Restore-CCNetFotografiaIp) e verifica gli indirizzi manuali. Senza
+# indirizzi manuali il comportamento e' quello di prima (un codice diverso
+# da 0 e' un errore). Con indirizzi manuali riapplicati e verificati, un
+# codice diverso da 0 diventa un avviso onesto, non un errore.
+function Invoke-CCNetResetConFotografia {
+    param([Parameter(Mandatory)][string[]]$Argomenti)
+    $foto = Get-CCNetFotografiaIp
+    # Senza fotografia non si resetta: non si puo' sapere se un indirizzo
+    # manuale andrebbe perso.
+    if (@($foto.schede).Count -eq 0) {
+        throw (Get-CCTesto -Chiave 'rete.reset.fotografiaNonRiuscita')
+    }
+    $codice = Invoke-CCNetComandoCodice -Exe 'netsh.exe' -Argomenti $Argomenti
+    $manuali = @(Get-CCNetSchedeManuali -Fotografia $foto)
+    if ($manuali.Count -eq 0) {
+        if ($codice -ne 0) { throw (Get-CCTesto -Chiave 'rete.reset.netshCodice' -Valori @{ codice = [string]$codice }) }
+        return $null
+    }
+    $dettaglio = Restore-CCNetFotografiaIp -Fotografia $foto -Forza
+    if ($codice -ne 0) {
+        $dettaglio | Add-Member -NotePropertyName 'avviso' -NotePropertyValue (Get-CCTesto -Chiave 'rete.reset.netshAvviso' -Valori @{ codice = [string]$codice })
+    }
+    $dettaglio
+}
+
 function Get-CCNetStatoOperazione {
     param($Azione)
     $op = [string](Get-CCNetParametro $Azione 'operazione')
     switch ($op) {
+        'reset-ip' {
+            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp) }
+        }
+        'reset-winsock' {
+            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp) }
+        }
+        'reset-winhttp' {
+            return [pscustomobject][ordered]@{ operazione = $op; winhttp = (Get-CCNetWinHttpProxyDettaglio) }
+        }
         'proxy-utente-off' {
             $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveProxy)
             $abilitato = Get-CCNetValoreReg $k 'ProxyEnable'
@@ -1456,8 +2172,8 @@ function Invoke-CCNetApplica {
         'flush-dns' { Invoke-CCNetComando -Exe 'ipconfig.exe' -Argomenti @('/flushdns') }
         'flush-arp' { Invoke-CCNetComando -Exe 'netsh.exe' -Argomenti @('interface', 'ip', 'delete', 'arpcache') }
         'reset-winhttp' { Invoke-CCNetComando -Exe 'netsh.exe' -Argomenti @('winhttp', 'reset', 'proxy') }
-        'reset-winsock' { Invoke-CCNetComando -Exe 'netsh.exe' -Argomenti @('winsock', 'reset') }
-        'reset-ip' { Invoke-CCNetComando -Exe 'netsh.exe' -Argomenti @('int', 'ip', 'reset') }
+        'reset-winsock' { Invoke-CCNetResetConFotografia -Argomenti @('winsock', 'reset') }
+        'reset-ip' { Invoke-CCNetResetConFotografia -Argomenti @('int', 'ip', 'reset') }
         'proxy-utente-off' {
             $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveProxy)
             if (-not (Test-Path -LiteralPath $k)) { $null = New-Item -Path $k -Force -ErrorAction Stop }
@@ -1541,6 +2257,31 @@ function Restore-CCNetOperazione {
                 }
             }
         }
+        'reset-ip' {
+            $foto = Get-CCNetProprieta $Stato 'ip'
+            if ($null -eq $foto) { throw (Get-CCTesto -Chiave 'rete.reset.fotografiaMancante' -Valori @{ reset = 'TCP/IP' }) }
+            # Solo schede in DHCP: la configurazione fotografata e' gia' quella
+            # attuale, non c'e' nulla da riapplicare (il reset in se' resta).
+            if (@(Get-CCNetSchedeManuali -Fotografia $foto).Count -eq 0) { return }
+            $null = Restore-CCNetFotografiaIp -Fotografia $foto
+        }
+        'reset-winsock' {
+            $foto = Get-CCNetProprieta $Stato 'ip'
+            if ($null -eq $foto) { throw (Get-CCTesto -Chiave 'rete.reset.fotografiaMancante' -Valori @{ reset = 'Winsock' }) }
+            if (@(Get-CCNetSchedeManuali -Fotografia $foto).Count -eq 0) { return }
+            $null = Restore-CCNetFotografiaIp -Fotografia $foto
+        }
+        'reset-winhttp' {
+            $w = Get-CCNetProprieta $Stato 'winhttp'
+            $server = ''
+            $bypass = ''
+            if ($null -ne $w) { $server = [string](Get-CCNetProprieta $w 'server'); $bypass = [string](Get-CCNetProprieta $w 'bypass') }
+            if (-not $server) { throw (Get-CCTesto -Chiave 'rete.reset.proxyMancante') }
+            $arg = @('winhttp', 'set', 'proxy', "proxy-server=`"$server`"")
+            if ($bypass) { $arg += "bypass-list=`"$bypass`"" }
+            $codice = Invoke-CCNetComandoCodice -Exe 'netsh.exe' -Argomenti $arg
+            if ($codice -ne 0) { throw (Get-CCTesto -Chiave 'rete.reset.netshProxyCodice' -Valori @{ codice = [string]$codice; server = [string]$server }) }
+        }
         default { return }
     }
 }
@@ -1553,11 +2294,14 @@ Register-CCExecutor -Tipo 'rete' -Reversibile $true `
     -Esiste { param($Azione) $true } `
     -IsDone { param($Azione, $Stato) $false }
 
-# 'rete-reset': non reversibile (reset di WinHTTP, Winsock e TCP/IP). Sempre livello avanzata.
-Register-CCExecutor -Tipo 'rete-reset' -Reversibile $false `
+# 'rete-reset': il reset in se' non si annulla, ma l'annullamento riapplica la
+# fotografia salvata in sessione (indirizzi manuali per TCP/IP e Winsock,
+# proxy per WinHTTP); senza fotografia il ripristino lo dice con un errore
+# onesto invece di fingere. Sempre livello avanzata.
+Register-CCExecutor -Tipo 'rete-reset' -Reversibile $true `
     -GetState { param($Azione) Get-CCNetStatoOperazione -Azione $Azione } `
     -Apply { param($Azione) Invoke-CCNetApplica -Azione $Azione } `
-    -Restore { param($Azione, $Stato) $null = $Stato } `
+    -Restore { param($Azione, $Stato) Restore-CCNetOperazione -Azione $Azione -Stato $Stato } `
     -Esiste { param($Azione) $true } `
     -IsDone { param($Azione, $Stato) $false }
 

@@ -249,7 +249,10 @@ function Get-CCPlan {
                 in_evidenza = $evidenza
                 tipo        = [string]$a.tipo
                 hkcu        = [bool](Test-CCAzioneHkcu -Azione $a)
-                annullabile = [bool](Get-CCExecutor -Tipo ([string]$a.tipo)).Reversibile
+                # I reset di rete restano "non annullabili" nel piano (seconda
+                # conferma): il reset in se' non si annulla, da Storico si
+                # riapplica solo la configurazione salvata (IP manuali, proxy).
+                annullabile = ([bool](Get-CCExecutor -Tipo ([string]$a.tipo)).Reversibile -and [string]$a.tipo -ne 'rete-reset')
                 stato       = $verifica.Stato
                 azione      = $a
                 ordine      = $indice

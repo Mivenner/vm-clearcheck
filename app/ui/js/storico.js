@@ -26,6 +26,40 @@ export function sessioniDallaPiuRecente(sessioni) {
     .sort((a, b) => String(b?.creata ?? '').localeCompare(String(a?.creata ?? '')));
 }
 
+// Conteggio leggibile di una sessione: mai gli id tecnici che il motore mette
+// nella descrizione ("applica: rete-flush-dns, ...").
+export function conteggioSessione(s) {
+  const voci = Array.isArray(s?.voci) ? s.voci : [];
+  const fatte = typeof s?.fatte === 'number' ? s.fatte : voci.filter((v) => v?.esito === 'fatto').length;
+  const errori = typeof s?.errori === 'number' ? s.errori : voci.filter((v) => v?.esito === 'errore').length;
+  const totale = typeof s?.azioni === 'number' ? s.azioni : voci.length;
+  if (totale === 0) return t('storico.conteggio.nessuna');
+  if (errori > 0) {
+    return `${t('storico.conteggio.modificaFatta', { n: fatte })}, ${t('storico.conteggio.errore', { n: errori })}`;
+  }
+  return t('storico.conteggio.modifica', { n: fatte });
+}
+
+// Etichetta di sessione per elenchi e selettori: data e conteggio. La
+// descrizione si aggiunge solo se e' leggibile (es. "diagnosi senza
+// modifiche"), mai l'elenco degli id delle azioni applicate.
+export function dettaglioSessione(s) {
+  const desc = typeof s?.descrizione === 'string' ? s.descrizione.trim() : '';
+  const leggibile = desc && !desc.startsWith('applica:') ? ` · ${desc}` : '';
+  return `${conteggioSessione(s)}${leggibile}`;
+}
+
+export function etichettaSessione(s) {
+  return `${data(s?.creata)} · ${dettaglioSessione(s)}`;
+}
+
+// I nomi leggibili delle modifiche di una sessione, uno per riga: per il
+// dettaglio espandibile e per il titolo (tooltip) del selettore.
+export function titoliSessione(s) {
+  const voci = Array.isArray(s?.voci) ? s.voci : [];
+  return voci.map((v) => String(v?.titolo ?? v?.id_azione ?? '')).filter(Boolean);
+}
+
 const annullabile = (v) => v.annullabile !== false && v.ripristinata !== true;
 // Applicata come per il motore: 'fatto' o 'in-corso' (interrotta a meta'); Get-CCVoceEtichetta chiama "non applicata"
 // tutto il resto e Invoke-CCRestore prova a ripristinare anche le 'in-corso'. Per voce si annulla solo quello che e'
@@ -75,6 +109,8 @@ function schermataStorico(ctx) {
     return el('li', { class: 'voce-storico' },
       el('span', { class: 'voce-titolo' }, v.titolo ?? v.id_azione ?? ''),
       stato ? el('span', { class: 'livello' }, stato) : null,
+      v.avviso ? el('span', { class: 'nota' }, t('storico.fattoConAvviso', { avviso: v.avviso })) : null,
+      v.messaggio ? el('span', { class: 'nota' }, ` ${v.messaggio}`) : null,
       !applicata(v)
         ? el('span', { class: 'nota' }, `${v.esito === 'saltato' ? t('storico.saltata') : t('storico.nonApplicataNota')}${v.errore ? `: ${v.errore}` : ''}`)
         : null,
@@ -98,8 +134,13 @@ function schermataStorico(ctx) {
     const domanda = el('div', {});
     return el('article', { class: 'sessione scheda' },
       el('h2', {}, data(s.creata)),
-      el('p', {}, s.descrizione ?? ''),
-      el('p', { class: 'nota' }, t('storico.voci', { n: voci.length })),
+      el('p', { class: 'nota' }, dettaglioSessione(s)),
+      s.verifica_ip?.messaggio
+        ? el('p', { class: 'nota verifica-ip' }, s.verifica_ip.messaggio)
+        : null,
+      s.verifica_ip_attesa === true
+        ? el('p', { class: 'nota' }, t('storico.verificaIpAttesa'))
+        : null,
       s.misura_dopo_riavvio === true
         ? bottone(t('storico.confrontoDisponibile'), () => confronto(s), { class: 'secondario piccolo' })
         : null,

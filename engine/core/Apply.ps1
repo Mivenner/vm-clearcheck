@@ -418,6 +418,7 @@ function Get-CCAzioneRipristino {
             if ((Format-CCTaskPath ([string]$par.percorso)) -like '\Microsoft\*') { throw (Get-CCTesto -Chiave 'apply.ripristino.attivitaWindows' -Valori @{ percorso = [string]$par.percorso }) }
         }
         'rete' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
+        'rete-reset' { Assert-CCNetRipristinoAmmesso -Azione $azione -Stato $Voce.stato_prima }
         'registro-elimina' { Assert-CCRegistroEliminabile -Parametri $par }
         # Senza parametri: nulla da validare, l'esecutore agisce solo su powercfg/fsutil con valori fissi.
         'piano-energia' { }

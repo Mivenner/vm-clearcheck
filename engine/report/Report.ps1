@@ -81,6 +81,17 @@ function Get-CCVoceByte {
     [long]$b
 }
 
+# Testo lasciato dall'esecutore nel dettaglio (es. indirizzo manuale
+# ripristinato dopo un reset, o l'avviso sul codice di netsh).
+function Get-CCVoceDettaglioTesto {
+    param($Voce, [string]$Nome)
+    $d = Get-CCProprieta $Voce 'dettaglio'
+    if ($null -eq $d) { return $null }
+    $v = Get-CCProprieta (@($d)[0]) $Nome
+    if ($null -eq $v -or '' -eq [string]$v) { return $null }
+    [string]$v
+}
+
 function Get-CCSessioneRiepilogo {
     param([Parameter(Mandatory)]$Sessione)
     $voci = @($Sessione.voci | Where-Object { $null -ne $_ })
@@ -103,6 +114,8 @@ function Get-CCSessioneRiepilogo {
             ripristinata = [bool](Get-CCProprieta $v 'ripristinata')
             etichetta    = (Get-CCVoceEtichetta $v)
             errore       = (Get-CCProprieta $v 'errore')
+            messaggio    = (Get-CCVoceDettaglioTesto $v 'messaggio')
+            avviso       = (Get-CCVoceDettaglioTesto $v 'avviso')
             liberati_byte = (Get-CCVoceByte $v)
         }
     }
@@ -138,6 +151,9 @@ function Get-CCStorico {
             # I numeri per il confronto prima/dopo dell'app (stessi campi di Get-CCMeasure).
             misura_prima_valori     = $mPrima
             misura_dopo_valori      = $mDopo
+            # Verifica dell'indirizzo manuale dopo il riavvio (reset di rete).
+            verifica_ip             = (Get-CCProprieta $s 'verifica_ip')
+            verifica_ip_attesa      = (Test-CCVerificaIpInAttesa -Sessione $s)
             voci                    = @($r.voci)
         }
     }
@@ -290,6 +306,8 @@ function New-CCReport {
         elseif ($v.esito -eq 'errore') { $stato = 'CRIT'; $msg = Get-CCTesto -Chiave 'report.voce.nonCompletata' }
         else { $msg = Get-CCTesto -Chiave 'report.voce.nonApplicata' }
         if ($v.esito -eq 'fatto') {
+            if ($v.avviso) { $stato = 'WARN'; $msg = Get-CCTesto -Chiave 'report.voce.fattoConAvviso' -Valori @{ avviso = [string]$v.avviso } }
+            if ($v.messaggio) { $msg += ' ' + [string]$v.messaggio }
             # Si decide sui campi booleani del riepilogo, non sul testo dell'etichetta (che cambia con la lingua).
             if (-not $v.annullabile) { $msg += (Get-CCTesto -Chiave 'report.voce.nonAnnullabile') }
             elseif ($v.ripristinata) { $msg += (Get-CCTesto -Chiave 'report.voce.annullata') }
@@ -341,6 +359,15 @@ function New-CCReport {
         if ($null -ne $dettagliRete) { $detRete = (@($dettagliRete) | ForEach-Object { [string]$_ }) -join "`n" }
         [void]$sb.Append('<h2>' + (Get-CCTesto -Chiave 'report.rete.titolo') + '</h2>' + "`n")
         [void]$sb.Append((New-CCReportRiga -Stato $stRete -Titolo (Get-CCTesto -Chiave 'report.rete.provaRapida') -Messaggio (Get-CCTesto -Chiave 'report.rete.messaggio' -Valori @{ critici = $cr; avvisi = $av }) -Dettagli $detRete))
+    }
+    $verificaIp = Get-CCProprieta $s 'verifica_ip'
+    if ($null -ne $verificaIp) {
+        $stVerifica = switch ([string](Get-CCProprieta $verificaIp 'esito')) {
+            'errore' { 'CRIT' }
+            'segnalato' { 'WARN' }
+            default { 'OK' }
+        }
+        [void]$sb.Append((New-CCReportRiga -Stato $stVerifica -Titolo (Get-CCTesto -Chiave 'report.verificaIp.titolo') -Messaggio ([string](Get-CCProprieta $verificaIp 'messaggio'))))
     }
 
     # Dischi (solo nel report tecnico): una lettura fallita non ferma il report.

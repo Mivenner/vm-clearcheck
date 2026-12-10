@@ -479,6 +479,68 @@ function Set-CCMisuraDopo {
     Save-CCSession -Sessione $Sessione
 }
 
+# Fotografia da ricontrollare dopo il riavvio: la fusione delle fotografie
+# di tutte le azioni di reset di rete applicate (riuscite o finite in errore:
+# anche in quel caso il ripristino immediato potrebbe non sopravvivere al
+# riavvio) e non annullate, se contengono schede manuali. La fusione evita
+# che la fotografia degradata di un reset successivo (indirizzo gia' tolto
+# da una riapplicazione fallita) faccia perdere l'indirizzo fotografato dal
+# reset precedente (difetto del 2026-12-10).
+function Get-CCFotografiaVerificaIp {
+    param($Sessione)
+    if ($null -eq $Sessione) { return $null }
+    $fotografie = @()
+    foreach ($v in @($Sessione.voci)) {
+        if ($null -eq $v) { continue }
+        if ([string]$v.tipo -ne 'rete-reset') { continue }
+        if ([string]$v.esito -notin 'fatto', 'errore') { continue }
+        if ([bool](Get-CCProprieta $v 'ripristinata')) { continue }
+        $stato = Get-CCProprieta $v 'stato_prima'
+        if ($null -eq $stato) { continue }
+        $ip = Get-CCProprieta $stato 'ip'
+        if ($null -eq $ip) { continue }
+        if (@(Get-CCNetSchedeManuali -Fotografia $ip).Count -gt 0) { $fotografie += $ip }
+    }
+    if ($fotografie.Count -eq 0) { return $null }
+    Merge-CCNetFotografieIp -Fotografie $fotografie
+}
+
+# La verifica post-riavvio e' in attesa finche' la sessione non ha un esito
+# registrato in verifica_ip: la fotografia resta nella sessione finche' la
+# verifica non e' chiusa.
+function Test-CCVerificaIpInAttesa {
+    param($Sessione)
+    if ($null -eq $Sessione) { return $false }
+    $p = $Sessione.PSObject.Properties['verifica_ip']
+    if ($null -ne $p -and $null -ne $p.Value) { return $false }
+    $null -ne (Get-CCFotografiaVerificaIp -Sessione $Sessione)
+}
+
+# Esegue la verifica post-riavvio di una sessione e ne registra l'esito.
+# Non lancia mai: anche un errore imprevisto diventa un esito onesto.
+function Invoke-CCVerificaIpSessione {
+    param([Parameter(Mandatory)]$Sessione)
+    $foto = Get-CCFotografiaVerificaIp -Sessione $Sessione
+    if ($null -eq $foto) { return $null }
+    try {
+        $r = Invoke-CCVerificaIpPostRiavvio -Fotografia $foto
+    }
+    catch {
+        $r = [pscustomobject][ordered]@{
+            esito     = 'errore'
+            messaggio = (Get-CCTesto -Chiave 'misura.verificaIpNonRiuscita' -Valori @{ errore = [string]$_.Exception.Message })
+        }
+    }
+    $verifica = [pscustomobject][ordered]@{
+        esito     = [string]$r.esito
+        messaggio = [string]$r.messaggio
+        data      = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss')
+    }
+    $Sessione | Add-Member -NotePropertyName verifica_ip -NotePropertyValue $verifica -Force
+    Save-CCSession -Sessione $Sessione
+    $verifica
+}
+
 # Lanciata dall'attivita' all'accesso: una misura sola per tutte le sessioni in attesa (piu' quella indicata).
 function Invoke-CCAfterRebootMeasure {
     [CmdletBinding()]
@@ -492,12 +554,24 @@ function Invoke-CCAfterRebootMeasure {
     )
     try {
         if ($Sessione -and $Sessione -notmatch '^\d{8}-\d{6}-[A-Za-z0-9]{4}$') { throw (Get-CCTesto -Chiave 'comune.idSessioneNonValido' -Valori @{ id = $Sessione }) }
+        # Le sessioni si caricano una volta sola: verifica IP e misura dopo
+        # salvano la stessa sessione e non devono sovrascriversi a vicenda.
+        $tutte = @(Get-CCSessions)
         $indicata = $null
         if ($Sessione) {
-            $indicata = Get-CCSession -Id $Sessione
+            $indicata = @($tutte | Where-Object { [string]$_.id -eq $Sessione })[0]
             if ($null -eq $indicata) { throw (Get-CCTesto -Chiave 'comune.sessioneNonTrovata' -Valori @{ id = $Sessione }) }
         }
-        $inAttesa = @(Get-CCSessions | Where-Object { (Test-CCMisuraDopoInAttesa -Sessione $_) -and [string]$_.id -ne $Sessione })
+        $inAttesa = @($tutte | Where-Object { (Test-CCMisuraDopoInAttesa -Sessione $_) -and [string]$_.id -ne $Sessione })
+        # Sessioni con la verifica dell'indirizzo manuale ancora da fare dopo
+        # il riavvio (reset di rete con fotografia manuale).
+        $daVerificare = @($tutte | Where-Object { Test-CCVerificaIpInAttesa -Sessione $_ })
+        if ($null -eq $indicata -and $inAttesa.Count -eq 0 -and $daVerificare.Count -eq 0) { return $null }
+        # Prima la verifica dell'indirizzo: se e' andato perso, il PC torna in
+        # rete subito, senza aspettare la misura.
+        foreach ($s in @($daVerificare)) {
+            try { $null = Invoke-CCVerificaIpSessione -Sessione $s } catch { $null = $_ }
+        }
         if ($null -eq $indicata -and $inAttesa.Count -eq 0) { return $null }
         # Attende l'evento di avvio dell'avvio in corso (Windows lo scrive qualche minuto dopo l'accesso).
         $inizio = Get-Date
@@ -539,6 +613,11 @@ function Complete-CCMisuraDopo {
             $Sessione | Add-Member -NotePropertyName misura_dopo -NotePropertyValue $misura -Force
         }
         catch { $null = $avvisi.Add((Get-CCTesto -Chiave 'misura.dopoNonRiuscita' -Valori @{ errore = [string]$_.Exception.Message })) }
+        # Senza attivita' all'accesso la verifica dell'indirizzo dopo il
+        # riavvio non partira': l'utente deve saperlo.
+        if (Test-CCVerificaIpInAttesa -Sessione $Sessione) {
+            $null = $avvisi.Add((Get-CCTesto -Chiave 'misura.verificaIpNonProgrammata'))
+        }
     }
     Save-CCSession -Sessione $Sessione
     @($avvisi | ForEach-Object { [string]$_ })
