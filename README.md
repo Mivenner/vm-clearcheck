@@ -78,8 +78,7 @@ Casi reali dalle prove su PC veri, ricostruiti dai rapporti dell'app:
   riconoscendola dal percorso del motore installato, cosi' un'imitazione resta segnalata.
 - **La scheda-energia validata** sul PC vero, con la fonte di verita' giusta per decidere se l'azione entra nel piano.
 
-Il racconto completo, con diagnosi e correzioni, e' nel documento
-[Case history di VM ClearCheck](https://mivenner.github.io/vm-clearcheck-sito/) sul sito del prodotto.
+Il racconto completo, con diagnosi e correzioni, e' in [docs/case-history.md](docs/case-history.md).
 
 ## Gli altri strumenti VM Technology
 
