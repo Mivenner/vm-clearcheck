@@ -163,4 +163,25 @@ describe('parita delle chiavi', () => {
   it('chiaviLingua_elenca_le_chiavi_di_it', () => {
     expect(chiaviLingua('it').sort()).toEqual(Object.keys(itJson).sort());
   });
+
+  it('moduli_js_identici_ai_json_sorgente', async () => {
+    // I dizionari caricati dall'app sono moduli JS generati dai JSON (niente import JSON
+    // con assertion, rifiutati dai WebView2 piu' datati): devono coincidere coi sorgenti.
+    const itJs = (await import('../ui/lingue/it.js')).default;
+    const enJs = (await import('../ui/lingue/en.js')).default;
+    const enJson = JSON.parse(leggi('lingue/en.json'));
+    expect(itJs).toEqual(itJson);
+    expect(enJs).toEqual(enJson);
+  });
+
+  it('nessun_import_json_con_assertion_nell_interfaccia', () => {
+    // Regressione 0.6.0: `import ... with { type: 'json' }` fa fallire l'intero grafo di
+    // moduli sui WebView2 che non lo supportano e la finestra resta vuota.
+    const sorgenti = readdirSync(join(UI, 'js')).filter((n) => n.endsWith('.js')).map((n) => leggi(`js/${n}`));
+    for (const sorgente of sorgenti) {
+      expect(sorgente).not.toMatch(/\bwith\s*\{\s*type\s*:\s*'json'\s*\}/);
+      expect(sorgente).not.toMatch(/\bassert\s*\{\s*type\s*:\s*'json'\s*\}/);
+      expect(sorgente).not.toMatch(/from\s+'[^']+\.json'/);
+    }
+  });
 });

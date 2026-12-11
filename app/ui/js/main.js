@@ -125,8 +125,17 @@ export async function avvia() {
   disegnaBarra(ctx);
   // Riaperta dopo il riavvio (--confronto <id>, deciso in Rust): prima il confronto prima/dopo.
   vaiA(ctx, stato?.confronto ? 'confronto' : passoHome(stato));
+  // Segnala alla rete di sicurezza (avvio-sicurezza.js) che la prima schermata e' disegnata.
+  if (typeof window !== 'undefined') window.__vmccAvviato = true;
   return ctx;
 }
 
 // Parte da sola solo nella pagina dell'app (index.html), non quando un test importa il modulo.
-if (document.getElementById('schermo')?.dataset.avvio === 'auto') avvia();
+// Un errore imprevisto non deve lasciare la schermata vuota: si lascia fare alla rete di
+// sicurezza (avvio-sicurezza.js), che mostra il messaggio di recupero con il dettaglio.
+if (document.getElementById('schermo')?.dataset.avvio === 'auto') {
+  avvia().catch((e) => {
+    window.dispatchEvent(new ErrorEvent('error', { message: e?.message ?? String(e) }));
+    window.dispatchEvent(new Event('vmcc-avvio-fallito'));
+  });
+}

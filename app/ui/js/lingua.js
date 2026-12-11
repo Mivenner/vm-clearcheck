@@ -3,8 +3,12 @@
 // lingua -> en (l'inglese e' il ripiego internazionale). Si puo' forzare dal selettore in fondo alla pagina e
 // la scelta manuale vince sempre, salvata in localStorage. Una chiave mancante ripiega sull'italiano, poi
 // sulla chiave stessa: mai una schermata vuota.
-import it from '../lingue/it.json' with { type: 'json' };
-import en from '../lingue/en.json' with { type: 'json' };
+// I dizionari sono moduli JS generati dai JSON (lingue/<codice>.js): gli import di file
+// JSON con assertion di tipo non sono supportati da WebView2 piu' datati e farebbero
+// fallire l'intero grafo di moduli, lasciando l'interfaccia vuota. Un test verifica che i
+// moduli JS coincidano con i JSON sorgente.
+import it from '../lingue/it.js';
+import en from '../lingue/en.js';
 
 const DIZIONARI = { it, en };
 export const LINGUA_PREDEFINITA = 'it';
