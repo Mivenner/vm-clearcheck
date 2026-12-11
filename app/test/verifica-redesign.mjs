@@ -12,7 +12,7 @@ const FX = join(QUI, 'fixtures');
 const OUT = join(process.env.HOME, 'workspace/your_files/vm-redesign-domande');
 const leggi = (p) => readFileSync(p, 'utf8');
 const fx = (n) => JSON.parse(leggi(join(FX, `${n}.json`)));
-const itJson = JSON.parse(leggi(join(UI, 'lingue/it.json')));
+const itJson = (await import('../ui/lingue/it.js')).default;
 const testiEn = JSON.parse(leggi(join(QUI, '..', '..', 'engine/catalog/testi.en.json')));
 
 const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><header class="barra"><span id="modalita" class="badge">Cliente</span><span id="licenza"></span></header><p id="avviso-licenza" hidden></p><nav id="menu"></nav><main id="schermo"></main></body></html>', { url: 'http://localhost/' });

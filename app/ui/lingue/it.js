@@ -1,4 +1,7 @@
-{
+// Testi dell'interfaccia (it): dizionario chiave -> testo, importato da js/lingua.js.
+// Modulo JS (non JSON): l'import di JSON richiede gli import attributes, che i
+// WebView2 piu' vecchi non supportano e la schermata resterebbe vuota.
+export default {
   "aggiornamenti.cerca": "Cerca aggiornamenti",
   "aggiornamenti.cerco": "Cerco aggiornamenti...",
   "aggiornamenti.confermaInstalla": "Installo la versione {versione} e riavvio VM ClearCheck. Il lavoro non salvato si perde. Vuoi continuare?",
@@ -58,10 +61,7 @@
   "avanzamento.ripristino": "Creo il punto di ripristino...",
   "avanzamento.titolo": "Applico le modifiche scelte",
   "avvio.bottone": "Disattiva i segnati",
-  "avvio.conferma": {
-    "altro": "Disattivo all'avvio {n} voci. Non cancello nulla: si riattivano dallo Storico.",
-    "uno": "Disattivo all'avvio 1 voce. Non cancello nulla: si riattivano dallo Storico."
-  },
+  "avvio.conferma": {"altro": "Disattivo all'avvio {n} voci. Non cancello nulla: si riattivano dallo Storico.", "uno": "Disattivo all'avvio 1 voce. Non cancello nulla: si riattivano dallo Storico."},
   "avvio.consigliato": "Consigliato: disattiva",
   "avvio.giaDisattivato": "Gia' disattivato",
   "avvio.lasciaAttivo": "Lascia attivo (serve a Windows o al PC)",
@@ -199,10 +199,7 @@
   "misura.titolo": "Misuro il PC",
   "piano.applica": "Applica le modifiche scelte ({n})",
   "piano.daLiberare": "{dimensione} da liberare",
-  "piano.file": {
-    "altro": "{n} file",
-    "uno": "1 file"
-  },
+  "piano.file": {"altro": "{n} file", "uno": "1 file"},
   "piano.hoCapito": "Ho capito, procedi",
   "piano.inCorso": "Sto ancora applicando le modifiche precedenti...",
   "piano.lunga": "Lunga: fino a un'ora",
@@ -216,14 +213,8 @@
   "piano.tutteAttive": "Le modifiche sono tutte attive: togli quelle che non vuoi.",
   "pianoTecnico.aiutoPc": "Serve a non toccare ciò che usi: stampa, Bluetooth, giochi, collegamenti a distanza.",
   "pianoTecnico.aiutoProblemi": "Segna tutto ciò che ti dà fastidio: il piano partirà da lì.",
-  "pianoTecnico.conteggioEtichette": {
-    "altro": "{n} selezionate",
-    "uno": "1 selezionata"
-  },
-  "pianoTecnico.conteggioSintomi": {
-    "altro": "{n} selezionati",
-    "uno": "1 selezionato"
-  },
+  "pianoTecnico.conteggioEtichette": {"altro": "{n} selezionate", "uno": "1 selezionata"},
+  "pianoTecnico.conteggioSintomi": {"altro": "{n} selezionati", "uno": "1 selezionato"},
   "pianoTecnico.intro": "Segna come si usa il PC e i problemi, poi prepara il piano: ci sono tutti i livelli.",
   "pianoTecnico.legendaPc": "Il PC",
   "pianoTecnico.legendaProblemi": "I problemi",
@@ -234,10 +225,7 @@
   "prestazioni.attesa": "Applico il profilo prestazioni",
   "prestazioni.attesaComponenti": "Applico il profilo prestazioni (la pulizia dei componenti richiede 5-15 minuti)",
   "prestazioni.bottone": "Applica il profilo prestazioni",
-  "prestazioni.conferma": {
-    "altro": "Applico {n} modifiche. Si annullano dallo Storico.",
-    "uno": "Applico 1 modifica. Si annullano dallo Storico."
-  },
+  "prestazioni.conferma": {"altro": "Applico {n} modifiche. Si annullano dallo Storico.", "uno": "Applico 1 modifica. Si annullano dallo Storico."},
   "prestazioni.confermaComponenti": " La pulizia dei componenti di Windows non si puo' annullare (di solito 5-15 minuti).",
   "prestazioni.nessuna": "Nessuna azione di prestazioni da proporre su questo PC.",
   "prestazioni.nota": "Segnate ci sono le voci consigliate. Gli effetti visivi valgono dal prossimo accesso.",
@@ -265,23 +253,14 @@
   "primadopo.titolo": "Prima e dopo",
   "primadopo.vediReport": "Vedi il report",
   "pulizia.bottone": "Libera spazio",
-  "pulizia.conferma": {
-    "altro": "Cancello i file di {n} voci. La pulizia non si puo' annullare.",
-    "uno": "Cancello i file di 1 voce. La pulizia non si puo' annullare."
-  },
-  "pulizia.totale": {
-    "altro": "Totale: {dimensione} in {n} file.",
-    "uno": "Totale: {dimensione} in 1 file."
-  },
+  "pulizia.conferma": {"altro": "Cancello i file di {n} voci. La pulizia non si puo' annullare.", "uno": "Cancello i file di 1 voce. La pulizia non si puo' annullare."},
+  "pulizia.totale": {"altro": "Totale: {dimensione} in {n} file.", "uno": "Totale: {dimensione} in 1 file."},
   "registro.aPosto": "Nessuna voce orfana o sospetta: il registro e' a posto.",
   "registro.bottone": "Elimina le voci segnate",
   "registro.categorie.avvio": "Avvio",
   "registro.categorie.disinstalla": "Programmi installati",
   "registro.categorie.percorsiApp": "Percorsi delle app",
-  "registro.conferma": {
-    "altro": "Elimino {n} voci dal registro. Prima ne salvo una copia: si rimettono dallo Storico.",
-    "uno": "Elimino 1 voce dal registro. Prima ne salvo una copia: si rimettono dallo Storico."
-  },
+  "registro.conferma": {"altro": "Elimino {n} voci dal registro. Prima ne salvo una copia: si rimettono dallo Storico.", "uno": "Elimino 1 voce dal registro. Prima ne salvo una copia: si rimettono dallo Storico."},
   "registro.nota": "Guardo solo l'avvio, i programmi installati e i percorsi delle app: niente pulizia profonda, che non velocizza il PC.",
   "registro.orfana": "Orfana: si puo' eliminare",
   "registro.sospetta": "Sospetta: controlla prima",
@@ -307,10 +286,7 @@
   "reportTecnico.titolo": "Report",
   "rete.applicaSoluzioni": "Applica le soluzioni segnate",
   "rete.cercoSoluzioni": "Cerco le soluzioni...",
-  "rete.confermaSoluzioni": {
-    "altro": "Applico {n} soluzioni. I ripristini di rete non si annullano e alcuni chiedono il riavvio.",
-    "uno": "Applico 1 soluzione. I ripristini di rete non si annullano e alcuni chiedono il riavvio."
-  },
+  "rete.confermaSoluzioni": {"altro": "Applico {n} soluzioni. I ripristini di rete non si annullano e alcuni chiedono il riavvio.", "uno": "Applico 1 soluzione. I ripristini di rete non si annullano e alcuni chiedono il riavvio."},
   "rete.controlla": "Controlla la rete",
   "rete.controlla5": "Controlla per 5 minuti",
   "rete.controllo5": "Controllo la connessione per 5 minuti...",
@@ -368,10 +344,7 @@
   "ssd.applicaCorrezioni": "Applica le correzioni segnate",
   "ssd.apriPagina": "Apri la pagina",
   "ssd.cercoCorrezioni": "Cerco le correzioni...",
-  "ssd.confermaCorrezioni": {
-    "altro": "Applico {n} correzioni.",
-    "uno": "Applico 1 correzione."
-  },
+  "ssd.confermaCorrezioni": {"altro": "Applico {n} correzioni.", "uno": "Applico 1 correzione."},
   "ssd.confermaEstendi": " Allargare C: non si puo' annullare. Dura pochi secondi.",
   "ssd.confermaTrim": " TRIM si annulla dallo Storico.",
   "ssd.controlli": "Controlli",
@@ -397,18 +370,9 @@
   "storico.confermaTesto": "{domanda} Il PC torna come prima per queste voci.",
   "storico.confrontoDisponibile": "Confronto dopo il riavvio disponibile",
   "storico.confrontoTitolo": "Prima e dopo il riavvio: sessione del {data}",
-  "storico.conteggio.errore": {
-    "altro": "{n} errori",
-    "uno": "1 errore"
-  },
-  "storico.conteggio.modifica": {
-    "altro": "{n} modifiche",
-    "uno": "1 modifica"
-  },
-  "storico.conteggio.modificaFatta": {
-    "altro": "{n} modifiche fatte",
-    "uno": "1 modifica fatta"
-  },
+  "storico.conteggio.errore": {"altro": "{n} errori", "uno": "1 errore"},
+  "storico.conteggio.modifica": {"altro": "{n} modifiche", "uno": "1 modifica"},
+  "storico.conteggio.modificaFatta": {"altro": "{n} modifiche fatte", "uno": "1 modifica fatta"},
   "storico.conteggio.nessuna": "nessuna modifica",
   "storico.esiti.errore": "errore",
   "storico.esiti.giaRipristinata": "gia' annullata",
@@ -492,4 +456,4 @@
   "tecnico.titolo.programmi": "Programmi",
   "tecnico.titolo.pulizia": "Pulizia",
   "tecnico.titolo.registro": "Registro"
-}
+};

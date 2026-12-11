@@ -1,4 +1,7 @@
-{
+// Testi dell'interfaccia (en): dizionario chiave -> testo, importato da js/lingua.js.
+// Modulo JS (non JSON): l'import di JSON richiede gli import attributes, che i
+// WebView2 piu' vecchi non supportano e la schermata resterebbe vuota.
+export default {
   "aggiornamenti.cerca": "Check for updates",
   "aggiornamenti.cerco": "Checking for updates...",
   "aggiornamenti.confermaInstalla": "I'll install version {versione} and restart VM ClearCheck. Unsaved work will be lost. Do you want to continue?",
@@ -58,10 +61,7 @@
   "avanzamento.ripristino": "Creating the restore point...",
   "avanzamento.titolo": "Applying the selected changes",
   "avvio.bottone": "Disable the selected ones",
-  "avvio.conferma": {
-    "altro": "I'll disable {n} startup entries. I'm not deleting anything: entries can be turned back on from History.",
-    "uno": "I'll disable 1 startup entry. I'm not deleting anything: entries can be turned back on from History."
-  },
+  "avvio.conferma": {"altro": "I'll disable {n} startup entries. I'm not deleting anything: entries can be turned back on from History.", "uno": "I'll disable 1 startup entry. I'm not deleting anything: entries can be turned back on from History."},
   "avvio.consigliato": "Recommended: disable",
   "avvio.giaDisattivato": "Already disabled",
   "avvio.lasciaAttivo": "Leave enabled (Windows or the PC needs it)",
@@ -199,10 +199,7 @@
   "misura.titolo": "Measuring the PC",
   "piano.applica": "Apply the selected changes ({n})",
   "piano.daLiberare": "{dimensione} to free up",
-  "piano.file": {
-    "altro": "{n} files",
-    "uno": "1 file"
-  },
+  "piano.file": {"altro": "{n} files", "uno": "1 file"},
   "piano.hoCapito": "Got it, continue",
   "piano.inCorso": "I'm still applying the previous changes...",
   "piano.lunga": "Long: up to an hour",
@@ -216,14 +213,8 @@
   "piano.tutteAttive": "All the changes are selected: remove the ones you don't want.",
   "pianoTecnico.aiutoPc": "Helps avoid touching what you use: printing, Bluetooth, games, remote connections.",
   "pianoTecnico.aiutoProblemi": "Mark everything that's bothering you: the plan will start from there.",
-  "pianoTecnico.conteggioEtichette": {
-    "altro": "{n} selected",
-    "uno": "1 selected"
-  },
-  "pianoTecnico.conteggioSintomi": {
-    "altro": "{n} selected",
-    "uno": "1 selected"
-  },
+  "pianoTecnico.conteggioEtichette": {"altro": "{n} selected", "uno": "1 selected"},
+  "pianoTecnico.conteggioSintomi": {"altro": "{n} selected", "uno": "1 selected"},
   "pianoTecnico.intro": "Mark how the PC is used and what the problems are, then prepare the plan: it includes every level.",
   "pianoTecnico.legendaPc": "The PC",
   "pianoTecnico.legendaProblemi": "The problems",
@@ -234,10 +225,7 @@
   "prestazioni.attesa": "Applying the performance profile",
   "prestazioni.attesaComponenti": "Applying the performance profile (component cleanup takes 5-15 minutes)",
   "prestazioni.bottone": "Apply the performance profile",
-  "prestazioni.conferma": {
-    "altro": "I'll apply {n} changes. Changes can be undone from History.",
-    "uno": "I'll apply 1 change. Changes can be undone from History."
-  },
+  "prestazioni.conferma": {"altro": "I'll apply {n} changes. Changes can be undone from History.", "uno": "I'll apply 1 change. Changes can be undone from History."},
   "prestazioni.confermaComponenti": " Windows component cleanup can't be undone (usually 5-15 minutes).",
   "prestazioni.nessuna": "No performance actions to suggest on this PC.",
   "prestazioni.nota": "The recommended items are selected. Visual effects take effect from the next sign-in.",
@@ -265,23 +253,14 @@
   "primadopo.titolo": "Before and after",
   "primadopo.vediReport": "View the report",
   "pulizia.bottone": "Free up space",
-  "pulizia.conferma": {
-    "altro": "I'll delete the files in {n} items. Cleanup can't be undone.",
-    "uno": "I'll delete the files in 1 item. Cleanup can't be undone."
-  },
-  "pulizia.totale": {
-    "altro": "Total: {dimensione} in {n} files.",
-    "uno": "Total: {dimensione} in 1 file."
-  },
+  "pulizia.conferma": {"altro": "I'll delete the files in {n} items. Cleanup can't be undone.", "uno": "I'll delete the files in 1 item. Cleanup can't be undone."},
+  "pulizia.totale": {"altro": "Total: {dimensione} in {n} files.", "uno": "Total: {dimensione} in 1 file."},
   "registro.aPosto": "No orphaned or suspicious entries: the registry is fine.",
   "registro.bottone": "Delete the selected entries",
   "registro.categorie.avvio": "Startup",
   "registro.categorie.disinstalla": "Installed programs",
   "registro.categorie.percorsiApp": "App paths",
-  "registro.conferma": {
-    "altro": "I'll delete {n} registry entries. I'll save a copy first: entries can be restored from History.",
-    "uno": "I'll delete 1 registry entry. I'll save a copy first: entries can be restored from History."
-  },
+  "registro.conferma": {"altro": "I'll delete {n} registry entries. I'll save a copy first: entries can be restored from History.", "uno": "I'll delete 1 registry entry. I'll save a copy first: entries can be restored from History."},
   "registro.nota": "I only look at startup entries, installed programs and app paths: no deep cleaning, which doesn't make the PC faster.",
   "registro.orfana": "Orphaned: can be deleted",
   "registro.sospetta": "Suspicious: check first",
@@ -307,10 +286,7 @@
   "reportTecnico.titolo": "Report",
   "rete.applicaSoluzioni": "Apply the selected solutions",
   "rete.cercoSoluzioni": "Looking for solutions...",
-  "rete.confermaSoluzioni": {
-    "altro": "I'll apply {n} solutions. Network resets can't be undone, and some require a restart.",
-    "uno": "I'll apply 1 solution. Network resets can't be undone, and some require a restart."
-  },
+  "rete.confermaSoluzioni": {"altro": "I'll apply {n} solutions. Network resets can't be undone, and some require a restart.", "uno": "I'll apply 1 solution. Network resets can't be undone, and some require a restart."},
   "rete.controlla": "Check the network",
   "rete.controlla5": "Check for 5 minutes",
   "rete.controllo5": "Checking the connection for 5 minutes...",
@@ -368,10 +344,7 @@
   "ssd.applicaCorrezioni": "Apply the selected fixes",
   "ssd.apriPagina": "Open the page",
   "ssd.cercoCorrezioni": "Looking for fixes...",
-  "ssd.confermaCorrezioni": {
-    "altro": "I'll apply {n} fixes.",
-    "uno": "I'll apply 1 fix."
-  },
+  "ssd.confermaCorrezioni": {"altro": "I'll apply {n} fixes.", "uno": "I'll apply 1 fix."},
   "ssd.confermaEstendi": " Extending C: can't be undone. It takes a few seconds.",
   "ssd.confermaTrim": " TRIM can be undone from History.",
   "ssd.controlli": "Checks",
@@ -397,18 +370,9 @@
   "storico.confermaTesto": "{domanda} The PC goes back to how it was for these items.",
   "storico.confrontoDisponibile": "Comparison after the restart available",
   "storico.confrontoTitolo": "Before and after the restart: session of {data}",
-  "storico.conteggio.errore": {
-    "altro": "{n} errors",
-    "uno": "1 error"
-  },
-  "storico.conteggio.modifica": {
-    "altro": "{n} changes",
-    "uno": "1 change"
-  },
-  "storico.conteggio.modificaFatta": {
-    "altro": "{n} changes made",
-    "uno": "1 change made"
-  },
+  "storico.conteggio.errore": {"altro": "{n} errors", "uno": "1 error"},
+  "storico.conteggio.modifica": {"altro": "{n} changes", "uno": "1 change"},
+  "storico.conteggio.modificaFatta": {"altro": "{n} changes made", "uno": "1 change made"},
   "storico.conteggio.nessuna": "no changes",
   "storico.esiti.errore": "error",
   "storico.esiti.giaRipristinata": "already undone",
@@ -492,4 +456,4 @@
   "tecnico.titolo.programmi": "Programs",
   "tecnico.titolo.pulizia": "Cleanup",
   "tecnico.titolo.registro": "Registry"
-}
+};
