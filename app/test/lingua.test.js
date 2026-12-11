@@ -3,10 +3,11 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { t, applicaTesti, impostaLingua, linguaCorrente, chiaviLingua } from '../ui/js/lingua.js';
+import itJson from '../ui/lingue/it.js';
+import enJson from '../ui/lingue/en.js';
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const leggi = (percorso) => readFileSync(join(UI, percorso), 'utf8');
-const itJson = JSON.parse(leggi('lingue/it.json'));
 
 describe('lingua', () => {
   it('t_sostituisce_i_segnaposto', () => {
@@ -154,10 +155,28 @@ describe('parita delle chiavi', () => {
   });
 
   it('it_ed_en_hanno_le_stesse_chiavi', () => {
-    const percorsoEn = join(UI, 'lingue/en.json');
-    if (!existsSync(percorsoEn)) return; // l'inglese arriva nella fase 4
-    const enJson = JSON.parse(readFileSync(percorsoEn, 'utf8'));
     expect(Object.keys(enJson).sort()).toEqual(Object.keys(itJson).sort());
+  });
+
+  // Regressione 0.6.0: l'import di JSON con import attributes non parte sui
+  // WebView2 piu' vecchi e la schermata resta vuota. I dizionari restano moduli
+  // JS e nessun modulo dell'interfaccia importa JSON.
+  it('nessun_import_json_nell_interfaccia', () => {
+    const sorgenti = readdirSync(join(UI, 'js')).filter((n) => n.endsWith('.js'));
+    for (const nome of sorgenti) {
+      const testo = leggi(join('js', nome));
+      expect(testo, nome).not.toMatch(/from\s+['"][^'"]*\.json['"]/);
+      expect(testo, nome).not.toMatch(/^\s*import[^;]*\bwith\s*\{/m);
+    }
+  });
+
+  it('controllo_di_avvio_caricato_prima_dei_moduli', () => {
+    const html = leggi('index.html');
+    const controllo = html.indexOf('js/avvio-controllo.js');
+    const moduli = html.indexOf('js/main.js');
+    expect(controllo).toBeGreaterThan(-1);
+    expect(controllo).toBeLessThan(moduli);
+    expect(leggi(join('js', 'main.js'))).toContain('__ccAvviata');
   });
 
   it('chiaviLingua_elenca_le_chiavi_di_it', () => {

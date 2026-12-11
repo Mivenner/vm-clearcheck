@@ -1,7 +1,7 @@
 # Glossario IT → EN (VM ClearCheck)
 
 Termini tecnici e di prodotto da usare coerentemente in ogni traduzione inglese
-(interfaccia `app/ui/lingue/en.json`, motore `engine/lingue/en.json`, catalogo
+(interfaccia `app/ui/lingue/en.js`, motore `engine/lingue/en.json`, catalogo
 `engine/catalog/testi.en.json`, sito e rapporti). Aggiornare questo file quando
 nasce un termine nuovo: la traduzione si fa una volta sola, qui.
 

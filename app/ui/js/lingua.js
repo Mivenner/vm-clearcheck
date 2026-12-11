@@ -1,10 +1,13 @@
-// Lingua dell'interfaccia: i testi stanno in lingue/<codice>.json, qui si sceglie la lingua e si traducono le chiavi.
+// Lingua dell'interfaccia: i testi stanno in lingue/<codice>.js, qui si sceglie la lingua e si traducono le chiavi.
 // La lingua si rileva da quella di Windows (navigator.language): italiano -> it, inglese -> en, ogni altra
 // lingua -> en (l'inglese e' il ripiego internazionale). Si puo' forzare dal selettore in fondo alla pagina e
 // la scelta manuale vince sempre, salvata in localStorage. Una chiave mancante ripiega sull'italiano, poi
 // sulla chiave stessa: mai una schermata vuota.
-import it from '../lingue/it.json' with { type: 'json' };
-import en from '../lingue/en.json' with { type: 'json' };
+// I dizionari sono moduli JS e non JSON: l'import di JSON richiede gli import attributes
+// (`with { type: 'json' }`), che i WebView2 piu' vecchi non supportano; in quel caso
+// l'intero grafo dei moduli non parte e la schermata resta vuota (visto sulla 0.6.0).
+import it from '../lingue/it.js';
+import en from '../lingue/en.js';
 
 const DIZIONARI = { it, en };
 export const LINGUA_PREDEFINITA = 'it';

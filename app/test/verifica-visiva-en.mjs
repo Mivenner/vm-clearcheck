@@ -10,7 +10,7 @@ const UI = join(QUI, '..', 'ui');
 const FX = join(QUI, 'fixtures');
 const leggi = (p) => readFileSync(p, 'utf8');
 const fx = (n) => JSON.parse(leggi(join(FX, `${n}.json`)));
-const itJson = JSON.parse(leggi(join(UI, 'lingue/it.json')));
+const itJson = (await import('../ui/lingue/it.js')).default;
 const testiEn = JSON.parse(leggi(join(QUI, '..', '..', 'engine/catalog/testi.en.json')));
 
 const dom = new JSDOM('<!DOCTYPE html><html><head></head><body><main id="schermo"></main></body></html>', { url: 'http://localhost/' });

@@ -1,20 +1,16 @@
 // Anteprima con Tauri finto dei codici multilingua (Fase 2/3): la schermata compone i
 // testi dai codici (motivo di licenza, Ferma, disinstalla col nome) e nessuna chiave
-// grezza di it.json finisce sullo schermo.
+// grezza di it.js finisce sullo schermo.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { el } from '../ui/js/dom.js';
 import { avvia } from '../ui/js/main.js';
 import { vaiA } from '../ui/js/schermate-cliente.js';
 import { pannelloApplica } from '../ui/js/avanzamento.js';
-
-const itJson = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'lingue', 'it.json'), 'utf8'));
+import itJson from '../ui/lingue/it.js';
 
 const schermo = () => document.getElementById('schermo');
 
-// Nessuna chiave di it.json (es. "licenza.motivo.scaduta") deve comparire come testo.
+// Nessuna chiave di it.js (es. "licenza.motivo.scaduta") deve comparire come testo.
 function nessunaChiaveGrezza() {
   const testo = document.body.textContent;
   for (const chiave of Object.keys(itJson)) {

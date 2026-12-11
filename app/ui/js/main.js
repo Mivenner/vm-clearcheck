@@ -125,6 +125,9 @@ export async function avvia() {
   disegnaBarra(ctx);
   // Riaperta dopo il riavvio (--confronto <id>, deciso in Rust): prima il confronto prima/dopo.
   vaiA(ctx, stato?.confronto ? 'confronto' : passoHome(stato));
+  // Avvio riuscito: il controllo di avvio (js/avvio-controllo.js) non deve intervenire.
+  window.__ccAvviata = true;
+  if (window.__ccAvvioControllo) clearTimeout(window.__ccAvvioControllo);
   return ctx;
 }
 
