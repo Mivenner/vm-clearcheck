@@ -2,6 +2,8 @@
 name = "licenza"
 version = "0.2.0"
 edition = "2021"
+# Tauri 2.13 richiede Rust >= 1.92 (MSRV dichiarata a monte).
+rust-version = "1.92"
 license = "MIT"
 
 [dependencies]
