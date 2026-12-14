@@ -2,6 +2,8 @@
 
 Ottimizzazione guidata dei PC Windows — VM Technology.
 
+*Guided Windows PC optimization: it measures your PC, explains each fix, applies only with your confirmation, and lets you undo everything. Italian/English, open source (MIT).*
+
 **Sito:** <https://mivenner.github.io/vm-clearcheck-sito/> · **Scarica:** [ultima versione stabile](https://github.com/Mivenner/vm-clearcheck/releases/latest) · **Licenza:** MIT
 
 VM ClearCheck guarda come va il PC (avvio, memoria, spazio, programmi che partono da soli, rete), propone un piano di
@@ -17,8 +19,8 @@ italiano/inglese**, con rilevamento automatico della lingua di Windows e seletto
 - **Versione stabile (Latest):** la [0.5.6](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.5.6), promossa
   dopo la prova completa su PC Windows vero, riavvio incluso. Dalla pagina della release scarichi l'installer
   (`...-setup.exe`) o la versione portatile (`...-portatile.zip`, per la chiavetta).
-- **In prova:** la 0.6.0 bilingue e' in [pre-release](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.6.0):
-  sara' promossa a Latest solo dopo la prova completa su PC vero. Le pre-release non arrivano con l'aggiornamento
+- **In prova:** la 0.6.3 e' in [pre-release](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.6.3):
+  sara' promossa a Latest solo dopo la prova completa su PC vero, riavvio incluso. Le pre-release non arrivano con l'aggiornamento
   automatico: si installano a mano.
 - **Aggiornamenti:** l'app installata con licenza Casa o Tecnico controlla le nuove versioni solo quando premi
   **Cerca aggiornamenti** (mai da sola), leggendo `latest.json` dalle release di questo repository.
