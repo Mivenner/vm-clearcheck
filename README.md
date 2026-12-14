@@ -4,7 +4,7 @@ Ottimizzazione guidata dei PC Windows — VM Technology.
 
 *Guided Windows PC optimization: it measures your PC, explains each fix, applies only with your confirmation, and lets you undo everything. Italian/English, open source (MIT).*
 
-**Sito:** <https://mivenner.github.io/vm-clearcheck-sito/> · **Scarica:** [ultima versione stabile](https://github.com/Mivenner/vm-clearcheck/releases/latest) · **Licenza:** MIT
+**Sito:** <https://mivenner.github.io/vm-clearcheck-sito/> · **Scarica:** [ultima versione stabile](https://github.com/Mivenner/vm-clearcheck/releases/latest) · **Wiki:** [guide e FAQ](https://github.com/Mivenner/vm-clearcheck/wiki) · **Licenza:** MIT
 
 VM ClearCheck guarda come va il PC (avvio, memoria, spazio, programmi che partono da soli, rete), propone un piano di
 interventi sicuri, li applica solo dopo conferma e permette di tornare indietro. Alla fine produce un report (HTML e JSON)
