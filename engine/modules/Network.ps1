@@ -673,16 +673,22 @@ function Test-CCNetWinsock {
 
 function Test-CCNetOperazionePropria {
     # True solo per l'operazione MisuraDopo di VM ClearCheck stessa: percorso e
-    # nome esatti E script -File uguale al clearcheck.ps1 di questo motore.
+    # nome esatti, comando misura-dopo E script -File uguale al clearcheck.ps1
+    # di questo motore OPPURE alla copia canonica in ProgramData (Register-
+    # CCAfterReboot copia sempre il motore li', anche quando l'app gira dalla
+    # cartella di installazione: senza il percorso canonico l'app segnalava
+    # come sospetta la propria operazione, report 0.6.1 del 2026-12-14).
     # Un'imitazione con lo stesso nome ma script diverso resta segnalata.
     param(
         [string]$TaskPath,
         [string]$TaskName,
         [string]$Arguments,
-        [string]$PercorsoMotore
+        [string]$PercorsoMotore,
+        [string]$PercorsoCanonico = ''
     )
     if ($TaskPath -ne '\VM ClearCheck\' -or $TaskName -ne 'MisuraDopo') { return $false }
     if (-not $Arguments -or -not $PercorsoMotore) { return $false }
+    if ($Arguments -notmatch '(?i)-Comando\s+misura-dopo(\s|$)') { return $false }
     $m = [regex]::Match($Arguments, '(?i)-File\s+"([^"]+)"|-File\s+(\S+)')
     if (-not $m.Success) { return $false }
     $script = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
@@ -690,7 +696,12 @@ function Test-CCNetOperazionePropria {
         param([string]$p)
         ([Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"')) -replace '/', '\').ToLowerInvariant()
     }
-    (& $norm $script) -eq (& $norm $PercorsoMotore)
+    $scriptNorm = & $norm $script
+    if ($scriptNorm -eq (& $norm $PercorsoMotore)) { return $true }
+    if (-not $PercorsoCanonico -and (Get-Command Get-CCDataDirPredefinita -ErrorAction SilentlyContinue)) {
+        $PercorsoCanonico = Join-Path (Join-Path (Get-CCDataDirPredefinita) 'motore') 'clearcheck.ps1'
+    }
+    [bool]($PercorsoCanonico -and $scriptNorm -eq (& $norm $PercorsoCanonico))
 }
 
 function Test-CCNetAvvioSospetto {

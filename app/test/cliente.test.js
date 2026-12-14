@@ -83,6 +83,10 @@ describe('benvenuto', () => {
       'Ciao, sono Mike di vm technology. Ti aiuto a capire cosa rallenta questo PC e a sistemarlo, senza toccare i tuoi file.',
     );
     expect(bottone('Iniziamo')).toBeTruthy();
+    // Due percorsi espliciti: problema preciso oppure manutenzione generica.
+    expect(schermo().textContent).toContain('Il PC ha un problema');
+    expect(schermo().textContent).toContain('Ottimizzazione generica / manutenzione');
+    expect(schermo().textContent).toContain('Nessuna promessa miracolosa');
     // Lo Storico e' gia' nel menu in alto a ogni livello: nella scheda non si ripete.
     expect(bottone('Storico')).toBeUndefined();
     const principale = schermo().querySelector('.scheda-principale');
@@ -201,6 +205,21 @@ describe('colloquio', () => {
     expect(ctx.flusso.stato.passo).toBe('piano');
     await vi.waitFor(() => expect(chiamate('piano')).toHaveLength(1));
     expect(chiamate('piano')[0].profilo).toEqual({ etichette: ['stampa'], sintomi: ['internet', 'spazio'] });
+  });
+
+  it('colloquio_generico_salta_i_fastidi', async () => {
+    const ctx = nuovoCtx({ percorso: 'generica' });
+    vaiA(ctx, 'colloquio');
+    // Solo le 7 domande d'uso: la domanda sui fastidi non compare.
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Domanda 1 di 7'));
+    for (let i = 0; i < 7; i++) bottone('No').click();
+    expect(ctx.dati.profilo).toEqual({ etichette: [], sintomi: [], percorso: 'generica' });
+    expect(ctx.flusso.stato.passo).toBe('piano');
+    await vi.waitFor(() => expect(chiamate('piano')).toHaveLength(1));
+    expect(chiamate('piano')[0].profilo.percorso).toBe('generica');
+    // Nel piano generico c'e' solo il gruppo manutenzione generica.
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Manutenzione generica'));
+    expect(schermo().textContent).not.toContain('Per i problemi che hai dichiarato');
   });
 
   it('passi_numerati_stati', () => {

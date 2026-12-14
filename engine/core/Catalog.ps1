@@ -184,6 +184,10 @@ function Get-CCPlan {
     )
     $etichette = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.etichette }))
     $sintomi = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.sintomi }))
+    # Percorso "ottimizzazione generica": nessun sintomo dichiarato, quindi
+    # niente reset di rete, riparazioni lunghe o svuotamento cache DNS/ARP.
+    # Restano nel piano solo con un problema dichiarato (percorso problema).
+    $generico = ($null -ne $Profilo -and $Profilo.PSObject.Properties['percorso'] -and [string]$Profilo.percorso -eq 'generica')
     $segnalati = New-Object System.Collections.ArrayList
 
     # Il catalogo statico deve essere valido: se non lo e', il piano non si fa.
@@ -227,6 +231,10 @@ function Get-CCPlan {
         if ($Modalita -eq 'casa' -and [string]$a.livello -ne 'sicura' -and $script:CCModuliCasa -notcontains [string]$a.modulo) { continue }
         $bloccata = @(ConvertTo-CCList $a.bloccata_da | Where-Object { $etichette -contains $_ })
         if ($bloccata.Count -gt 0) { continue }
+        if ($generico) {
+            $lungaAzione = ($a.PSObject.Properties['lunga'] -and [bool]$a.lunga)
+            if ([string]$a.tipo -eq 'rete-reset' -or $lungaAzione -or @('rete-flush-dns', 'rete-flush-arp') -contains [string]$a.id) { continue }
+        }
         $verifica = Get-CCVerificaAzione -Azione $a
         if ($verifica.Errore) {
             $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.azioneNonControllata' -Valori @{ id = [string]$a.id; errore = [string]$verifica.Errore }))

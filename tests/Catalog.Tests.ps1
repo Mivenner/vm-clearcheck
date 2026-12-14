@@ -176,6 +176,22 @@ Describe 'Piano' {
         $piano[1].in_evidenza | Should -BeFalse
         @($piano | ForEach-Object { $_.id }) | Should -Be @('x2', 'x1', 'x3')
     }
+    It 'il percorso generico esclude reset di rete, azioni lunghe e cache DNS/ARP' {
+        $reset = New-TestCatAzione -Id 'rete-reset-winsock' -Tipo 'rete-reset' -Livello 'avanzata'
+        $lunga = New-TestCatAzione -Id 'g-lunga' -Livello 'avanzata'
+        $lunga | Add-Member -NotePropertyName lunga -NotePropertyValue $true
+        $dns = New-TestCatAzione -Id 'rete-flush-dns'
+        $normale = New-TestCatAzione -Id 'g-normale'
+        $p = Write-TestCatalogo @($reset, $lunga, $dns, $normale)
+        $generico = [pscustomobject]@{ etichette = @(); sintomi = @(); percorso = 'generica' }
+        $ids = @(Get-CCPlan -Profilo $generico -Modalita tecnico -Percorso $p | ForEach-Object { $_.id })
+        $ids | Should -Be @('g-normale')
+        # Senza percorso generico l'azione lunga resta nel piano del tecnico.
+        $problema = [pscustomobject]@{ etichette = @(); sintomi = @('internet') }
+        $ids2 = @(Get-CCPlan -Profilo $problema -Modalita tecnico -Percorso $p | ForEach-Object { $_.id })
+        $ids2 | Should -Contain 'g-lunga'
+        $ids2 | Should -Contain 'rete-flush-dns'
+    }
     It 'una fonte registrata contribuisce al piano e viene filtrata come le altre' {
         $p = Write-TestCatalogo @((New-TestCatAzione -Id 'c1'))
         Register-CCPlanSource -Nome 'test-fonte' -Source {

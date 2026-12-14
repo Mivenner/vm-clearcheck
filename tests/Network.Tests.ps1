@@ -933,6 +933,23 @@ Describe 'Test-CCNetOperazionePropria' {
         Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeTrue
     }
 
+    It 'riconosce la copia canonica ProgramData anche se il motore gira dalla cartella app' {
+        # Regressione 0.6.1 (report 2026-12-14): l'attivita' punta sempre alla
+        # copia in ProgramData, il motore in esecuzione sta altrove.
+        $motoreApp = 'C:\Program Files\VM ClearCheck\engine\clearcheck.ps1'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore $motoreApp -PercorsoCanonico $script:MotoreProprio | Should -BeTrue
+    }
+
+    It 'un percorso quasi canonico resta segnalato' {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\VM ClearCheck\motore2\clearcheck.ps1" -Comando misura-dopo'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore 'C:\Program Files\VM ClearCheck\engine\clearcheck.ps1' -PercorsoCanonico $script:MotoreProprio | Should -BeFalse
+    }
+
+    It 'senza -Comando misura-dopo non esclude' {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\VM ClearCheck\motore\clearcheck.ps1"'
+        Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $arg -PercorsoMotore $script:MotoreProprio | Should -BeFalse
+    }
+
     It 'senza -File o senza percorso motore non esclude' {
         Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments '-Comando misura-dopo' -PercorsoMotore $script:MotoreProprio | Should -BeFalse
         Test-CCNetOperazionePropria -TaskPath '\VM ClearCheck\' -TaskName 'MisuraDopo' -Arguments $script:ArgPropria -PercorsoMotore '' | Should -BeFalse

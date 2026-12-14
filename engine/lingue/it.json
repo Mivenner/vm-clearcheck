@@ -410,12 +410,21 @@
   "rete.adattatori.uscite.molteAzione": "Lasciare una sola connessione attiva (es. scollegare il Wi-Fi quando c'e' il cavo) o sistemare le metriche",
   "rete.adattatori.uscite.titolo": "Uscite verso Internet",
   "rete.adattatori.vpnAttiva": "VPN o scheda virtuale attiva - {messaggio}",
-  "rete.attivita.info": "{n} operazioni non Microsoft attive, nessuna con comandi sospetti",
-  "rete.attivita.sospette": "{n} operazioni con comandi sospetti",
+  "rete.attivita.info": {
+    "uno": "1 operazione non Microsoft attiva, nessuna con comandi sospetti",
+    "altro": "{n} operazioni non Microsoft attive, nessuna con comandi sospetti"
+  },
+  "rete.attivita.sospette": {
+    "uno": "1 operazione con comandi sospetti",
+    "altro": "{n} operazioni con comandi sospetti"
+  },
   "rete.attivita.sospetteAzione": "Controllarle in Utilita' di pianificazione e disabilitare quelle sconosciute",
   "rete.attivita.titolo": "Operazioni pianificate",
   "rete.avvio.info": "{n} programmi partono all'accesso: sono i primi sospettati se la rete peggiora qualche minuto dopo l'avvio",
-  "rete.avvio.sospetti": "{n} voci con comandi sospetti (script nascosti, download, modifica rete)",
+  "rete.avvio.sospetti": {
+    "uno": "1 voce con comandi sospetti (script nascosti, download, modifica rete)",
+    "altro": "{n} voci con comandi sospetti (script nascosti, download, modifica rete)"
+  },
   "rete.avvio.sospettiAzione": "Verificare e rimuovere con Autoruns (Microsoft Sysinternals) o Gestione attivita' > Avvio",
   "rete.avvio.titolo": "Programmi all'avvio",
   "rete.avvioAutomatico.riga": "Esecuzione automatica: {percorso}",
