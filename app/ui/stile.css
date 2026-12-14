@@ -424,3 +424,23 @@ button.risposta[aria-pressed="true"]::before {
 
 .carta-percorso h2 { margin-top: 0; }
 .gruppo-piano-titolo { margin: 20px 0 8px; }
+
+/* Ispezione a fasi: monitor con linea di scansione, celle-area, elenco fasi. */
+.attesa-fasi { align-items: flex-start; }
+.monitor-scansione { position: relative; flex: 0 0 180px; width: 180px; height: 120px; border-radius: 10px; background: var(--accento-tenue); border: 1px solid var(--bordo); overflow: hidden; }
+.monitor-celle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px; }
+.cella-area { height: 38px; border-radius: 6px; background: var(--scheda); border: 1px solid var(--bordo); opacity: 0.45; }
+.cella-area.attiva { opacity: 1; border-color: var(--accento); animation: battito 1.8s ease-in-out infinite; }
+.cella-area.fatta { opacity: 1; background: var(--accento); }
+.linea-scansione { position: absolute; left: 0; right: 0; height: 3px; background: var(--accento); opacity: 0.8; animation: scansione 2.4s ease-in-out infinite alternate; }
+@keyframes scansione { from { top: 8px; } to { top: calc(100% - 11px); } }
+.fasi { list-style: none; margin: 10px 0; padding: 0; }
+.fase { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; color: var(--tenue); }
+.fase.attiva { color: var(--testo); font-weight: 600; }
+.fase.fatta { color: var(--testo); }
+.fase-stato { margin-left: auto; font-size: 0.85rem; color: var(--tenue); }
+.attesa-lento { color: var(--tenue); }
+.versione-piede { color: var(--tenue); }
+@media (prefers-reduced-motion: reduce) {
+  .linea-scansione, .cella-area.attiva, .radar-arco, .radar-onda, .radar-centro { animation: none; }
+}

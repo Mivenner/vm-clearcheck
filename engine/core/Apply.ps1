@@ -83,6 +83,8 @@ function Invoke-CCProcessoConLimite {
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
     $null = $p.Start()
@@ -111,6 +113,7 @@ function New-CCRestorePoint {
     if (-not (Test-CCAdmin)) { return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.serveAdmin') } }
     $copione = @'
 $w = $null
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }
 try {
     Checkpoint-Computer -Description 'VM ClearCheck' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningVariable w -WarningAction SilentlyContinue
     if ($w) { 'ERR:' + (($w | ForEach-Object { [string]$_ }) -join ' ') } else { 'OK' }
@@ -128,6 +131,10 @@ catch { 'ERR:' + $_.Exception.Message }
     $ultima = $righe[$righe.Count - 1]
     if ($ultima -eq 'OK') { return [pscustomobject]@{ ok = $true; motivo = '' } }
     $motivo = $ultima -replace '^ERR:', ''
+    # Caso frequente e atteso: testo proprio localizzato, non il messaggio grezzo di Windows.
+    if ($motivo -match '1440|24 ore|24 hours|SystemRestorePointCreationFrequency') {
+        return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.giaCreato') }
+    }
     if ($motivo.Length -gt 300) { $motivo = $motivo.Substring(0, 300) }
     [pscustomobject]@{ ok = $false; motivo = $motivo }
 }

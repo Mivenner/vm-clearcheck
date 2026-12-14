@@ -321,4 +321,12 @@ Describe 'Pulizia: catalogo e CLI' {
         @($j.dati).Count | Should -Be 7
         @($j.dati | ForEach-Object { $_.id }) | Should -Contain 'cestino'
     }
+
+    It 'liberati oltre 2 GB non esplode in Int32 (cestino grande)' {
+        # Il calcolo deve usare l'overload Int64 di Math.Max in entrambi i rami.
+        $src = Get-Content -LiteralPath (Join-Path $script:Root 'engine\modules\Cleanup.ps1') -Raw
+        ([regex]::Matches($src, [regex]::Escape('[Math]::Max([long]0'))).Count | Should -Be 2
+        $src | Should -Not -Match [regex]::Escape('[Math]::Max(0,')
+        [Math]::Max([long]0, [long](2508044145 - 0)) | Should -Be 2508044145
+    }
 }

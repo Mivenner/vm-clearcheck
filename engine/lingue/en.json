@@ -5,6 +5,7 @@
   "apply.esecutoreNonDisponibile": "Executor not available: {tipo}",
   "apply.fermaNonDisponibile": "The Stop button is not available: {motivo}",
   "apply.fermatoDaTe": "Stopped by you",
+  "apply.puntoRipristino.giaCreato": "a restore point was already created in the last 24 hours",
   "apply.puntoRipristino.nessunaAzione": "no actions to apply",
   "apply.puntoRipristino.nonCreato": "Restore point not created: {errore}",
   "apply.puntoRipristino.nonRichiesto": "not requested",
@@ -50,7 +51,8 @@
   "catalogo.tipoNonRegistratoBreve": "type '{tipo}' not registered",
   "cli.applicaServeAdmin": "Applying changes requires administrator rights: no changes were made.",
   "cli.azioniEFile": "Use -Azioni or -AzioniFile, not both.",
-  "cli.azioniNonNelPiano": "Actions not in the plan: {azioni}. No changes were made.",
+  "cli.azioniSaltate": "These items were already in place or do not apply to this user and were skipped: {titoli}.",
+  "cli.azioniSconosciute": "Some requested items are not recognised: no changes were made.",
   "cli.comandoSconosciuto": "Unknown command: {comando}",
   "cli.descrizioneApplica": "apply: {azioni}",
   "cli.elencoAzioniNonValido": "Invalid action list: {errore}",
@@ -365,7 +367,8 @@
   "report.semaforo.testoVerde": "The PC is in good shape.",
   "report.semaforo.verde": "GREEN",
   "report.sessione": "session {id}",
-  "report.spazioTotale": "Total space freed",
+  "report.spazioNota": "Free disk space can also change for other reasons: the difference between measurements may not match this total.",
+  "report.spazioTotale": "Space freed by the successful cleanups",
   "report.statoGenerale": "Overall status: {stato}",
   "report.tabella.differenza": "Difference",
   "report.tabella.dopo": "After",
@@ -411,19 +414,19 @@
   "rete.adattatori.uscite.titolo": "Routes to the Internet",
   "rete.adattatori.vpnAttiva": "VPN or virtual adapter active - {messaggio}",
   "rete.attivita.info": {
-    "uno": "1 non-Microsoft task active, none with suspicious commands",
-    "altro": "{n} non-Microsoft tasks active, none with suspicious commands"
+    "altro": "{n} non-Microsoft tasks active, none with suspicious commands",
+    "uno": "1 non-Microsoft task active, none with suspicious commands"
   },
   "rete.attivita.sospette": {
-    "uno": "1 task with suspicious commands",
-    "altro": "{n} tasks with suspicious commands"
+    "altro": "{n} tasks with suspicious commands",
+    "uno": "1 task with suspicious commands"
   },
   "rete.attivita.sospetteAzione": "Check them in Task Scheduler and disable the unknown ones",
   "rete.attivita.titolo": "Scheduled tasks",
   "rete.avvio.info": "{n} programs start at sign-in: they are the first suspects if the network gets worse a few minutes after startup",
   "rete.avvio.sospetti": {
-    "uno": "1 entry with suspicious commands (hidden scripts, downloads, network changes)",
-    "altro": "{n} entries with suspicious commands (hidden scripts, downloads, network changes)"
+    "altro": "{n} entries with suspicious commands (hidden scripts, downloads, network changes)",
+    "uno": "1 entry with suspicious commands (hidden scripts, downloads, network changes)"
   },
   "rete.avvio.sospettiAzione": "Check and remove them with Autoruns (Microsoft Sysinternals) or Task Manager > Startup apps",
   "rete.avvio.titolo": "Startup programs",

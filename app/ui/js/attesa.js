@@ -86,3 +86,63 @@ export function attesa(titolo, { frasi = null, aree = null, grande = false } = {
   }, OGNI_MS);
   return nodo;
 }
+
+// Attesa "Ispezione a fasi": monitor stilizzato con linea di scansione, celle-area
+// che si accendono e elenco fasi con stato vero (in attesa / sto guardando / fatto).
+// Le fasi si accendono ai confini reali tra comandi del motore (chi chiama chiama
+// attiva()/completa()), mai a tempo. Orologio reale e avviso "piu' lento del solito"
+// oltre la soglia. Solo CSS/JS leggero; animazioni spente con prefers-reduced-motion
+// (vedi stile.css).
+export function attesaFasi(titolo, fasi, { sogliaLentoMs = 90000 } = {}) {
+  const celle = fasi.map(() => el('span', { class: 'cella-area', 'aria-hidden': 'true' }));
+  const monitor = el('div', { class: 'monitor-scansione', 'aria-hidden': 'true' },
+    el('div', { class: 'monitor-celle' }, celle),
+    el('div', { class: 'linea-scansione' }));
+  const voci = fasi.map((f) => {
+    const stato = el('span', { class: 'fase-stato' }, t('attesa.fase.inAttesa'));
+    const nodo = el('li', { class: 'fase in-attesa' },
+      el('span', { class: 'fase-segno', 'aria-hidden': 'true' }, '○'),
+      el('span', { class: 'fase-titolo' }, f.titolo),
+      stato);
+    return { id: f.id, nodo, stato, segno: nodo.firstChild };
+  });
+  const orologio = el('span', { class: 'attesa-tempo', 'aria-hidden': 'true' }, '');
+  const lento = el('p', { class: 'attesa-lento', role: 'status', hidden: true }, t('attesa.piuLento'));
+  let indice = 0;
+  const frasi = frasiPc();
+  const frase = el('p', { class: 'attesa-frase', 'aria-live': 'polite' }, frasi[0] ?? '');
+  const nodo = el('div', { class: 'attesa attesa-fasi' },
+    monitor,
+    el('div', { class: 'attesa-testi' },
+      el('p', { class: 'attesa-titolo', role: 'status' }, titolo, ' ', orologio),
+      el('ol', { class: 'fasi' }, voci.map((v) => v.nodo)),
+      lento,
+      frase));
+  const inizio = Date.now();
+  let secondi = 0;
+  let visto = false;
+  const timer = setInterval(() => {
+    if (nodo.isConnected) visto = true;
+    else if (visto || secondi > 5) { clearInterval(timer); return; }
+    secondi += 1;
+    if (secondi >= 3) orologio.textContent = t('attesa.daTempo', { tempo: tempo(secondi) });
+    if (Date.now() - inizio > sogliaLentoMs) lento.hidden = false;
+    if (frasi.length > 1 && secondi % FRASE_OGNI_S === 0) {
+      indice = (indice + 1) % frasi.length;
+      frase.textContent = frasi[indice];
+    }
+  }, OGNI_MS);
+  const imposta = (id, classe, segno, testo) => {
+    const i = voci.findIndex((v) => v.id === id);
+    if (i < 0) return;
+    voci[i].nodo.className = `fase ${classe}`;
+    voci[i].segno.textContent = segno;
+    voci[i].stato.textContent = testo;
+    celle[i].className = `cella-area ${classe}`;
+  };
+  return {
+    nodo,
+    attiva: (id) => imposta(id, 'attiva', '◐', t('attesa.fase.stoGuardando')),
+    completa: (id) => imposta(id, 'fatta', '✓', t('attesa.fase.fatto')),
+  };
+}

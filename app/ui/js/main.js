@@ -121,6 +121,9 @@ export async function avvia() {
     stato = { ...STATO_PREDEFINITO, motivo_licenza: { codice: 'errore_stato', data: null, dettaglio: e.message } };
   }
   const ctx = { flusso: creaFlusso(), stato, dati: {} };
+  // Versione in uso nel pie' di pagina: nelle foto si vede subito la build.
+  const piedeVersione = document.getElementById('versione-piede');
+  if (piedeVersione && stato?.versione) piedeVersione.textContent = t('piede.versione', { versione: stato.versione });
   disegnaSelettoreLingua(ctx);
   disegnaBarra(ctx);
   // Riaperta dopo il riavvio (--confronto <id>, deciso in Rust): prima il confronto prima/dopo.

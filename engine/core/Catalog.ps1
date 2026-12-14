@@ -180,7 +180,10 @@ function Get-CCPlan {
         # Aggiunge a ogni voce l'azione completa (tipo, parametri): serve ad applica, non alla vista del cliente.
         [switch]$ConAzione,
         # Riceve un avviso per ogni fonte che fallisce, ogni azione generata non valida e ogni controllo non riuscito.
-        [System.Collections.IList]$Avvisi = $null
+        [System.Collections.IList]$Avvisi = $null,
+        # Riceve id/titolo delle azioni note ma escluse (gia' a posto, bloccate, fuori livello/percorso):
+        # serve ad applica per distinguere "nota ma non applicabile" da "sconosciuta".
+        [System.Collections.IList]$Escluse = $null
     )
     $etichette = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.etichette }))
     $sintomi = @(ConvertTo-CCList $(if ($null -ne $Profilo) { $Profilo.sintomi }))
@@ -226,21 +229,24 @@ function Get-CCPlan {
     $indice = 0
     foreach ($a in $tutte) {
         $indice++
-        if ($Modalita -eq 'cliente' -and [string]$a.livello -ne 'sicura') { continue }
+        $escludi = {
+            if ($null -ne $Escluse) { $null = $Escluse.Add([pscustomobject]@{ id = [string]$a.id; titolo = [string]$a.titolo }) }
+        }
+        if ($Modalita -eq 'cliente' -and [string]$a.livello -ne 'sicura') { & $escludi; continue }
         # Casa: le sicure e le avanzate dei soli moduli di Casa.
-        if ($Modalita -eq 'casa' -and [string]$a.livello -ne 'sicura' -and $script:CCModuliCasa -notcontains [string]$a.modulo) { continue }
+        if ($Modalita -eq 'casa' -and [string]$a.livello -ne 'sicura' -and $script:CCModuliCasa -notcontains [string]$a.modulo) { & $escludi; continue }
         $bloccata = @(ConvertTo-CCList $a.bloccata_da | Where-Object { $etichette -contains $_ })
-        if ($bloccata.Count -gt 0) { continue }
+        if ($bloccata.Count -gt 0) { & $escludi; continue }
         if ($generico) {
             $lungaAzione = ($a.PSObject.Properties['lunga'] -and [bool]$a.lunga)
-            if ([string]$a.tipo -eq 'rete-reset' -or $lungaAzione -or @('rete-flush-dns', 'rete-flush-arp') -contains [string]$a.id) { continue }
+            if ([string]$a.tipo -eq 'rete-reset' -or $lungaAzione -or @('rete-flush-dns', 'rete-flush-arp') -contains [string]$a.id) { & $escludi; continue }
         }
         $verifica = Get-CCVerificaAzione -Azione $a
         if ($verifica.Errore) {
             $null = $segnalati.Add((Get-CCTesto -Chiave 'catalogo.azioneNonControllata' -Valori @{ id = [string]$a.id; errore = [string]$verifica.Errore }))
-            continue
+            & $escludi; continue
         }
-        if (-not $verifica.Applicabile) { continue }
+        if (-not $verifica.Applicabile) { & $escludi; continue }
         $evidenza = (@(ConvertTo-CCList $a.sintomi | Where-Object { $sintomi -contains $_ }).Count -gt 0)
         $riavvio = $false
         if ($a.PSObject.Properties['riavvio']) { $riavvio = [bool]$a.riavvio }
@@ -284,9 +290,26 @@ function Get-CCPlan {
     }
 }
 
+$script:CCLimiteRilevamentoMs = 8000
 function Test-CCRilevamento {
-    param([Parameter(Mandatory)][scriptblock]$Rilevatore)
-    try { [bool](& $Rilevatore) } catch { $false }
+    param([Parameter(Mandatory)][scriptblock]$Rilevatore, [int]$Millisecondi = $script:CCLimiteRilevamentoMs)
+    # Ogni rilevamento ha un tetto: oltre, "non rilevato" e la domanda resta
+    # manuale, invece di tenere ferma la schermata domande senza limite.
+    $ps = $null
+    try {
+        $ps = [powershell]::Create()
+        $null = $ps.AddScript($Rilevatore.ToString())
+        $handle = $ps.BeginInvoke()
+        if (-not $handle.AsyncWaitHandle.WaitOne($Millisecondi)) {
+            try { $ps.Stop() } catch { $null = $_ }
+            return $false
+        }
+        $esiti = @($ps.EndInvoke($handle))
+        if ($ps.HadErrors -or $esiti.Count -eq 0) { return $false }
+        [bool]$esiti[0]
+    }
+    catch { $false }
+    finally { if ($null -ne $ps) { try { $ps.Dispose() } catch { $null = $_ } } }
 }
 
 function Get-CCAutoProfile {
@@ -306,7 +329,8 @@ function Get-CCAutoProfile {
     }
     $dominio = Test-CCRilevamento { [bool](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).PartOfDomain }
     $vpn = Test-CCRilevamento {
-        @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and ("$($_.InterfaceDescription) $($_.Name)" -match $script:CCVpnRx) }).Count -gt 0
+        $rx = 'TAP-|TUN|WireGuard|Wintun|Fortinet|FortiClient|AnyConnect|Cisco|Juniper|Pulse|Ivanti|GlobalProtect|PANGP|OpenVPN|NordLynx|Nord|ProtonVPN|ExpressVPN|Surfshark|Hamachi|ZeroTier|Tailscale|SonicWall|NetExtender|Check Point|Zscaler|WARP|Cloudflare|Hotspot Shield|Windscribe|PPP|WAN Miniport|SSTP|L2TP|IKEv2|Hyper-V Virtual Ethernet|VirtualBox|VMware|Npcap|Loopback'
+        @(Get-NetAdapter -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and ("$($_.InterfaceDescription) $($_.Name)" -match $rx) }).Count -gt 0
     }
     $touch = Test-CCRilevamento {
         @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop | Where-Object {

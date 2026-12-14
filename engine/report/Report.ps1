@@ -322,7 +322,7 @@ function New-CCReport {
         [void]$sb.Append((New-CCReportRiga -Stato $stato -Titolo $v.titolo -Messaggio $msg -Dettagli $det))
     }
     if ($riep.liberati_byte -gt 0) {
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.spazioTotale') -Messaggio (Format-CCByte $riep.liberati_byte)))
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.spazioTotale') -Messaggio ((Format-CCByte $riep.liberati_byte) + '. ' + (Get-CCTesto -Chiave 'report.spazioNota'))))
     }
     $pr = [bool](Get-CCProprieta $s 'punto_ripristino')
     if ($pr) { [void]$sb.Append((New-CCReportRiga -Stato 'OK' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio (Get-CCTesto -Chiave 'report.puntoRipristino.creato'))) }

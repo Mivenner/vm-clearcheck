@@ -2,7 +2,7 @@
 // ctx = { flusso, stato, dati } dove dati e' lo stato della sessione: misuraPrima, punteggioPrima, domande,
 // risposte, profilo, piano, scelte (Set di id), sessione, punteggioDopo, report.
 // La logica condivisa con la modalita' Tecnico e lo storico (Task 8) e' esportata.
-import { attesa, frasiRete } from './attesa.js';
+import { attesa, attesaFasi, frasiRete } from './attesa.js';
 import { t } from './lingua.js';
 import { conAssistente } from './assistente.js';
 import { el, svg, mostra } from './dom.js';
@@ -25,7 +25,6 @@ export function areeMisura() {
 }
 export const AREE_MISURA = areeMisura();
 
-const DURATA_MISURA_MS = 70000;
 const ATTESA_DOPO_MISURA_MS = 400;
 const PROFILO_VUOTO = Object.freeze({ etichette: [], sintomi: [] });
 
@@ -109,7 +108,9 @@ function separaCodice(testo) {
 // Il testo da mostrare per un errore: per l'UAC rifiutato e' quello dell'interfaccia
 // nella lingua attiva, non il testo italiano di Rust.
 function testoErrore(codice, testo) {
-  return codice === 'uac_rifiutato' ? t('errori.uacRifiutato') : testo;
+  if (codice === 'uac_rifiutato') return t('errori.uacRifiutato');
+  if (codice === 'motore_alterato') return t('errori.motoreAlterato');
+  return testo;
 }
 
 export function erroriDi(busta) {
@@ -201,25 +202,26 @@ function schermataBenvenuto(ctx) {
 // ---------------------------------------------------------------- misura ----------------------------------------
 
 function schermataMisura(ctx) {
-  const barra = barraAvanzamento({ etichetta: t('misura.etichettaBarra') });
   const esito = el('div', { class: 'esito' });
+  // Ispezione a fasi ai confini reali tra comandi: misura e domande partono
+  // insieme (indipendenti), ogni fase si chiude quando il motore risponde.
+  const fasi = attesaFasi(t('misura.attesa'), [
+    ...areeMisura().map((a, i) => ({ id: `area-${i}`, titolo: a.titolo })),
+    { id: 'domande', titolo: t('attesa.fase.domande') },
+  ]);
   const sezione = el('section', { class: 'schermata misura' },
     conAssistente(ctx, 'misura',
       el('p', { class: 'progresso' }, t('misura.passo')),
       el('h1', {}, t('misura.titolo')),
       el('p', {}, t('misura.testo')),
-      attesa(t('misura.attesa'), { grande: true, aree: areeMisura() }),
-      barra.nodo, esito));
-
-  const inizio = Date.now();
-  // Fino al 95% in 70 secondi; il 100% arriva solo con la risposta del motore.
-  const timer = setInterval(() => {
-    if (!ancoraSu(ctx, 'misura')) clearInterval(timer);
-    else barra.imposta(Math.min(95, ((Date.now() - inizio) / DURATA_MISURA_MS) * 95));
-  }, 250);
+      fasi.nodo, esito));
+  for (let i = 0; i < 4; i += 1) fasi.attiva(`area-${i}`);
+  fasi.attiva('domande');
+  // Domande in parallelo alla misura: il colloquio riusa questa promessa.
+  ctx.dati.domandePromessa = chiedi({ tipo: 'domande' })
+    .then((r) => { fasi.completa('domande'); return r; });
 
   chiedi({ tipo: 'punteggio' }).then((r) => {
-    clearInterval(timer);
     if (!ancoraSu(ctx, 'misura')) return;
     if (!r.ok) {
       sostituisci(esito, riquadroErrore(r.errori),
@@ -228,7 +230,7 @@ function schermataMisura(ctx) {
           bottone(t('misura.continuaSenza'), () => vaiA(ctx, 'colloquio'), { class: 'secondario' })));
       return;
     }
-    barra.imposta(100);
+    for (let i = 0; i < 4; i += 1) fasi.completa(`area-${i}`);
     ctx.dati.punteggioPrima = r.dati;
     ctx.dati.misuraPrima = r.dati?.misura ?? null;
     setTimeout(() => { if (ancoraSu(ctx, 'misura')) vaiA(ctx, 'colloquio'); }, ATTESA_DOPO_MISURA_MS);
@@ -345,8 +347,10 @@ function schermataColloquio(ctx) {
   }
 
   async function carica() {
-    mostraQui(attesa(t('colloquio.preparo')));
-    const r = await chiedi({ tipo: 'domande' });
+    mostraQui(attesa(t(d.percorso === 'generica' ? 'colloquio.preparoGenerica' : 'colloquio.preparo')));
+    // Le domande sono partite in parallelo alla misura, se c'e' la promessa.
+    const r = await (d.domandePromessa ?? chiedi({ tipo: 'domande' }));
+    delete d.domandePromessa;
     if (!ancoraSu(ctx, 'colloquio')) return;
     if (!r.ok) {
       mostraQui(riquadroErrore(r.errori), bottone(t('comune.riprova'), carica));
@@ -521,6 +525,9 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
         ? el('p', {}, t('piano.tutteAttive'))
         : el('p', {}, t('piano.niente')),
       riquadroAvvisi(d.avvisiPiano),
+      piano.some((v) => v.hkcu && d.scelte.has(v.id))
+        ? el('div', { class: 'riquadro-avvisi' }, el('ul', {}, el('li', {}, t('piano.avvisoUtentePrima'))))
+        : null,
       ...gruppiPiano(piano, d.scelte, modalita, cambia, d.percorso),
       internet ? schedaRete(ctx) : null,
       el('div', { class: 'azioni' }, applica),
@@ -694,13 +701,29 @@ function schermataPrimaDopo(ctx) {
   const liberati = (sessione.voci ?? [])
     .filter((v) => v.esito === 'fatto' && numerico(v.dettaglio?.liberati_byte))
     .reduce((t, v) => t + v.dettaglio.liberati_byte, 0);
+  // Tolleranza punteggio: entro 3 punti e' rumore di misura, non un peggioramento.
+  const puntiPrima = d.punteggioPrima?.punteggio;
+  const puntiDopo = d.punteggioDopo?.punteggio;
+  const invariato = numerico(puntiPrima) && numerico(puntiDopo) && Math.abs(puntiDopo - puntiPrima) <= 3;
+  const vociVariazione = righe
+    .filter((r) => r.prima !== r.dopo)
+    .map((r) => r.etichetta);
+  const saltate = Array.isArray(sessione.saltate) ? sessione.saltate : [];
 
   return el('section', { class: 'schermata prima-dopo' },
     el('h1', {}, t('primadopo.titolo')),
     blocchiPunteggio(d.punteggioPrima?.punteggio, d.punteggioDopo?.punteggio),
     el('p', { class: 'sotto-punteggio' }, t('primadopo.sottoPunteggio')),
     righe.length ? barreConfronto(righe) : senzaConfronto(),
-    liberati > 0 ? el('p', {}, t('primadopo.liberato', { dimensione: byte(liberati) })) : null,
+    invariato ? el('p', { class: 'nota' }, t('primadopo.punteggioInvariato', { punti: 3 })) : null,
+    !invariato && vociVariazione.length
+      ? el('p', { class: 'nota' }, t('primadopo.punteggioOrigine', { voci: vociVariazione.join(', ') })) : null,
+    liberati > 0 ? el('p', {}, t('primadopo.liberatoNota', { dimensione: byte(liberati) })) : null,
+    sessione.misura_dopo_attesa === true ? el('p', { class: 'nota' }, t('primadopo.dopoImmediato')) : null,
+    saltate.length
+      ? el('div', { class: 'fermate' },
+        el('p', {}, t('primadopo.saltate', { titoli: saltate.map((v) => v.titolo).join('; ') })))
+      : null,
     sessione.misura_dopo_attesa === true ? el('p', { class: 'nota-riavvio' }, t('primadopo.notaRiavvio')) : null,
     fallite.length
       ? el('div', { class: 'fallite' },
