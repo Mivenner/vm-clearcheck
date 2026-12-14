@@ -410,12 +410,21 @@
   "rete.adattatori.uscite.molteAzione": "Leave only one connection active (for example, disconnect Wi-Fi when there is a cable) or fix the metrics",
   "rete.adattatori.uscite.titolo": "Routes to the Internet",
   "rete.adattatori.vpnAttiva": "VPN or virtual adapter active - {messaggio}",
-  "rete.attivita.info": "{n} non-Microsoft tasks active, none with suspicious commands",
-  "rete.attivita.sospette": "{n} tasks with suspicious commands",
+  "rete.attivita.info": {
+    "uno": "1 non-Microsoft task active, none with suspicious commands",
+    "altro": "{n} non-Microsoft tasks active, none with suspicious commands"
+  },
+  "rete.attivita.sospette": {
+    "uno": "1 task with suspicious commands",
+    "altro": "{n} tasks with suspicious commands"
+  },
   "rete.attivita.sospetteAzione": "Check them in Task Scheduler and disable the unknown ones",
   "rete.attivita.titolo": "Scheduled tasks",
   "rete.avvio.info": "{n} programs start at sign-in: they are the first suspects if the network gets worse a few minutes after startup",
-  "rete.avvio.sospetti": "{n} entries with suspicious commands (hidden scripts, downloads, network changes)",
+  "rete.avvio.sospetti": {
+    "uno": "1 entry with suspicious commands (hidden scripts, downloads, network changes)",
+    "altro": "{n} entries with suspicious commands (hidden scripts, downloads, network changes)"
+  },
   "rete.avvio.sospettiAzione": "Check and remove them with Autoruns (Microsoft Sysinternals) or Task Manager > Startup apps",
   "rete.avvio.titolo": "Startup programs",
   "rete.avvioAutomatico.riga": "Startup: {percorso}",

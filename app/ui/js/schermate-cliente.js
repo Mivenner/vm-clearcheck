@@ -180,16 +180,22 @@ export const bottone = (testo, onclick, attrs = {}) => el('button', { type: 'but
 function schermataBenvenuto(ctx) {
   // Si riparte da zero: il riepilogo dell'assistente non mostra i numeri di un giro precedente.
   ctx.dati = {};
+  // Due percorsi espliciti: con un problema preciso, oppure manutenzione
+  // generica senza un motivo preciso (salta i fastidi, tiene le domande d'uso).
+  const carta = (percorso, titolo, testo) => el('div', { class: 'scheda carta-percorso' },
+    el('h2', {}, titolo),
+    el('p', {}, testo),
+    el('div', { class: 'azioni' },
+      bottone(t('benvenuto.iniziamo'), () => {
+        ctx.dati = { percorso };
+        vaiA(ctx, 'misura');
+      })));
   return el('section', { class: 'schermata benvenuto' },
     conAssistente(ctx, 'benvenuto',
       el('h1', {}, t('benvenuto.titolo')),
       el('p', {}, t('benvenuto.testo')),
-      // Lo Storico e' nel menu in alto a ogni livello.
-      el('div', { class: 'azioni' },
-        bottone(t('benvenuto.iniziamo'), () => {
-          ctx.dati = {};
-          vaiA(ctx, 'misura');
-        }))));
+      carta('problema', t('benvenuto.problemaTitolo'), t('benvenuto.problemaTesto')),
+      carta('generica', t('benvenuto.genericaTitolo'), t('benvenuto.genericaTesto'))));
 }
 
 // ---------------------------------------------------------------- misura ----------------------------------------
@@ -269,6 +275,9 @@ function schermataColloquio(ctx) {
 
   function finisci() {
     d.profilo = costruisciProfilo(d.domande, d.risposte);
+    // Il percorso generico viaggia nel profilo: il motore esclude reset di
+    // rete, riparazioni lunghe e svuotamento cache senza sintomo dichiarato.
+    if (d.percorso === 'generica') d.profilo.percorso = 'generica';
     // Risposte nuove, piano nuovo.
     delete d.piano;
     delete d.scelte;
@@ -343,7 +352,9 @@ function schermataColloquio(ctx) {
       mostraQui(riquadroErrore(r.errori), bottone(t('comune.riprova'), carica));
       return;
     }
-    d.domande = Array.isArray(r.dati) ? r.dati : [];
+    const tutte = Array.isArray(r.dati) ? r.dati : [];
+    // Generico: solo domande d'uso (si-no, etichette); niente fastidi/sintomi.
+    d.domande = d.percorso === 'generica' ? tutte.filter((domanda) => siNo(domanda)) : tutte;
     d.indice = 0;
     if (d.domande.length === 0) finisci();
     else disegna();
@@ -436,6 +447,21 @@ function schedaRete(ctx) {
     stato);
 }
 
+// Il piano raggruppato: prima le voci legate ai problemi dichiarati
+// (in_evidenza), poi la manutenzione generica. Nel percorso generico c'e'
+// solo il secondo gruppo, perche' nessun sintomo e' dichiarato.
+export function gruppiPiano(piano, scelte, modalita, cambia, percorso) {
+  const generico = percorso === 'generica';
+  const gruppi = [
+    { titolo: t('piano.gruppoProblemi'), voci: generico ? [] : (piano ?? []).filter((v) => v.in_evidenza) },
+    { titolo: t('piano.gruppoGenerica'), voci: generico ? (piano ?? []) : (piano ?? []).filter((v) => !v.in_evidenza) },
+  ].filter((g) => g.voci.length);
+  return gruppi.flatMap((g) => [
+    el('h2', { class: 'gruppo-piano-titolo' }, g.titolo),
+    el('ul', { class: 'elenco-piano' }, g.voci.map((v) => rigaPiano(v, scelte, modalita, cambia))),
+  ]);
+}
+
 // La schermata del piano, anche per la modalita' Tecnico (colonna livello): Task 8 passa { modalita }.
 // guidato: e' il passo `piano` del percorso, a ogni livello: lascia fuori le azioni lunghe (si fanno dal Tecnico).
 // Riusa ctx.dati.piano e ctx.dati.scelte se ci sono (es. dopo un UAC rifiutato).
@@ -495,7 +521,7 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
         ? el('p', {}, t('piano.tutteAttive'))
         : el('p', {}, t('piano.niente')),
       riquadroAvvisi(d.avvisiPiano),
-      el('ul', { class: 'elenco-piano' }, piano.map((v) => rigaPiano(v, d.scelte, modalita, cambia))),
+      ...gruppiPiano(piano, d.scelte, modalita, cambia, d.percorso),
       internet ? schedaRete(ctx) : null,
       el('div', { class: 'azioni' }, applica),
       conferma);
