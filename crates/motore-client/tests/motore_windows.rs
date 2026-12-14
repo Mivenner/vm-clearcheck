@@ -161,7 +161,7 @@ fn applica_divide_le_azioni_sulla_virgola() {
     let t = errori(&e);
     if !t.contains("diritti di amministratore") {
         assert!(
-            t.contains("Azioni non presenti nel piano: id-inesistente-uno, id-inesistente-due."),
+            t.contains("azioni sconosciute") && !t.contains("id-inesistente"),
             "{t}"
         );
     }

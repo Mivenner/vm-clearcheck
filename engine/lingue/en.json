@@ -51,7 +51,6 @@
   "catalogo.tipoNonRegistratoBreve": "type '{tipo}' not registered",
   "cli.applicaServeAdmin": "Applying changes requires administrator rights: no changes were made.",
   "cli.azioniEFile": "Use -Azioni or -AzioniFile, not both.",
-  "cli.azioniNonNelPiano": "Actions not in the plan: {azioni}. No changes were made.",
   "cli.azioniSaltate": "These items were already in place or do not apply to this user and were skipped: {titoli}.",
   "cli.azioniSconosciute": "Some requested items are not recognised: no changes were made.",
   "cli.comandoSconosciuto": "Unknown command: {comando}",

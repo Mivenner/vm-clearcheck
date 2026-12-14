@@ -51,7 +51,6 @@
   "catalogo.tipoNonRegistratoBreve": "tipo '{tipo}' non registrato",
   "cli.applicaServeAdmin": "Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.",
   "cli.azioniEFile": "Usare -Azioni oppure -AzioniFile, non tutti e due.",
-  "cli.azioniNonNelPiano": "Azioni non presenti nel piano: {azioni}. Nessuna modifica fatta.",
   "cli.azioniSaltate": "Queste voci erano gia' a posto o non si applicano a questo utente e sono state saltate: {titoli}.",
   "cli.azioniSconosciute": "Alcune voci richieste non sono riconosciute: nessuna modifica fatta.",
   "cli.comandoSconosciuto": "Comando sconosciuto: {comando}",
