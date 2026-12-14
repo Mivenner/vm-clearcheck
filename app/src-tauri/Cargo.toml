@@ -1,6 +1,6 @@
 [package]
 name = "vm-clearcheck"
-version = "0.6.2"
+version = "0.6.3"
 edition = "2021"
 # Tauri 2.13 richiede Rust >= 1.92 (MSRV dichiarata a monte).
 rust-version = "1.92"

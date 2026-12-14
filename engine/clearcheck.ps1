@@ -196,22 +196,31 @@ try {
             Assert-CCDataDirProtetta
             $prof = Read-CCProfiloCli -Percorso $Profilo
             $avvisiPiano = New-Object System.Collections.ArrayList
-            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -ConAzione -Avvisi $avvisiPiano)
+            $escluse = New-Object System.Collections.ArrayList
+            $piano = @(Get-CCPlan -Profilo $prof -Modalita $Modalita -ConAzione -Avvisi $avvisiPiano -Escluse $escluse)
             $scelte = @()
-            $mancanti = @()
+            $sconosciute = @()
+            $saltate = @()
             $visti = @{}
             foreach ($idAzione in @($Azioni)) {
                 $chiave = $idAzione.ToLowerInvariant()
                 if ($visti.ContainsKey($chiave)) { continue }
                 $visti[$chiave] = $true
                 $trovate = @($piano | Where-Object { $_.id -eq $idAzione })
-                if ($trovate.Count -eq 0) { $mancanti += $idAzione } else { $scelte += $trovate[0] }
+                if ($trovate.Count -gt 0) { $scelte += $trovate[0]; continue }
+                # Nota ma gia' a posto/non applicabile in questo contesto (es. hive
+                # amministratore diverso): si salta e si dichiara col titolo.
+                # Sconosciuta: errore duro, nessuna modifica (richiesta manomessa).
+                $nota = @($escluse | Where-Object { $_.id -eq $idAzione })
+                if ($nota.Count -gt 0) { $saltate += $nota[0] } else { $sconosciute += $idAzione }
             }
-            if ($mancanti.Count -gt 0) { throw (Get-CCTesto -Chiave 'cli.azioniNonNelPiano' -Valori @{ azioni = ($mancanti -join ', ') }) }
+            if ($sconosciute.Count -gt 0) { throw (Get-CCTesto -Chiave 'cli.azioniSconosciute') }
             $avvisi = @($avvisiPiano | ForEach-Object { [string]$_ })
-            if (@($scelte | Where-Object { $_.hkcu }).Count -gt 0) {
-                $a = Get-CCAvvisoUtente
-                if ($a) { $avvisi += $a }
+            # Avviso utente diverso PRIMA di applicare qualsiasi modifica.
+            $a = Get-CCAvvisoUtente
+            if ($a -and (@($scelte | Where-Object { $_.hkcu }).Count -gt 0 -or $saltate.Count -gt 0)) { $avvisi += $a }
+            if ($saltate.Count -gt 0) {
+                $avvisi += (Get-CCTesto -Chiave 'cli.azioniSaltate' -Valori @{ titoli = (@($saltate | ForEach-Object { $_.titolo }) -join '; ') })
             }
             # Misura "prima": quella che l'app ha mostrato (-MisuraPrima, dati non fidati: Read-CCMisuraPrima la
             # ricostruisce solo con numeri), altrimenti quella salvata nelle ultime 2 ore, altrimenti se ne fa una.
@@ -227,6 +236,7 @@ try {
             $sess = Invoke-CCApply -Azioni @($scelte | ForEach-Object { $_.azione }) -Descrizione $descrizione -PuntoRipristino -MisuraPrima $mis -Lavoro ([string]$Out)
             # Il profilo usato per il piano resta nella sessione; senza -Profilo lo si dice.
             $sess | Add-Member -NotePropertyName profilo -NotePropertyValue $prof -Force
+            $sess | Add-Member -NotePropertyName saltate -NotePropertyValue @($saltate | ForEach-Object { [ordered]@{ id = $_.id; titolo = $_.titolo; motivo = 'gia-a-posto' } }) -Force
             if (-not $Profilo) { $avvisi += (Get-CCTesto -Chiave 'cli.nessunProfilo') }
             # Misura "dopo": al prossimo accesso se serve il riavvio (o e' cambiato un servizio o l'avvio), altrimenti subito.
             $avvisi += @(Complete-CCMisuraDopo -Sessione $sess -Secondi ([math]::Min($nSecondi, 5)))

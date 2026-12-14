@@ -5,6 +5,7 @@
   "apply.esecutoreNonDisponibile": "Esecutore non disponibile: {tipo}",
   "apply.fermaNonDisponibile": "Il pulsante Ferma non e' disponibile: {motivo}",
   "apply.fermatoDaTe": "Fermato da te",
+  "apply.puntoRipristino.giaCreato": "un punto di ripristino e' gia' stato creato nelle ultime 24 ore",
   "apply.puntoRipristino.nessunaAzione": "nessuna azione da applicare",
   "apply.puntoRipristino.nonCreato": "Punto di ripristino non creato: {errore}",
   "apply.puntoRipristino.nonRichiesto": "non richiesto",
@@ -51,6 +52,8 @@
   "cli.applicaServeAdmin": "Applicare le modifiche richiede i diritti di amministratore: nessuna modifica fatta.",
   "cli.azioniEFile": "Usare -Azioni oppure -AzioniFile, non tutti e due.",
   "cli.azioniNonNelPiano": "Azioni non presenti nel piano: {azioni}. Nessuna modifica fatta.",
+  "cli.azioniSaltate": "Queste voci erano gia' a posto o non si applicano a questo utente e sono state saltate: {titoli}.",
+  "cli.azioniSconosciute": "Alcune voci richieste non sono riconosciute: nessuna modifica fatta.",
   "cli.comandoSconosciuto": "Comando sconosciuto: {comando}",
   "cli.descrizioneApplica": "applica: {azioni}",
   "cli.elencoAzioniNonValido": "Elenco delle azioni non valido: {errore}",
@@ -365,7 +368,8 @@
   "report.semaforo.testoVerde": "Il PC e' in buona forma.",
   "report.semaforo.verde": "VERDE",
   "report.sessione": "sessione {id}",
-  "report.spazioTotale": "Spazio liberato in totale",
+  "report.spazioNota": "Lo spazio libero del disco puo' cambiare anche per altri motivi: la differenza tra le misure puo' non coincidere con questa somma.",
+  "report.spazioTotale": "Spazio liberato dalle pulizie riuscite",
   "report.statoGenerale": "Stato generale: {stato}",
   "report.tabella.differenza": "Differenza",
   "report.tabella.dopo": "Dopo",
@@ -411,19 +415,19 @@
   "rete.adattatori.uscite.titolo": "Uscite verso Internet",
   "rete.adattatori.vpnAttiva": "VPN o scheda virtuale attiva - {messaggio}",
   "rete.attivita.info": {
-    "uno": "1 operazione non Microsoft attiva, nessuna con comandi sospetti",
-    "altro": "{n} operazioni non Microsoft attive, nessuna con comandi sospetti"
+    "altro": "{n} operazioni non Microsoft attive, nessuna con comandi sospetti",
+    "uno": "1 operazione non Microsoft attiva, nessuna con comandi sospetti"
   },
   "rete.attivita.sospette": {
-    "uno": "1 operazione con comandi sospetti",
-    "altro": "{n} operazioni con comandi sospetti"
+    "altro": "{n} operazioni con comandi sospetti",
+    "uno": "1 operazione con comandi sospetti"
   },
   "rete.attivita.sospetteAzione": "Controllarle in Utilita' di pianificazione e disabilitare quelle sconosciute",
   "rete.attivita.titolo": "Operazioni pianificate",
   "rete.avvio.info": "{n} programmi partono all'accesso: sono i primi sospettati se la rete peggiora qualche minuto dopo l'avvio",
   "rete.avvio.sospetti": {
-    "uno": "1 voce con comandi sospetti (script nascosti, download, modifica rete)",
-    "altro": "{n} voci con comandi sospetti (script nascosti, download, modifica rete)"
+    "altro": "{n} voci con comandi sospetti (script nascosti, download, modifica rete)",
+    "uno": "1 voce con comandi sospetti (script nascosti, download, modifica rete)"
   },
   "rete.avvio.sospettiAzione": "Verificare e rimuovere con Autoruns (Microsoft Sysinternals) o Gestione attivita' > Avvio",
   "rete.avvio.titolo": "Programmi all'avvio",

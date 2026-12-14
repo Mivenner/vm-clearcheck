@@ -245,14 +245,14 @@ function Invoke-CCCleanupApply {
         $prima = Get-CCRecycleBinState
         Clear-RecycleBin -Force -ErrorAction Stop
         $dopo = Get-CCRecycleBinState
-        return [pscustomobject][ordered]@{ liberati_byte = [long][Math]::Max(0, ($prima.byte - $dopo.byte)); saltati = [int]$dopo.file }
+        return [pscustomobject][ordered]@{ liberati_byte = [long][Math]::Max([long]0, [long]($prima.byte - $dopo.byte)); saltati = [int]$dopo.file }
     }
 
     if ($Id -eq 'do-cache' -and (Test-CCComandoRecapito)) {
         $prima = Get-CCCleanupState -Id $Id
         Delete-DeliveryOptimizationCache -Force -ErrorAction Stop
         $dopo = Get-CCCleanupState -Id $Id
-        return [pscustomobject][ordered]@{ liberati_byte = [long][Math]::Max(0, ($prima.byte - $dopo.byte)); saltati = [int]$dopo.file }
+        return [pscustomobject][ordered]@{ liberati_byte = [long][Math]::Max([long]0, [long]($prima.byte - $dopo.byte)); saltati = [int]$dopo.file }
     }
 
     if ($Id -eq 'wu-cache') {

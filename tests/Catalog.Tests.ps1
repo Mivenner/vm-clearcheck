@@ -192,6 +192,15 @@ Describe 'Piano' {
         $ids2 | Should -Contain 'g-lunga'
         $ids2 | Should -Contain 'rete-flush-dns'
     }
+    It 'le azioni note escluse finiscono in Escluse con id e titolo (applica tollerante)' {
+        $p = Write-TestCatalogo @((New-TestCatAzione -Id 'rete-flush-dns'), (New-TestCatAzione -Id 'g-normale'))
+        $generico = [pscustomobject]@{ etichette = @(); sintomi = @(); percorso = 'generica' }
+        $escluse = New-Object System.Collections.ArrayList
+        $ids = @(Get-CCPlan -Profilo $generico -Modalita cliente -Percorso $p -Escluse $escluse | ForEach-Object { $_.id })
+        $ids | Should -Be @('g-normale')
+        @($escluse | ForEach-Object { $_.id }) | Should -Contain 'rete-flush-dns'
+        @($escluse)[0].titolo | Should -Not -BeNullOrEmpty
+    }
     It 'una fonte registrata contribuisce al piano e viene filtrata come le altre' {
         $p = Write-TestCatalogo @((New-TestCatAzione -Id 'c1'))
         Register-CCPlanSource -Nome 'test-fonte' -Source {

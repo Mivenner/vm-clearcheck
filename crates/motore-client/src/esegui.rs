@@ -203,6 +203,10 @@ mod windows {
             if !elevato {
                 return esegui_normale(&ps, &argomenti_powershell(&script, args)?);
             }
+            // Prima dell'UAC: i file del motore devono essere quelli di questa
+            // build (nella portatile la cartella e' scrivibile). Copre anche la
+            // registrazione di MisuraDopo, che avviene dentro l'applica elevato.
+            crate::verifica_motore(&script)?;
             let id = match out_id {
                 Some(id) if id_uscita_valido(id) => id.to_string(),
                 Some(id) => {

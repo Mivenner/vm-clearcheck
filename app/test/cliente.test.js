@@ -105,36 +105,32 @@ describe('misura', () => {
     risposte.punteggio = () => new Promise(() => {});
     const ctx = nuovoCtx();
     vaiA(ctx, 'misura');
-    const aree = [...schermo().querySelectorAll('ul.aree > li.area')].map((l) => l.textContent);
-    expect(aree.length).toBe(4);
+    const aree = [...schermo().querySelectorAll('ol.fasi > li.fase')].map((l) => l.textContent);
+    expect(aree.length).toBe(5);
     expect(aree[0]).toContain('Sistema e memoria');
     expect(aree[3]).toContain('Rete');
-    expect(schermo().querySelector('.attesa-grande')).toBeTruthy();
+    expect(schermo().querySelector('.attesa-fasi')).toBeTruthy();
+    expect(schermo().querySelector('.monitor-scansione')).toBeTruthy();
     expect(schermo().textContent).toContain('Passo 2 di 7');
     expect(schermo().querySelector('h1').textContent).toBe('Misuro il PC');
-    expect(schermo().textContent).toContain('Ci vuole circa un minuto. Non cambio nulla: guardo soltanto.');
+    expect(schermo().textContent).toContain('Di solito ci vogliono 1-2 minuti');
     ctx.flusso.vai('benvenuto');
   });
 
-  it('misura_barra_guidata_dal_tempo', async () => {
+  it('misura_fasi_e_domande_in_parallelo', async () => {
     vi.useFakeTimers();
     let concludi;
     risposte.punteggio = () => new Promise((r) => { concludi = r; });
     const ctx = nuovoCtx();
     vaiA(ctx, 'misura');
     expect(schermo().querySelector('.attesa-titolo').textContent).toContain('Sto misurando il PC...');
-    expect(schermo().textContent).not.toContain('(circa un minuto)');
-    const barra = () => schermo().querySelector('[role="progressbar"]');
-    const valore = () => Number(barra().getAttribute('aria-valuenow'));
-    expect(valore()).toBe(0);
-    await vi.advanceTimersByTimeAsync(35000);
-    expect(valore()).toBeGreaterThanOrEqual(45);
-    expect(valore()).toBeLessThanOrEqual(50);
-    await vi.advanceTimersByTimeAsync(60000);
-    expect(valore()).toBe(95);
+    // Niente barra percentuale a tempo: fasi con stato vero.
+    expect(schermo().querySelector('[role="progressbar"]')).toBeNull();
+    expect(schermo().querySelectorAll('.fase.attiva')).toHaveLength(5);
+    // Le domande partono in parallelo alla misura.
+    expect(chiamate('domande')).toHaveLength(1);
     concludi(busta(fx('punteggio')));
     await vi.advanceTimersByTimeAsync(0);
-    expect(valore()).toBe(100);
     expect(ctx.dati.punteggioPrima.punteggio).toBe(48);
     expect(ctx.dati.misuraPrima.processi).toBe(212);
     await vi.advanceTimersByTimeAsync(1000);
@@ -212,6 +208,9 @@ describe('colloquio', () => {
     vaiA(ctx, 'colloquio');
     // Solo le 7 domande d'uso: la domanda sui fastidi non compare.
     await vi.waitFor(() => expect(schermo().textContent).toContain('Domanda 1 di 7'));
+    // Anche il fumetto assistente: niente "fastidio" nel percorso generico.
+    expect(schermo().textContent).not.toContain('fastidio');
+    expect(schermo().textContent).toContain('come usi il PC');
     for (let i = 0; i < 7; i++) bottone('No').click();
     expect(ctx.dati.profilo).toEqual({ etichette: [], sintomi: [], percorso: 'generica' });
     expect(ctx.flusso.stato.passo).toBe('piano');

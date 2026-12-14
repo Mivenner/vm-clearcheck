@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { attesa, FRASI_RIPARA } from '../ui/js/attesa.js';
+import { attesa, attesaFasi, FRASI_RIPARA } from '../ui/js/attesa.js';
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
 
@@ -91,5 +91,23 @@ describe('attesa', () => {
     const n = attesa('x', { frasi: ['uno'] });
     expect(n.querySelector('.aree')).toBeNull();
     expect(n.classList.contains('attesa-grande')).toBe(false);
+  });
+
+  it('ispezione a fasi: stati veri e avviso lento', () => {
+    vi.useFakeTimers();
+    const f = attesaFasi('Sto misurando il PC...', [
+      { id: 'sistema', titolo: 'Sistema e memoria' },
+      { id: 'domande', titolo: 'Domande' },
+    ], { sogliaLentoMs: 10000 });
+    document.body.append(f.nodo);
+    expect(f.nodo.textContent).toContain('in attesa');
+    f.attiva('sistema');
+    expect(f.nodo.querySelector('.fase.attiva').textContent).toContain('sto guardando');
+    f.completa('sistema');
+    expect(f.nodo.querySelector('.fase.fatta').textContent).toContain('fatto');
+    expect(f.nodo.querySelector('.attesa-lento').hidden).toBe(true);
+    vi.advanceTimersByTime(11000);
+    expect(f.nodo.querySelector('.attesa-lento').hidden).toBe(false);
+    expect(f.nodo.textContent).toContain('piu\' del solito');
   });
 });

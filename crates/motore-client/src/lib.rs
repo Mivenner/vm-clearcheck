@@ -10,6 +10,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 mod busta;
+mod integrita;
 mod comandi;
 mod esegui;
 mod lavoro;
@@ -17,6 +18,7 @@ mod quota;
 
 pub use busta::{interpreta, Busta, Esito};
 pub use comandi::{argomenti, richiede_admin, Contesto, Modalita, Richiesta};
+pub use integrita::verifica_motore;
 pub use esegui::{cartella_dati_predefinita, esegui_richiesta, esegui_richiesta_con_id, Esecutore};
 #[cfg(windows)]
 pub use esegui::{con_com, EsecutoreWindows};
@@ -32,6 +34,8 @@ pub enum ErroreMotore {
     UacRifiutato,
     PowershellMancante,
     MotoreMancante(PathBuf),
+    /// Un file del motore differisce dalla build o manca: niente elevazione.
+    MotoreAlterato(String),
     UscitaNonValida(String),
     UscitaMancante,
     ParametroNonValido(String),
@@ -44,6 +48,10 @@ impl fmt::Display for ErroreMotore {
             ErroreMotore::UacRifiutato => {
                 write!(f, "Serve il permesso di amministratore: nessuna modifica fatta.")
             }
+            ErroreMotore::MotoreAlterato(file) => write!(
+                f,
+                "I file del motore non corrispondono a questa versione del programma ({file}): nessuna modifica fatta. Reinstallare VM ClearCheck o riscaricare la copia portatile."
+            ),
             ErroreMotore::PowershellMancante => write!(
                 f,
                 "Windows PowerShell non e' stato trovato su questo PC: senza PowerShell VM ClearCheck non puo' fare i controlli."
@@ -73,6 +81,7 @@ impl ErroreMotore {
     pub fn codice(&self) -> Option<&'static str> {
         match self {
             ErroreMotore::UacRifiutato => Some("uac_rifiutato"),
+            ErroreMotore::MotoreAlterato(_) => Some("motore_alterato"),
             _ => None,
         }
     }

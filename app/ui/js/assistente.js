@@ -7,6 +7,7 @@ export function frasiAssistente() {
     benvenuto: t('assistente.benvenuto'),
     misura: t('assistente.misura'),
     colloquio: t('assistente.colloquio'),
+    'colloquio-generica': t('assistente.colloquioGenerica'),
     piano: t('assistente.piano'),
   };
 }
@@ -31,6 +32,9 @@ export function riepilogoPc(misura) {
 }
 
 export function conAssistente(ctx, passo, ...contenuto) {
+  // Nel percorso generico niente "fastidio": il flusso salta gia' la domanda,
+  // anche il fumetto deve dire la stessa cosa.
+  if (passo === 'colloquio' && ctx.dati?.percorso === 'generica') passo = 'colloquio-generica';
   const punteggio = ctx.dati?.punteggioPrima?.punteggio;
   const righe = riepilogoPc(ctx.dati?.misuraPrima);
   if (numerico(punteggio)) righe[righe.length - 1].valore = `${punteggio}/100`;
