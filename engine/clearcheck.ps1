@@ -115,6 +115,11 @@ try {
         }
         'domande' { Write-CCEnvelope -Comando $Comando -Dati @(Get-CCQuestions) }
         'profilo-auto' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCAutoProfile) }
+        'profilo-salvato' { Write-CCEnvelope -Comando $Comando -Dati (Get-CCProfiloUsoSalvato) }
+        'profilo-salva' {
+            $datiProfilo = Read-CCProfiloCli -Percorso $Profilo
+            Write-CCEnvelope -Comando $Comando -Dati (Save-CCProfiloUso -Dati $datiProfilo)
+        }
         'programmi' {
             $el = @(Get-CCInstalledApps)
             Write-CCEnvelope -Comando $Comando -Dati $el

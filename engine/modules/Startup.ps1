@@ -143,6 +143,37 @@ function Find-CCAvvioNota {
     $null
 }
 
+
+# Categorie protette dalle risposte d'uso: una voce di avvio/servizio/attivita'
+# che appartiene a una categoria dichiarata dall'utente (remoto, gaming, stampa...)
+# non si propone mai. Riconoscimento per nome, comando, percorso ed editore,
+# piu' il campo bloccata_da delle voci note (avvio-noti.json).
+$script:CCCategorieProtette = [ordered]@{
+    remoto       = '(?i)anydesk|rustdesk|teamviewer|splashtop|logmein|gotomypc|chrome ?remote ?desktop|remoting_host|chromoting|parsec|screenconnect|connectwise|bomgar|beyondtrust|dwagent|meshcentral|ultraviewer|supremo|ammyy|aeroadmin|getscreen'
+    gaming       = '(?i)steam|discord|epic ?games|battle\.?net|blizzard|riot|league ?of ?legends|valorant|\bea ?app\b|origin\.exe|ubisoft|uplay|gog ?galaxy|twitch|overwolf|nvidia ?(geforce|app)|amd ?software|razer|logitech ?g ?hub|steelseries|icue|corsair'
+    stampa       = '(?i)spooler|print|stampant|epson|canon|brother|hp ?(smart|support|print)|lexmark|xerox|kyocera|ricoh'
+    bluetooth    = '(?i)bluetooth'
+    condivisione = '(?i)lanman|smb|condivision|file ?sharing|syncthing|resilio'
+    touch        = '(?i)touch ?screen|pen ?service|wacom|huion'
+    aziendale    = '(?i)intune|company ?portal|endpoint|edr|sentinel|crowdstrike|carbon ?black|tanium|landesk|ivanti|sccm|configmgr'
+}
+function Get-CCCategorieProtette {
+    param($Voce, $Nota)
+    $categorie = New-Object System.Collections.ArrayList
+    if ($null -ne $Nota -and $Nota.PSObject.Properties['bloccata_da']) {
+        foreach ($c in @(ConvertTo-CCList $Nota.bloccata_da)) { if (-not $categorie.Contains($c)) { $null = $categorie.Add($c) } }
+    }
+    $testo = (@([string]$Voce.nome, [string]$Voce.comando, [string]$Voce.percorso_file, [string]$Voce.editore) -join ' ')
+    foreach ($nome in $script:CCCategorieProtette.Keys) {
+        if ($testo -match $script:CCCategorieProtette[$nome] -and -not $categorie.Contains($nome)) { $null = $categorie.Add($nome) }
+    }
+    @($categorie)
+}
+function Test-CCAccessoRemoto {
+    param($Voce, $Nota)
+    @(Get-CCCategorieProtette -Voce $Voce -Nota $Nota) -contains 'remoto'
+}
+
 function New-CCVoceAvvio {
     param(
         [string]$Origine, [string]$Nome, [AllowEmptyString()][string]$Comando, [AllowEmptyString()][string]$PercorsoFile,
@@ -380,6 +411,8 @@ function New-CCAvvioAzioni {
         if ([string]$v.editore -match 'Microsoft') { continue }
         if ($win -and [string]$v.percorso_file -like ($win + '\*')) { continue }
         $nota = Find-CCAvvioNota -Voce $v -Noti $Noti
+        $categorie = @(Get-CCCategorieProtette -Voce $v -Nota $nota)
+        $remoto = $categorie -contains 'remoto'
         $livello = 'avanzata'
         if ($null -ne $nota -and [string]$nota.livello -eq 'sicura') { $livello = 'sicura' }
         # Servizi di terzi e comandi sospetti non sono mai proposti al cliente.
@@ -401,7 +434,7 @@ function New-CCAvvioAzioni {
                     spiegazione = (Get-CCTesto -Chiave 'avvio.azione.servizioSpiegazione' -Valori @{ nota = $(if ($null -ne $nota) { [string]$nota.nota } else { '' }) })
                     livello = 'avanzata'; tipo = 'servizio'
                     parametri = [pscustomobject]@{ nome = $nome; avvio = 'Manual' }
-                    bloccata_da = @(); sintomi = @(); riavvio = $false
+                    bloccata_da = @($categorie); sintomi = @(); riavvio = $false; preselezionata = (-not $remoto); avviso = $(if ($remoto) { Get-CCTesto -Chiave 'avvio.avvisoRemoto' } else { '' })
                 }
             }
             'attivita' {
@@ -409,7 +442,7 @@ function New-CCAvvioAzioni {
                     id = $id; modulo = 'avvio'; titolo = (Get-CCTesto -Chiave 'avvio.azione.attivitaTitolo' -Valori @{ nome = $nome })
                     spiegazione = $spiegazione; livello = $livello; tipo = 'attivita'
                     parametri = [pscustomobject]@{ percorso = [string]$v.percorso_task; nome = $nome }
-                    bloccata_da = @(); sintomi = @(); riavvio = $false
+                    bloccata_da = @($categorie); sintomi = @(); riavvio = $false; preselezionata = (-not $remoto); avviso = $(if ($remoto) { Get-CCTesto -Chiave 'avvio.avvisoRemoto' } else { '' })
                 }
             }
             default {
@@ -418,7 +451,7 @@ function New-CCAvvioAzioni {
                         id = $id; modulo = 'avvio'; titolo = (Get-CCTesto -Chiave 'avvio.azione.titolo' -Valori @{ nome = $nome })
                         spiegazione = $spiegazione; livello = $livello; tipo = 'avvio-run'
                         parametri = [pscustomobject]@{ approvato = [string]$v.approvato; radice = [string]$v.radice; nome = $nome }
-                        bloccata_da = @(); sintomi = @(); riavvio = $false
+                        bloccata_da = @($categorie); sintomi = @(); riavvio = $false; preselezionata = (-not $remoto); avviso = $(if ($remoto) { Get-CCTesto -Chiave 'avvio.avvisoRemoto' } else { '' })
                     }
                 }
             }

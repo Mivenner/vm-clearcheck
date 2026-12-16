@@ -93,11 +93,28 @@ export function attesa(titolo, { frasi = null, aree = null, grande = false } = {
 // attiva()/completa()), mai a tempo. Orologio reale e avviso "piu' lento del solito"
 // oltre la soglia. Solo CSS/JS leggero; animazioni spente con prefers-reduced-motion
 // (vedi stile.css).
+const ICONE_FASI = [
+  // sistema e memoria: chip
+  'M9 9h14v14H9zM13 5v4M19 5v4M13 23v4M19 23v4M5 13h4M5 19h4M23 13h4M23 19h4',
+  // dischi: piatto
+  'M16 5a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM16 13a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  // avvio: interruttore
+  'M16 4v10M8.5 8.5a10 10 0 1 0 15 0',
+  // rete: globo
+  'M16 4a12 12 0 1 0 0 24 12 12 0 0 0 0-24zM4 16h24M16 4c3.5 3.5 3.5 20.5 0 24M16 4c-3.5 3.5-3.5 20.5 0 24',
+  // domande: punto interrogativo
+  'M11 11a5 5 0 1 1 7 4.6c-1.2.5-2 1.4-2 3.4M16 24.5v.5',
+];
 export function attesaFasi(titolo, fasi, { sogliaLentoMs = 90000 } = {}) {
-  const celle = fasi.map(() => el('span', { class: 'cella-area', 'aria-hidden': 'true' }));
-  const monitor = el('div', { class: 'monitor-scansione', 'aria-hidden': 'true' },
-    el('div', { class: 'monitor-celle' }, celle),
-    el('div', { class: 'linea-scansione' }));
+  const celle = fasi.map((f, i) => el('span', { class: 'cella-area', 'aria-hidden': 'true' },
+    svg('svg', { class: 'cella-icona', viewBox: '0 0 32 32', 'aria-hidden': 'true' },
+      svg('path', { d: ICONE_FASI[i % ICONE_FASI.length] }))));
+  const monitor = el('div', { class: 'monitor-quadro', 'aria-hidden': 'true' },
+    el('div', { class: 'monitor-scansione' },
+      el('div', { class: 'monitor-celle' }, celle),
+      el('div', { class: 'linea-scansione' })),
+    el('div', { class: 'monitor-collo' }),
+    el('div', { class: 'monitor-base' }));
   const voci = fasi.map((f) => {
     const stato = el('span', { class: 'fase-stato' }, t('attesa.fase.inAttesa'));
     const nodo = el('li', { class: 'fase in-attesa' },
@@ -111,10 +128,12 @@ export function attesaFasi(titolo, fasi, { sogliaLentoMs = 90000 } = {}) {
   let indice = 0;
   const frasi = frasiPc();
   const frase = el('p', { class: 'attesa-frase', 'aria-live': 'polite' }, frasi[0] ?? '');
+  const commento = el('p', { class: 'attesa-commento', 'aria-live': 'polite' }, '');
   const nodo = el('div', { class: 'attesa attesa-fasi' },
     monitor,
     el('div', { class: 'attesa-testi' },
       el('p', { class: 'attesa-titolo', role: 'status' }, titolo, ' ', orologio),
+      commento,
       el('ol', { class: 'fasi' }, voci.map((v) => v.nodo)),
       lento,
       frase));
@@ -139,6 +158,7 @@ export function attesaFasi(titolo, fasi, { sogliaLentoMs = 90000 } = {}) {
     voci[i].segno.textContent = segno;
     voci[i].stato.textContent = testo;
     celle[i].className = `cella-area ${classe}`;
+    if (classe === 'attiva') commento.textContent = t('attesa.fase.commento', { titolo: fasi[i].titolo });
   };
   return {
     nodo,

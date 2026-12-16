@@ -345,6 +345,7 @@ function New-CCAppsAzioni {
             $bloccata = @()
             if ($null -ne $voceB) { $leggibile = [string]$voceB.nome; $bloccata = @($voceB.bloccata_da) }
             if ($pacchetto -match '(?i)xbox' -and $bloccata -notcontains 'gaming') { $bloccata += 'gaming' }
+            foreach ($c in @(Get-CCCategorieProtette -Voce ([pscustomobject]@{ nome = $leggibile; comando = $pacchetto; percorso_file = ''; editore = '' }) -Nota $null)) { if ($bloccata -notcontains $c) { $bloccata += $c } }
             # Sicura solo se l'app e' arrivata con Windows (predisposta per ogni utente); altrimenti puo' essere
             # stata installata apposta (Netflix, Spotify...) e la decide il tecnico.
             if ($elencoPredisposti -contains $pacchetto) {
@@ -380,7 +381,8 @@ function New-CCAppsAzioni {
                 livello = 'avanzata'; tipo = 'disinstalla'
                 # nome: l'avanzamento dell'applica lo passa all'app senza ricavarlo dal titolo tradotto.
                 parametri = [pscustomobject]@{ id = [string]$app.id; nome = $nome }
-                bloccata_da = @(); sintomi = @(); riavvio = $false
+                bloccata_da = @(Get-CCCategorieProtette -Voce ([pscustomobject]@{ nome = $nome; comando = [string]$app.disinstalla; percorso_file = ''; editore = [string]$app.editore }) -Nota $null); sintomi = @(); riavvio = $false
+                preselezionata = $false
             }
         }
         if ($null -eq $azione) { continue }

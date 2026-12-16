@@ -323,6 +323,45 @@
     },
     "google-updater": {
       "nota": "aggiornamento automatico dei programmi Google, per esempio Chrome."
+    },
+    "battle-net": {
+      "nota": "Battle.net (negozio di giochi Blizzard) si apre da solo all'accensione: serve solo per giocare."
+    },
+    "riot-client": {
+      "nota": "Riot Client si apre da solo all'accensione: serve solo per giocare."
+    },
+    "ea-app": {
+      "nota": "EA app (negozio di giochi) si apre da sola all'accensione: serve solo per giocare."
+    },
+    "ubisoft-connect": {
+      "nota": "Ubisoft Connect (negozio di giochi) si apre da solo all'accensione: serve solo per giocare."
+    },
+    "gog-galaxy": {
+      "nota": "GOG Galaxy (negozio di giochi) si apre da solo all'accensione: serve solo per giocare."
+    },
+    "anydesk": {
+      "nota": "AnyDesk permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "rustdesk": {
+      "nota": "RustDesk permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "teamviewer": {
+      "nota": "TeamViewer permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "splashtop": {
+      "nota": "Splashtop permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "logmein": {
+      "nota": "LogMeIn permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "gotomypc": {
+      "nota": "GoToMyPC permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "chrome-remote-desktop": {
+      "nota": "Chrome Remote Desktop permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
+    },
+    "parsec": {
+      "nota": "Parsec permette di controllare questo PC da remoto: disattivarlo chiude l'accesso da remoto."
     }
   }
 }

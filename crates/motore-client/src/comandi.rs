@@ -19,6 +19,8 @@ pub enum Richiesta {
     Versione,
     Domande,
     ProfiloAuto,
+    ProfiloSalvato,
+    ProfiloSalva { profilo: PathBuf },
     Misura,
     Punteggio,
     Consigli,
@@ -103,6 +105,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
         Richiesta::Versione
         | Richiesta::Domande
         | Richiesta::ProfiloAuto
+        | Richiesta::ProfiloSalvato
         | Richiesta::Misura
         | Richiesta::Punteggio
         | Richiesta::Consigli
@@ -132,6 +135,7 @@ pub fn argomenti(r: &Richiesta, c: &Contesto) -> Result<Vec<String>, ErroreMotor
             a.extend(["-Intervallo".into(), intervallo.to_string()]);
         }
         Richiesta::Piano { profilo } => aggiungi_profilo(&mut a, profilo)?,
+        Richiesta::ProfiloSalva { profilo } => aggiungi_profilo(&mut a, profilo)?,
         Richiesta::Applica {
             azioni,
             profilo,
@@ -229,6 +233,8 @@ fn nome_comando(r: &Richiesta) -> &'static str {
         Richiesta::Versione => "versione",
         Richiesta::Domande => "domande",
         Richiesta::ProfiloAuto => "profilo-auto",
+        Richiesta::ProfiloSalvato => "profilo-salvato",
+        Richiesta::ProfiloSalva { .. } => "profilo-salva",
         Richiesta::Misura => "misura",
         Richiesta::Punteggio => "punteggio",
         Richiesta::Consigli => "consigli",

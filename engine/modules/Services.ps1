@@ -109,6 +109,72 @@ function Set-CCSchedaEnergia {
     $w | Set-CimInstance -Property @{ Enable = $Abilitato } -ErrorAction Stop
 }
 
+
+# --- Wake-on-LAN: fotografia/ripristino impostazioni di risveglio scheda ---
+# Reset di rete, scheda-energia, ibernazione e piano energia possono azzerare
+# il risveglio da remoto (AnyDesk/RustDesk): si fotografa prima e si riapplica
+# dopo, come per gli indirizzi IP manuali.
+function Get-CCWakeChiaveScheda {
+    param([string]$NetCfgInstanceId)
+    $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}'
+    if (-not (Test-Path -LiteralPath $base)) { return '' }
+    foreach ($k in @(Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue)) {
+        try {
+            $v = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction Stop
+            if ([string]$v.NetCfgInstanceId -eq $NetCfgInstanceId) { return [string]$k.PSPath }
+        } catch { $null = $_ }
+    }
+    ''
+}
+function Get-CCWakeFotografia {
+    $voci = New-Object System.Collections.ArrayList
+    try {
+        $istanze = @(Get-CimInstance -Namespace 'root\wmi' -ClassName MSPower_DeviceWakeEnable -ErrorAction SilentlyContinue)
+        foreach ($ad in @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue)) {
+            $pnp = [string]$ad.PnPDeviceID
+            if (-not $pnp) { continue }
+            $ist = @($istanze | Where-Object { [string]$_.InstanceName -like ($pnp + '*') })[0]
+            $chiave = Get-CCWakeChiaveScheda -NetCfgInstanceId ([string]$ad.InterfaceGuid)
+            $registro = [ordered]@{}
+            if ($chiave) {
+                foreach ($nome in @('*WakeOnMagicPacket', '*WakeOnPattern', 'PnPCapabilities')) {
+                    $val = $null
+                    try { $val = (Get-ItemProperty -LiteralPath $chiave -Name $nome -ErrorAction Stop).$nome } catch { $val = $null }
+                    $registro[$nome] = $val
+                }
+            }
+            $null = $voci.Add([pscustomobject][ordered]@{
+                nome = [string]$ad.Name; pnp = $(if ($ist) { [string]$ist.InstanceName } else { $pnp })
+                risveglio = $(if ($ist) { [bool]$ist.Enable } else { $null })
+                chiave = $chiave; registro = [pscustomobject]$registro
+            })
+        }
+    } catch { $null = $_ }
+    @($voci)
+}
+function Restore-CCWakeFotografia {
+    param($Fotografia)
+    foreach ($v in @($Fotografia)) {
+        if ($null -eq $v) { continue }
+        if ($null -ne $v.risveglio) {
+            try {
+                $w = @(Get-CimInstance -Namespace 'root\wmi' -ClassName MSPower_DeviceWakeEnable -ErrorAction Stop | Where-Object { [string]$_.InstanceName -like ([string]$v.pnp + '*') })
+                if ($w.Count -gt 0) { $w | Set-CimInstance -Property @{ Enable = [bool]$v.risveglio } -ErrorAction Stop }
+            } catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.wakeNonRipristinato' -Valori @{ nome = [string]$v.nome; errore = [string]$_.Exception.Message }) }
+        }
+        if ([string]$v.chiave -and $null -ne $v.registro) {
+            foreach ($nome in @('*WakeOnMagicPacket', '*WakeOnPattern', 'PnPCapabilities')) {
+                if (-not $v.registro.PSObject.Properties[$nome]) { continue }
+                $val = $v.registro.$nome
+                try {
+                    if ($null -eq $val) { Remove-ItemProperty -LiteralPath ([string]$v.chiave) -Name $nome -ErrorAction SilentlyContinue }
+                    else { $null = Set-ItemProperty -LiteralPath ([string]$v.chiave) -Name $nome -Value ([string]$val) -Type String -ErrorAction Stop }
+                } catch { Write-CCAvviso (Get-CCTesto -Chiave 'avvio.wakeNonRipristinato' -Valori @{ nome = [string]$v.nome; errore = [string]$_.Exception.Message }) }
+            }
+        }
+    }
+}
+
 Register-CCExecutor -Tipo 'scheda-energia' -Reversibile $true `
     -GetState {
         param($Azione)
@@ -134,5 +200,7 @@ Register-CCExecutor -Tipo 'scheda-energia' -Reversibile $true `
     -IsDone {
         param($Azione, $Stato)
         if ($null -eq $Stato) { return $false }
-        @(@($Stato) | Where-Object { $_.abilitato }).Count -eq 0
+        $schede = @($Stato)
+        if ($Stato.PSObject.Properties['schede']) { $schede = @($Stato.schede) }
+        @($schede | Where-Object { $_.abilitato }).Count -eq 0
     }

@@ -268,6 +268,8 @@ function Get-CCPlan {
                 # riapplica solo la configurazione salvata (IP manuali, proxy).
                 annullabile = ([bool](Get-CCExecutor -Tipo ([string]$a.tipo)).Reversibile -and [string]$a.tipo -ne 'rete-reset')
                 stato       = $verifica.Stato
+                preselezionata = (-not ($a.PSObject.Properties['preselezionata'] -and $a.preselezionata -eq $false))
+                avviso      = $(if ($a.PSObject.Properties['avviso'] -and [string]$a.avviso) { [string]$a.avviso } elseif (($etichette -contains 'remoto') -and @('rete-reset', 'scheda-energia', 'piano-energia', 'ibernazione') -contains [string]$a.tipo) { Get-CCTesto -Chiave 'avvio.avvisoWake' } else { '' })
                 azione      = $a
                 ordine      = $indice
             })
@@ -278,7 +280,7 @@ function Get-CCPlan {
         $voce = [pscustomobject][ordered]@{
             id = $v.id; modulo = $v.modulo; titolo = $v.titolo; spiegazione = $v.spiegazione
             livello = $v.livello; riavvio = $v.riavvio; lunga = $v.lunga; in_evidenza = $v.in_evidenza
-            tipo = $v.tipo; hkcu = $v.hkcu; annullabile = $v.annullabile
+            tipo = $v.tipo; hkcu = $v.hkcu; annullabile = $v.annullabile; preselezionata = $v.preselezionata; avviso = $v.avviso
         }
         # "Mostrato prima, confermato": per la pulizia il piano dice quanti file e quanto spazio.
         if ($v.tipo -eq 'pulizia' -and $null -ne $v.stato) {
@@ -343,8 +345,12 @@ function Get-CCAutoProfile {
             }).Count -gt 0
     }
     $remoto = Test-CCRilevamento {
-        $v = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop
-        [int]$v.fDenyTSConnections -eq 0
+        $v = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction SilentlyContinue
+        if ($null -ne $v -and [int]$v.fDenyTSConnections -eq 0) { return $true }
+        $rx = '(?i)anydesk|rustdesk|teamviewer|splashtop|logmein|gotomypc|remoting_host|chromoting|parsec|screenconnect|connectwise|dwagent|meshcentral|ultraviewer|supremo|ammyy|aeroadmin|getscreen'
+        $servizi = @(Get-CimInstance -ClassName Win32_Service -ErrorAction SilentlyContinue | Where-Object { ([string]$_.Name + ' ' + [string]$_.DisplayName + ' ' + [string]$_.PathName) -match $rx })
+        if ($servizi.Count -gt 0) { return $true }
+        @(Get-Process -ErrorAction SilentlyContinue | Where-Object { [string]$_.ProcessName -match $rx }).Count -gt 0
     }
     [pscustomobject][ordered]@{
         stampa = $stampa; bluetooth = $bluetooth; dominio = $dominio; vpn = $vpn

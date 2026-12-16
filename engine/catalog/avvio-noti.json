@@ -2,41 +2,160 @@
   {
     "id": "spotify",
     "modello": "(?i)spotify",
-    "livello": "sicura"
+    "livello": "sicura",
+    "bloccata_da": []
   },
   {
     "id": "steam",
     "modello": "(?i)^steam( client bootstrapper)?$|[\\\\/]steam\\.exe$",
-    "livello": "sicura"
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
   },
   {
     "id": "discord",
     "modello": "(?i)discord",
-    "livello": "sicura"
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
   },
   {
     "id": "epic-games-launcher",
     "modello": "(?i)epic ?games ?launcher|epicgameslauncher",
-    "livello": "sicura"
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "battle-net",
+    "modello": "(?i)battle\\.?net|blizzard",
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "riot-client",
+    "modello": "(?i)riot ?client|league ?of ?legends|valorant",
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "ea-app",
+    "modello": "(?i)\\bea ?app\\b|origin\\.exe|electronic arts",
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "ubisoft-connect",
+    "modello": "(?i)ubisoft|uplay",
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "gog-galaxy",
+    "modello": "(?i)gog ?galaxy",
+    "livello": "sicura",
+    "bloccata_da": [
+      "gaming"
+    ]
+  },
+  {
+    "id": "anydesk",
+    "modello": "(?i)anydesk",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "rustdesk",
+    "modello": "(?i)rustdesk",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "teamviewer",
+    "modello": "(?i)teamviewer",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "splashtop",
+    "modello": "(?i)splashtop",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "logmein",
+    "modello": "(?i)logmein",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "gotomypc",
+    "modello": "(?i)gotomypc|goto ?my ?pc",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "chrome-remote-desktop",
+    "modello": "(?i)chrome ?remote ?desktop|remoting_host|chromoting",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto"
+    ]
+  },
+  {
+    "id": "parsec",
+    "modello": "(?i)parsec",
+    "livello": "avanzata",
+    "bloccata_da": [
+      "remoto",
+      "gaming"
+    ]
   },
   {
     "id": "itunes",
     "modello": "(?i)ituneshelper|ipodservice",
-    "livello": "sicura"
+    "livello": "sicura",
+    "bloccata_da": []
   },
   {
     "id": "adobe-updater",
     "modello": "(?i)adobe.*(updat|gcinvoker)|adobeaamupdater|adobegcinvoker",
-    "livello": "avanzata"
+    "livello": "avanzata",
+    "bloccata_da": []
   },
   {
     "id": "java-updater",
     "modello": "(?i)jusched|sunjavaupdatesched|java.*updat",
-    "livello": "avanzata"
+    "livello": "avanzata",
+    "bloccata_da": []
   },
   {
     "id": "google-updater",
     "modello": "(?i)googleupdate|google update|googleupdater",
-    "livello": "avanzata"
+    "livello": "avanzata",
+    "bloccata_da": []
   }
 ]

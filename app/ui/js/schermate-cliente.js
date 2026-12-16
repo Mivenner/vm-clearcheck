@@ -220,6 +220,7 @@ function schermataMisura(ctx) {
   // Domande in parallelo alla misura: il colloquio riusa questa promessa.
   ctx.dati.domandePromessa = chiedi({ tipo: 'domande' })
     .then((r) => { fasi.completa('domande'); return r; });
+  ctx.dati.profiloSalvatoPromessa = chiedi({ tipo: 'profilo_salvato' }).catch(() => null);
 
   chiedi({ tipo: 'punteggio' }).then((r) => {
     if (!ancoraSu(ctx, 'misura')) return;
@@ -277,6 +278,14 @@ function schermataColloquio(ctx) {
 
   function finisci() {
     d.profilo = costruisciProfilo(d.domande, d.risposte);
+    // Archivia le risposte d'uso per i prossimi lanci (solo si-no).
+    const risposteUso = {};
+    for (const domanda of d.domande ?? []) {
+      if (siNo(domanda) && typeof d.risposte[domanda.id] === 'boolean') risposteUso[domanda.id] = d.risposte[domanda.id];
+    }
+    if (Object.keys(risposteUso).length) {
+      chiedi({ tipo: 'profilo_salva', profilo: { risposte: risposteUso, etichette: d.profilo.etichette } }).catch(() => {});
+    }
     // Il percorso generico viaggia nel profilo: il motore esclude reset di
     // rete, riparazioni lunghe e svuotamento cache senza sintomo dichiarato.
     if (d.percorso === 'generica') d.profilo.percorso = 'generica';
@@ -357,8 +366,39 @@ function schermataColloquio(ctx) {
       return;
     }
     const tutte = Array.isArray(r.dati) ? r.dati : [];
+    const salvato = d.profiloSalvatoPromessa ? await d.profiloSalvatoPromessa : null;
+    delete d.profiloSalvatoPromessa;
+    if (!ancoraSu(ctx, 'colloquio')) return;
+    const profiloSalvato = salvato?.ok ? salvato.dati : null;
+    const uso = tutte.filter((domanda) => siNo(domanda));
+    if (profiloSalvato?.presente && !profiloSalvato.scaduto && profiloSalvato.risposte && !d.modificaProfilo) {
+      // Rilancio: niente domande ripetute, solo riepilogo modificabile.
+      // Nel percorso problema resta la sola domanda sui fastidi (il motivo).
+      const continua = () => {
+        d.risposte = { ...profiloSalvato.risposte };
+        if (d.percorso === 'generica') {
+          d.domande = uso;
+          finisci();
+        } else {
+          d.domande = [...uso, ...tutte.filter((domanda) => !siNo(domanda))];
+          d.indice = uso.length;
+          if (d.indice >= d.domande.length) finisci();
+          else disegna();
+        }
+      };
+      mostraQui(
+        el('h1', {}, t('colloquio.profiloSalvatoTitolo')),
+        el('p', {}, t('colloquio.profiloSalvatoTesto')),
+        el('ul', { class: 'profilo-salvato' }, uso.map((domanda) => el('li', {},
+          el('span', {}, domanda.testo), ' ',
+          el('strong', {}, profiloSalvato.risposte[domanda.id] ? t('colloquio.profiloSi') : t('colloquio.profiloNo'))))),
+        el('div', { class: 'azioni' },
+          bottone(t('colloquio.profiloContinua'), continua),
+          bottone(t('colloquio.profiloModifica'), () => { d.modificaProfilo = true; carica(); }, { class: 'secondario' })));
+      return;
+    }
     // Generico: solo domande d'uso (si-no, etichette); niente fastidi/sintomi.
-    d.domande = d.percorso === 'generica' ? tutte.filter((domanda) => siNo(domanda)) : tutte;
+    d.domande = d.percorso === 'generica' ? uso : tutte;
     d.indice = 0;
     if (d.domande.length === 0) finisci();
     else disegna();
@@ -413,6 +453,7 @@ function rigaPiano(voce, scelte, modalita, cambia) {
       el('span', { class: 'voce-titolo' }, voce.titolo),
       etichettaLunga(voce),
       el('span', { class: 'voce-spiegazione' }, voce.spiegazione),
+      voce.avviso ? el('span', { class: 'voce-avviso', role: 'note' }, voce.avviso) : null,
       dettagli.length ? el('span', { class: 'voce-dettagli' }, dettagli.join(' - ')) : null),
     modalita === 'tecnico' ? el('span', { class: 'livello' }, voce.livello) : null);
 }
@@ -548,12 +589,12 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
     const perLivello = livello(ctx.stato) === 'tecnico' ? voci : voci.filter((v) => v.livello === 'sicura');
     d.piano = guidato ? perLivello.filter((v) => v.lunga !== true) : perLivello;
     d.avvisiPiano = r.avvisi;
-    d.scelte = new Set(d.piano.map((v) => v.id));
+    d.scelte = new Set(d.piano.filter((v) => v.preselezionata !== false).map((v) => v.id));
     disegna();
   }
 
   if (Array.isArray(d.piano)) {
-    d.scelte ??= new Set(d.piano.map((v) => v.id));
+    d.scelte ??= new Set(d.piano.filter((v) => v.preselezionata !== false).map((v) => v.id));
     disegna();
   } else {
     carica();

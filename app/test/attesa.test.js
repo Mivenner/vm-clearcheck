@@ -101,8 +101,12 @@ describe('attesa', () => {
     ], { sogliaLentoMs: 10000 });
     document.body.append(f.nodo);
     expect(f.nodo.textContent).toContain('in attesa');
+    expect(f.nodo.querySelector('.monitor-quadro')).not.toBeNull();
+    expect(f.nodo.querySelectorAll('.cella-icona').length).toBe(2);
     f.attiva('sistema');
     expect(f.nodo.querySelector('.fase.attiva').textContent).toContain('sto guardando');
+    expect(f.nodo.querySelector('.attesa-commento').textContent).toContain('Sistema e memoria');
+    expect(f.nodo.querySelector('.cella-area.attiva')).not.toBeNull();
     f.completa('sistema');
     expect(f.nodo.querySelector('.fase.fatta').textContent).toContain('fatto');
     expect(f.nodo.querySelector('.attesa-lento').hidden).toBe(true);
