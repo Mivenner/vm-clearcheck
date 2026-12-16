@@ -640,7 +640,7 @@ function Select-CCNetWinsockUnici {
     foreach ($voce in @($Voci)) {
         $testo = ([string]$voce) -replace '^(LSP|NSP):\s*', ''
         $parti = $testo -split '\s{2,}', 2
-        $nomeFile = [IO.Path]::GetFileName(([string]$parti[0]).Trim()).ToLowerInvariant()
+        $nomeFile = (([string]$parti[0]).Trim() -split '[\\/]')[-1].ToLowerInvariant()
         $nome = if ($parti.Count -gt 1) { ([string]$parti[1]).Trim().ToLowerInvariant() } else { '' }
         $chiave = "$nomeFile|$nome"
         if (-not $visti.ContainsKey($chiave)) { $visti[$chiave] = $true; $voce }
