@@ -25,7 +25,7 @@ export function areeMisura() {
 }
 export const AREE_MISURA = areeMisura();
 
-const ATTESA_DOPO_MISURA_MS = 400;
+const ATTESA_DOPO_MISURA_MS = 1400;
 const PROFILO_VUOTO = Object.freeze({ etichette: [], sintomi: [] });
 
 // ---------------------------------------------------------------- navigazione -----------------------------------
@@ -57,8 +57,13 @@ export function schermata(passo, ctx) {
 
 // Ogni schermata nuova parte dall'alto e il fuoco va sul titolo, cosi' tastiera
 // e lettori di schermo ripartono dall'inizio della schermata aperta.
+const PASSI_GUIDATI_FIT = new Set(['benvenuto', 'misura', 'colloquio', 'piano']);
 function apri(passo, ctx) {
   const nodo = mostra(schermata(passo, ctx));
+  // Maschere guidate auto-adattive senza barra di scorrimento della pagina;
+  // risultati, report, storico e Tecnico possono scorrere.
+  nodo.classList.toggle('guidata-fit', PASSI_GUIDATI_FIT.has(passo));
+  nodo.dataset.passo = passo;
   nodo.scrollTop = 0;
   const titolo = nodo.querySelector('h1');
   if (titolo) {
@@ -205,21 +210,23 @@ function schermataMisura(ctx) {
   const esito = el('div', { class: 'esito' });
   // Ispezione a fasi ai confini reali tra comandi: misura e domande partono
   // insieme (indipendenti), ogni fase si chiude quando il motore risponde.
+  let fumetto = null;
   const fasi = attesaFasi(t('misura.attesa'), [
     ...areeMisura().map((a, i) => ({ id: `area-${i}`, titolo: a.titolo })),
     { id: 'domande', titolo: t('attesa.fase.domande') },
-  ]);
+  ], { onCommento: (testo) => { if (fumetto) fumetto.textContent = testo; } });
   const sezione = el('section', { class: 'schermata misura' },
     conAssistente(ctx, 'misura',
       el('p', { class: 'progresso' }, t('misura.passo')),
       el('h1', {}, t('misura.titolo')),
       el('p', {}, t('misura.testo')),
       fasi.nodo, esito));
+  fumetto = sezione.querySelector('.fumetto');
   for (let i = 0; i < 4; i += 1) fasi.attiva(`area-${i}`);
   fasi.attiva('domande');
   // Domande in parallelo alla misura: il colloquio riusa questa promessa.
   ctx.dati.domandePromessa = chiedi({ tipo: 'domande' })
-    .then((r) => { fasi.completa('domande'); return r; });
+    .then((r) => { fasi.completa('domande', r.ok ? t('misura.valoreDomande') : null); return r; });
   ctx.dati.profiloSalvatoPromessa = chiedi({ tipo: 'profilo_salvato' }).catch(() => null);
 
   chiedi({ tipo: 'punteggio' }).then((r) => {
@@ -231,9 +238,17 @@ function schermataMisura(ctx) {
           bottone(t('misura.continuaSenza'), () => vaiA(ctx, 'colloquio'), { class: 'secondario' })));
       return;
     }
-    for (let i = 0; i < 4; i += 1) fasi.completa(`area-${i}`);
     ctx.dati.punteggioPrima = r.dati;
     ctx.dati.misuraPrima = r.dati?.misura ?? null;
+    // Valori veri appena misurati, sui componenti del monitor.
+    const m = ctx.dati.misuraPrima ?? {};
+    const valori = [
+      typeof m.ram_usata_pct === 'number' ? `RAM ${Math.round(m.ram_usata_pct)}%` : null,
+      typeof m.spazio_libero_gb === 'number' ? t('assistente.discoValore', { gb: m.spazio_libero_gb }) : null,
+      typeof m.avvio_attivi === 'number' ? t('misura.valoreAvvio', { n: m.avvio_attivi }) : null,
+      m.rete ? t('misura.valoreRete', { critici: m.rete.critici ?? 0, avvisi: m.rete.avvisi ?? 0 }) : null,
+    ];
+    for (let i = 0; i < 4; i += 1) fasi.completa(`area-${i}`, valori[i]);
     setTimeout(() => { if (ancoraSu(ctx, 'misura')) vaiA(ctx, 'colloquio'); }, ATTESA_DOPO_MISURA_MS);
   });
   return sezione;
@@ -569,9 +584,10 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
       piano.some((v) => v.hkcu && d.scelte.has(v.id))
         ? el('div', { class: 'riquadro-avvisi' }, el('ul', {}, el('li', {}, t('piano.avvisoUtentePrima'))))
         : null,
-      ...gruppiPiano(piano, d.scelte, modalita, cambia, d.percorso),
-      internet ? schedaRete(ctx) : null,
-      el('div', { class: 'azioni' }, applica),
+      el('div', { class: 'piano-elenco' },
+        ...gruppiPiano(piano, d.scelte, modalita, cambia, d.percorso),
+        internet ? schedaRete(ctx) : null),
+      el('div', { class: 'azioni piano-azioni' }, applica),
       conferma);
   }
 

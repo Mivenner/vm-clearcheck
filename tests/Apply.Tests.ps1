@@ -353,7 +353,7 @@ Describe 'Punto di ripristino con limite di tempo' {
         Mock -ModuleName VMClearCheck Invoke-CCProcessoConLimite { [pscustomobject]@{ scaduto = $false; righe = @('ERR:accesso negato', '#< CLIXML') } }
         $r = InModuleScope VMClearCheck { New-CCRestorePoint }
         $r.ok | Should -BeFalse
-        $r.motivo | Should -Be 'accesso negato'
+        $r.motivo | Should -Be 'servono i diritti di amministratore'
     }
     It 'applica prosegue dopo il limite del punto di ripristino' {
         if (Test-Path -LiteralPath $script:Chiave) { Remove-Item -LiteralPath $script:Chiave -Recurse -Force }

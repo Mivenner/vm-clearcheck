@@ -632,6 +632,21 @@ function Test-CCNetDnsStatici {
     else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.dnsStatici.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.dnsStatici.nessuno') }
 }
 
+# Lo stesso componente puo' essere registrato nei cataloghi 32 e 64 bit
+# (es. Bonjour): a schermo e' una voce sola, non un doppione.
+function Select-CCNetWinsockUnici {
+    param([AllowEmptyCollection()][string[]]$Voci = @())
+    $visti = @{}
+    foreach ($voce in @($Voci)) {
+        $testo = ([string]$voce) -replace '^(LSP|NSP):\s*', ''
+        $parti = $testo -split '\s{2,}', 2
+        $nomeFile = (([string]$parti[0]).Trim() -split '[\\/]')[-1].ToLowerInvariant()
+        $nome = if ($parti.Count -gt 1) { ([string]$parti[1]).Trim().ToLowerInvariant() } else { '' }
+        $chiave = "$nomeFile|$nome"
+        if (-not $visti.ContainsKey($chiave)) { $visti[$chiave] = $true; $voce }
+    }
+}
+
 function Test-CCNetWinsock {
     param([Parameter(Mandatory)][hashtable]$Ctx)
     $cat = Get-CCTesto -Chiave 'rete.categoria.registro'
@@ -655,7 +670,7 @@ function Test-CCNetWinsock {
             if ($percorso -and [Environment]::ExpandEnvironmentVariables($percorso) -notmatch '(?i)\\(system32|syswow64)\\[^\\]+\.dll$') { $cattivi += "NSP: $percorso  $nome" }
         }
     }
-    $cattivi = @($cattivi | Select-Object -Unique)
+    $cattivi = @(Select-CCNetWinsockUnici -Voci $cattivi)
     $Ctx.Fix.Winsock = ($cattivi.Count -gt 0)
     if ($cattivi.Count) { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winsock.titolo') -Stato 'WARN' -Msg (Get-CCTesto -Chiave 'rete.winsock.terzi' -Valori @{ n = $cattivi.Count }) -Det ($cattivi -join "`n") -Act (Get-CCTesto -Chiave 'rete.winsock.terziAzione') }
     else { Add-CCNetRisultato -Ctx $Ctx -Cat $cat -Tit (Get-CCTesto -Chiave 'rete.winsock.titolo') -Stato 'OK' -Msg (Get-CCTesto -Chiave 'rete.winsock.pulito') }

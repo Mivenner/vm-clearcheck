@@ -102,16 +102,41 @@ describe('attesa', () => {
     document.body.append(f.nodo);
     expect(f.nodo.textContent).toContain('in attesa');
     expect(f.nodo.querySelector('.monitor-quadro')).not.toBeNull();
-    expect(f.nodo.querySelectorAll('.cella-icona').length).toBe(2);
+    expect(f.nodo.querySelectorAll('.componente-arte').length).toBe(2);
     f.attiva('sistema');
     expect(f.nodo.querySelector('.fase.attiva').textContent).toContain('sto guardando');
     expect(f.nodo.querySelector('.attesa-commento').textContent).toContain('Sistema e memoria');
     expect(f.nodo.querySelector('.cella-area.attiva')).not.toBeNull();
-    f.completa('sistema');
+    f.completa('sistema', 'RAM 62%');
     expect(f.nodo.querySelector('.fase.fatta').textContent).toContain('fatto');
+    expect(f.nodo.querySelector('.componente.fatta .componente-valore').textContent).toBe('RAM 62%');
+    expect(f.nodo.querySelector('.attesa-conteggio').textContent).toContain('1 di 2');
+    expect(f.nodo.querySelector('.attesa-progresso').getAttribute('aria-valuenow')).toBe('1');
     expect(f.nodo.querySelector('.attesa-lento').hidden).toBe(true);
     vi.advanceTimersByTime(11000);
     expect(f.nodo.querySelector('.attesa-lento').hidden).toBe(false);
     expect(f.nodo.textContent).toContain('piu\' del solito');
+  });
+});
+
+describe('attesa figurativa 0.6.5', () => {
+  it('componenti, commento assistente e fine', () => {
+    const commenti = [];
+    const f = attesaFasi('Misuro', [
+      { id: 'a', titolo: 'Sistema e memoria' }, { id: 'b', titolo: 'Dischi' },
+      { id: 'c', titolo: 'Avvio' }, { id: 'd', titolo: 'Rete' },
+      { id: 'e', titolo: 'Domande' },
+    ], { onCommento: (x) => commenti.push(x) });
+    document.body.append(f.nodo);
+    expect(f.nodo.querySelectorAll('.componente').length).toBe(5);
+    expect(f.nodo.querySelector('.componente.larga')).not.toBeNull();
+    expect(f.nodo.querySelector('.monitor-cornice')).not.toBeNull();
+    f.attiva('a'); f.attiva('e');
+    expect(commenti.length).toBeGreaterThan(0);
+    f.completa('a', 'RAM 62%'); f.completa('b', '84 GB liberi');
+    f.completa('c'); f.completa('d'); f.completa('e', 'Profilo pronto');
+    expect(f.nodo.classList.contains('finita')).toBe(true);
+    expect(f.nodo.querySelector('.attesa-conteggio').textContent).toContain('5 di 5');
+    expect(commenti[commenti.length - 1]).toContain('Controllo finito');
   });
 });
