@@ -453,3 +453,224 @@ button.risposta[aria-pressed="true"]::before {
 @media (prefers-reduced-motion: reduce) {
   .linea-scansione, .cella-area.attiva, .radar-arco, .radar-onda, .radar-centro { animation: none; }
 }
+
+/* ---- 0.6.5: maschere guidate auto-adattive, niente scrollbar di pagina ----
+   Percorso/domande/attesa/piano stanno interi nella finestra (1920x1080,
+   1366x768, finestra ridotta, DPI diversi): dimensioni fluide con clamp e
+   contenitori flex/grid con min-height 0. Risultati/report/storico/Tecnico
+   restano scorrevoli. Solo CSS entro la baseline WebView2 105. */
+#schermo { min-height: 0; }
+#schermo.guidata-fit {
+  overflow: hidden;
+  padding: clamp(8px, 1.6vh, 20px) clamp(10px, 1.8vw, 24px);
+  display: flex;
+}
+#schermo.guidata-fit .schermata {
+  flex: 1; min-width: 0; min-height: 0; height: 100%;
+  max-width: 1240px; width: 100%;
+  font-size: clamp(13px, 0.55vw + 0.85vh, 18px);
+}
+#schermo.guidata-fit .con-assistente {
+  height: 100%; min-height: 0; align-items: stretch;
+  grid-template-columns: clamp(210px, 23vw, 300px) minmax(0, 1fr);
+  gap: clamp(10px, 1.6vw, 20px);
+}
+#schermo.guidata-fit .assistente {
+  min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+  padding: clamp(10px, 1.6vh, 16px);
+}
+#schermo.guidata-fit .assistente .avatar {
+  height: clamp(110px, 26vh, 220px); flex: none;
+}
+#schermo.guidata-fit .fumetto { font-size: 1em; padding: 0.7em 0.9em; }
+#schermo.guidata-fit .riepilogo { margin-top: auto; }
+#schermo.guidata-fit .scheda-principale {
+  min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+  padding: clamp(14px, 2.4vh, 24px) clamp(16px, 2.4vw, 28px);
+}
+#schermo.guidata-fit h1 { font-size: 1.65em; margin: 0.1em 0 0.35em; }
+#schermo.guidata-fit .scheda-principale > p { margin: 0.3em 0; }
+#schermo.guidata-fit .azioni { margin-top: auto; padding-top: 12px; flex: none; }
+#schermo.guidata-fit button { min-height: 2.6em; padding: 0.55em 1.3em; }
+/* Benvenuto: due carte percorso affiancate, si allungano a riempire. */
+#schermo.guidata-fit .benvenuto .scheda-principale { }
+#schermo.guidata-fit .carta-percorso { margin: 0.6em 0; padding: 0.9em 1.1em; }
+#schermo.guidata-fit .carta-percorso h2 { margin: 0 0 0.3em; font-size: 1.2em; }
+#schermo.guidata-fit .carta-percorso p { margin: 0.2em 0; }
+#schermo.guidata-fit .carta-percorso .azioni { margin-top: 0.7em; padding-top: 0; }
+/* Colloquio: risposte compatte e centrate nello spazio libero. */
+#schermo.guidata-fit .risposte { flex: 1; min-height: 0; justify-content: center; gap: 0.55em; margin-top: 0.6em; }
+#schermo.guidata-fit .opzioni { gap: 0.45em; overflow: hidden; }
+#schermo.guidata-fit button.risposta { padding: 0.55em 1em; min-height: 2.7em; }
+#schermo.guidata-fit .passi { margin-bottom: 0.5em; }
+#schermo.guidata-fit .profilo-salvato { overflow: hidden; margin: 0.4em 0; }
+#schermo.guidata-fit .profilo-salvato li { padding: 0.32em 0; }
+/* Piano: sintesi e Applica sempre a schermo; l'elenco dettagliato sta nel
+   suo contenitore e si compatta in due colonne prima di scorrere. */
+#schermo.guidata-fit .piano-elenco {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  scrollbar-width: thin; padding-right: 4px;
+}
+#schermo.guidata-fit .gruppo-piano-titolo { margin: 0.7em 0 0.4em; font-size: 1.1em; }
+#schermo.guidata-fit .elenco-piano {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 0.55em; margin: 0.4em 0;
+}
+#schermo.guidata-fit .voce-piano { padding: 0.65em 0.8em; gap: 0.7em; }
+#schermo.guidata-fit .voce-spiegazione {
+  font-size: 0.88em; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+#schermo.guidata-fit .piano-azioni { margin-top: 0.6em; }
+/* Finestre basse o strette: assistente piu' snello, niente overflow. */
+@media (max-height: 720px) {
+  #schermo.guidata-fit .assistente .avatar { height: clamp(84px, 20vh, 150px); }
+  #schermo.guidata-fit .riepilogo > div { padding: 3px 0; font-size: 0.85em; }
+  header.barra { padding: 8px 20px; }
+  .menu { margin-top: 8px; }
+  .piede { padding: 5px 20px; }
+}
+@media (max-width: 980px) {
+  #schermo.guidata-fit .con-assistente { grid-template-columns: clamp(180px, 26vw, 230px) minmax(0, 1fr); }
+  #schermo.guidata-fit .elenco-piano { grid-template-columns: 1fr; }
+}
+
+/* ---- 0.6.5: attesa figurativa, monitor con componenti veri ---- */
+.attesa-fasi {
+  flex: 1; min-height: 0; align-items: stretch; gap: clamp(12px, 2vw, 26px);
+  margin: 0.6em 0 0; padding: clamp(10px, 1.8vh, 18px);
+}
+.monitor-quadro {
+  flex: 1.35 1 0; min-width: 0; width: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.monitor-cornice {
+  width: min(100%, 640px, calc((100vh - 360px) * 1.5));
+  min-width: 300px;
+  background: #16283d; border-radius: 16px; padding: 12px 12px 20px;
+  box-shadow: 0 14px 34px rgba(10, 30, 50, 0.35); position: relative;
+}
+.monitor-cornice::after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+  width: 7px; height: 7px; border-radius: 50%; background: #38d6ff;
+  box-shadow: 0 0 8px #38d6ff;
+}
+.monitor-scansione {
+  position: relative; width: auto; height: auto; aspect-ratio: 16 / 10.4;
+  border: none; border-radius: 9px; overflow: hidden; box-sizing: border-box;
+  background: radial-gradient(120% 130% at 50% 0%, #123a5c, #0a2238 72%);
+  display: flex; flex-direction: column; padding: 10px; gap: 8px;
+}
+.monitor-barra {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  color: #bfe3f7; font-size: 0.78em; letter-spacing: 0.03em;
+}
+.monitor-barra .pallino { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.pallino.rosso { background: #e0655a; } .pallino.ambra { background: #e8b34b; } .pallino.verde { background: #4cc983; }
+.monitor-barra span { margin-left: 6px; }
+.monitor-celle {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr auto; gap: 8px; padding: 0; position: relative; z-index: 1;
+}
+.cella-area.componente {
+  height: auto; min-height: 0; border-radius: 10px; padding: 8px 12px;
+  background: rgba(18, 58, 92, 0.55); border: 1.5px solid rgba(92, 188, 236, 0.35);
+  color: #e6f4fd; opacity: 0.5; filter: saturate(0.4);
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  transition: opacity 0.45s, border-color 0.45s, box-shadow 0.45s, filter 0.45s;
+}
+.cella-area.componente.larga { grid-column: 1 / -1; }
+.cella-area.componente.attiva {
+  opacity: 1; filter: none; border-color: #38d6ff; color: #e6f4fd;
+  box-shadow: 0 0 0 2px rgba(58, 167, 221, 0.4), 0 0 22px rgba(58, 167, 221, 0.45);
+  animation: none;
+}
+.cella-area.componente.fatta {
+  opacity: 1; filter: none; border-color: rgba(76, 201, 131, 0.8);
+  background: rgba(18, 58, 92, 0.75); color: #e6f4fd;
+}
+.componente-disegno { flex: none; width: clamp(64px, 9vw, 104px); display: grid; place-items: center; }
+.componente.larga .componente-disegno { width: clamp(56px, 7vw, 84px); }
+.componente-arte { width: 100%; height: auto; display: block; }
+.componente-testi { min-width: 0; display: flex; flex-direction: column; }
+.componente-nome { font-weight: 700; line-height: 1.2; }
+.componente-stato { font-size: 0.8em; opacity: 0.8; }
+.componente-valore { display: none; font-weight: 800; color: #8cd8ff; font-variant-numeric: tabular-nums; }
+.componente.fatta .componente-valore:not(:empty) { display: block; animation: dissolvenza 0.5s ease-out; }
+.componente-spunta {
+  position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; border-radius: 50%;
+  background: #1f9d55; color: #fff; display: grid; place-items: center;
+  opacity: 0; transform: scale(0.4); transition: opacity 0.3s, transform 0.3s;
+}
+.cella-area.componente { position: relative; }
+.componente.fatta .componente-spunta { opacity: 1; transform: scale(1); }
+.componente-spunta svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.monitor-collo { width: 110px; height: 20px; background: #16283d; clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%); }
+.monitor-base { width: 190px; height: 8px; border-radius: 999px; background: #16283d; }
+/* Arte componenti */
+.arte-fondo { fill: #0e2c47; stroke: #5cbcec; stroke-width: 2.5; }
+.arte-chip rect { fill: #2f7fb8; }
+.arte-contatti { stroke: #e8b34b; stroke-width: 3.4; stroke-linecap: round; fill: none; }
+.arte-piatto { fill: #174a73; stroke: #8cd8ff; stroke-width: 2; }
+.arte-anello { fill: none; stroke: #2f7fb8; stroke-width: 2; }
+.arte-centro { fill: #8cd8ff; }
+.arte-punto { fill: #e8b34b; }
+.arte-braccio { stroke: #d7ecfa; stroke-width: 4.5; stroke-linecap: round; fill: none; }
+.arte-perno { fill: #d7ecfa; }
+.arte-ingranaggio path { fill: #2f7fb8; stroke: #8cd8ff; stroke-width: 1.6; }
+.arte-ingranaggio2 path { fill: #1d5a87; stroke: #5cbcec; stroke-width: 1.6; }
+.arte-onde path { stroke: #5cbcec; stroke-width: 4; stroke-linecap: round; fill: none; }
+.arte-led-ok { fill: #4cc983; } .arte-led-ambra { fill: #e8b34b; }
+.arte-punti circle { fill: #8cd8ff; }
+.arte-badge { fill: #1290cf; }
+.arte-interrogativo { fill: #fff; font-size: 19px; font-weight: 700; font-family: "Segoe UI", system-ui, sans-serif; }
+/* Micro-animazioni solo mentre la fase e' attiva. */
+.componente .gira, .componente .gira-inversa, .componente .braccio { transform-box: fill-box; transform-origin: center; }
+.componente.attiva .gira { animation: gira 2.6s linear infinite; }
+.componente.attiva .gira-inversa { animation: gira-inversa 3.4s linear infinite; }
+@keyframes gira-inversa { to { transform: rotate(-360deg); } }
+.componente .braccio { transform-origin: 88% 12%; }
+.componente.attiva .braccio { animation: braccio-oscilla 1.8s ease-in-out infinite alternate; }
+@keyframes braccio-oscilla { from { transform: rotate(-14deg); } to { transform: rotate(20deg); } }
+.componente .chip, .componente .onda, .componente .punto-fumetto { opacity: 0.25; }
+.componente.attiva .chip { animation: chip-pieno 1.5s ease-in-out infinite; }
+.componente.fatta .chip { opacity: 1; }
+@keyframes chip-pieno { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.componente.attiva .onda, .componente.attiva .punto-fumetto { animation: onda-pulsa 1.6s ease-in-out infinite; }
+.componente.fatta .onda, .componente.fatta .punto-fumetto { opacity: 0.95; }
+@keyframes onda-pulsa { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.ritardo-1 { animation-delay: 0.2s !important; }
+.ritardo-2 { animation-delay: 0.4s !important; }
+.ritardo-3 { animation-delay: 0.55s !important; }
+.ritardo-4 { animation-delay: 0.72s !important; }
+.linea-scansione {
+  height: 18%; top: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(92, 188, 236, 0.16) 62%, rgba(140, 216, 255, 0.5));
+  border-bottom: 2px solid #8cd8ff; box-shadow: 0 6px 18px rgba(92, 188, 236, 0.5);
+  animation: scansione-v2 2.9s ease-in-out infinite alternate;
+}
+@keyframes scansione-v2 { from { transform: translateY(-110%); } to { transform: translateY(520%); } }
+.attesa-fasi.finita .linea-scansione { animation: none; opacity: 0; transition: opacity 0.6s; }
+.attesa-fasi .attesa-testi { flex: 0.85 1 0; min-width: 230px; display: flex; flex-direction: column; min-height: 0; }
+.attesa-meta { display: flex; align-items: center; gap: 10px; }
+.attesa-conteggio { color: var(--tenue); font-weight: 600; font-size: 0.9em; }
+.attesa-progresso { margin: 8px 0; flex: none; }
+.attesa-fasi .fasi { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.attesa-fasi .fase {
+  flex: 1; min-height: 0; align-items: center; padding: 6px 12px;
+  border: 1.5px solid var(--bordo); border-radius: 10px; background: var(--scheda);
+}
+.attesa-fasi .fase.attiva { border-color: var(--accento); background: var(--accento-tenue); }
+.attesa-fasi .fase.fatta { border-color: var(--ok); }
+.attesa-fasi .attesa-frase { min-height: 0; flex: none; }
+@media (max-width: 980px) {
+  .attesa-fasi { flex-direction: column; }
+  .monitor-cornice { width: min(100%, calc((100vh - 520px) * 1.5)); min-width: 260px; }
+  .attesa-fasi .attesa-testi { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .componente.attiva .gira, .componente.attiva .gira-inversa, .componente.attiva .braccio,
+  .componente.attiva .chip, .componente.attiva .onda, .componente.attiva .punto-fumetto,
+  .linea-scansione { animation: none !important; }
+  .linea-scansione { opacity: 0.35; transform: translateY(240%); }
+}

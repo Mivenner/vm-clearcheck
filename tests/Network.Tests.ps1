@@ -55,6 +55,17 @@ AfterAll {
     $env:VMCC_DATA = $script:VecchioData
 }
 
+Describe 'Select-CCNetWinsockUnici' {
+    It 'lo stesso componente 32/64 bit e una voce sola' {
+        $voci = @(
+            'NSP: C:\Program Files\Bonjour\mdnsNSP.dll  Bonjour',
+            'NSP: C:\Program Files (x86)\Bonjour\mdnsNSP.dll  Bonjour',
+            'LSP: C:\Program Files\Altro\altro.dll'
+        )
+        @(Select-CCNetWinsockUnici -Voci $voci).Count | Should -Be 2
+    }
+}
+
 Describe 'Invoke-CCNetDiagnosi rapida' {
     BeforeAll {
         # La diagnosi interroga la rete vera (DNS e siti): su un runner CI un

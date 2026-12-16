@@ -124,8 +124,10 @@ describe('misura', () => {
     const ctx = nuovoCtx();
     vaiA(ctx, 'misura');
     expect(schermo().querySelector('.attesa-titolo').textContent).toContain('Sto misurando il PC...');
-    // Niente barra percentuale a tempo: fasi con stato vero.
-    expect(schermo().querySelector('[role="progressbar"]')).toBeNull();
+    // Barra solo sul conteggio reale delle aree finite, mai a tempo.
+    const barra = schermo().querySelector('[role="progressbar"]');
+    expect(barra.getAttribute('aria-valuemax')).toBe('5');
+    expect(barra.getAttribute('aria-valuenow')).toBe('0');
     expect(schermo().querySelectorAll('.fase.attiva')).toHaveLength(5);
     // Le domande partono in parallelo alla misura.
     expect(chiamate('domande')).toHaveLength(1);
@@ -133,7 +135,8 @@ describe('misura', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(ctx.dati.punteggioPrima.punteggio).toBe(48);
     expect(ctx.dati.misuraPrima.processi).toBe(212);
-    await vi.advanceTimersByTimeAsync(1000);
+    expect(schermo().textContent).toContain('RAM 71%');
+    await vi.advanceTimersByTimeAsync(1500);
     expect(ctx.flusso.stato.passo).toBe('colloquio');
   });
 

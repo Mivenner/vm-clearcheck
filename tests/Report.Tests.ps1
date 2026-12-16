@@ -164,6 +164,8 @@ Describe 'New-CCReport' {
         $h | Should -Not -Match 'pulizia-temp-utente'
         $h | Should -Not -Match '20261204-120000-ab12'
         $h | Should -Not -Match 'clearcheck\.ps1'
+        # Il motivo del punto di ripristino si dice anche nel semplice, in parole umane.
+        $h | Should -Match 'Motivo: protezione disattivata'
         $j = Get-Content -LiteralPath $r.json -Raw -Encoding UTF8 | ConvertFrom-Json
         $j.semplice | Should -BeTrue
     }

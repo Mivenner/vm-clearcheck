@@ -135,6 +135,12 @@ catch { 'ERR:' + $_.Exception.Message }
     if ($motivo -match '1440|24 ore|24 hours|SystemRestorePointCreationFrequency') {
         return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.giaCreato') }
     }
+    if ($motivo -match '(?i)protezione.*(disattiv|disabilit)|system restore.*(disabled|turned off)|restore.*disabled|0x80070422|servizio.*disabilit|service.*disabled') {
+        return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.protezioneDisattivata') }
+    }
+    if ($motivo -match '(?i)accesso negato|access.*denied|privilegi|administrator') {
+        return [pscustomobject]@{ ok = $false; motivo = (Get-CCTesto -Chiave 'apply.puntoRipristino.serveAdmin') }
+    }
     if ($motivo.Length -gt 300) { $motivo = $motivo.Substring(0, 300) }
     [pscustomobject]@{ ok = $false; motivo = $motivo }
 }
