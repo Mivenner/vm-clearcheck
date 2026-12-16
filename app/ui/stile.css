@@ -425,13 +425,22 @@ button.risposta[aria-pressed="true"]::before {
 .carta-percorso h2 { margin-top: 0; }
 .gruppo-piano-titolo { margin: 20px 0 8px; }
 
-/* Ispezione a fasi: monitor con linea di scansione, celle-area, elenco fasi. */
+/* Ispezione a fasi: monitor riconoscibile (cornice, collo, base), icone-area
+   che si accendono in sequenza, linea di scansione, elenco fasi. */
 .attesa-fasi { align-items: flex-start; }
-.monitor-scansione { position: relative; flex: 0 0 180px; width: 180px; height: 120px; border-radius: 10px; background: var(--accento-tenue); border: 1px solid var(--bordo); overflow: hidden; }
-.monitor-celle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px; }
-.cella-area { height: 38px; border-radius: 6px; background: var(--scheda); border: 1px solid var(--bordo); opacity: 0.45; }
-.cella-area.attiva { opacity: 1; border-color: var(--accento); animation: battito 1.8s ease-in-out infinite; }
-.cella-area.fatta { opacity: 1; background: var(--accento); }
+.monitor-quadro { flex: 0 0 196px; width: 196px; display: flex; flex-direction: column; align-items: center; }
+.monitor-scansione { position: relative; width: 196px; height: 132px; border-radius: 12px; background: var(--accento-tenue); border: 6px solid var(--testo); box-shadow: var(--ombra, 0 4px 14px rgba(0,0,0,.18)); overflow: hidden; box-sizing: border-box; }
+.monitor-collo { width: 34px; height: 16px; background: var(--testo); }
+.monitor-base { width: 96px; height: 8px; border-radius: 4px; background: var(--testo); }
+.monitor-celle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+.cella-area { height: 44px; border-radius: 8px; background: var(--scheda); border: 1px solid var(--bordo); opacity: 0.45; display: flex; align-items: center; justify-content: center; color: var(--tenue); transition: opacity .3s, background .3s, color .3s; }
+.cella-icona { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cella-area.attiva { opacity: 1; border-color: var(--accento); color: var(--accento); animation: battito 1.8s ease-in-out infinite; }
+.cella-area.fatta { opacity: 1; background: var(--accento); color: var(--scheda); }
+.attesa-commento { font-weight: 600; margin: 6px 0 0; }
+.voce-avviso { display: block; color: var(--avviso, #9a5b00); font-weight: 600; margin-top: 4px; }
+.profilo-salvato { list-style: none; padding: 0; }
+.profilo-salvato li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--bordo); }
 .linea-scansione { position: absolute; left: 0; right: 0; height: 3px; background: var(--accento); opacity: 0.8; animation: scansione 2.4s ease-in-out infinite alternate; }
 @keyframes scansione { from { top: 8px; } to { top: calc(100% - 11px); } }
 .fasi { list-style: none; margin: 10px 0; padding: 0; }

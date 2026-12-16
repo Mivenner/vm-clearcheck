@@ -2101,18 +2101,21 @@ function Invoke-CCNetComandoCodice {
 function Invoke-CCNetResetConFotografia {
     param([Parameter(Mandatory)][string[]]$Argomenti)
     $foto = Get-CCNetFotografiaIp
+    $wake = @(Get-CCWakeFotografia)
     # Senza fotografia non si resetta: non si puo' sapere se un indirizzo
     # manuale andrebbe perso.
     if (@($foto.schede).Count -eq 0) {
         throw (Get-CCTesto -Chiave 'rete.reset.fotografiaNonRiuscita')
     }
     $codice = Invoke-CCNetComandoCodice -Exe 'netsh.exe' -Argomenti $Argomenti
+    Restore-CCWakeFotografia -Fotografia $wake
     $manuali = @(Get-CCNetSchedeManuali -Fotografia $foto)
     if ($manuali.Count -eq 0) {
         if ($codice -ne 0) { throw (Get-CCTesto -Chiave 'rete.reset.netshCodice' -Valori @{ codice = [string]$codice }) }
         return $null
     }
     $dettaglio = Restore-CCNetFotografiaIp -Fotografia $foto -Forza
+    Restore-CCWakeFotografia -Fotografia $wake
     if ($codice -ne 0) {
         $dettaglio | Add-Member -NotePropertyName 'avviso' -NotePropertyValue (Get-CCTesto -Chiave 'rete.reset.netshAvviso' -Valori @{ codice = [string]$codice })
     }
@@ -2124,10 +2127,10 @@ function Get-CCNetStatoOperazione {
     $op = [string](Get-CCNetParametro $Azione 'operazione')
     switch ($op) {
         'reset-ip' {
-            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp) }
+            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp); wake = @(Get-CCWakeFotografia) }
         }
         'reset-winsock' {
-            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp) }
+            return [pscustomobject][ordered]@{ operazione = $op; ip = (Get-CCNetFotografiaIp); wake = @(Get-CCWakeFotografia) }
         }
         'reset-winhttp' {
             return [pscustomobject][ordered]@{ operazione = $op; winhttp = (Get-CCNetWinHttpProxyDettaglio) }
@@ -2220,6 +2223,7 @@ function Restore-CCNetOperazione {
     param($Azione, $Stato)
     $op = [string](Get-CCNetParametro $Azione 'operazione')
     if ($null -eq $Stato) { return }
+    if ($Stato.PSObject.Properties['wake']) { Restore-CCWakeFotografia -Fotografia @($Stato.wake) }
     switch ($op) {
         'proxy-utente-off' {
             $k = [string](Get-CCNetParametro $Azione 'chiave' $script:CCNetChiaveProxy)

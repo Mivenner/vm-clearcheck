@@ -509,6 +509,8 @@ pub fn richiesta_da_json(
         "versione" => Richiesta::Versione,
         "domande" => Richiesta::Domande,
         "profilo_auto" => Richiesta::ProfiloAuto,
+        "profilo_salvato" => Richiesta::ProfiloSalvato,
+        "profilo_salva" => Richiesta::ProfiloSalva { profilo: salva("profilo", profilo(&campi)?)? },
         "misura" => Richiesta::Misura,
         "punteggio" => Richiesta::Punteggio,
         "consigli" => Richiesta::Consigli,

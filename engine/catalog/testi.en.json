@@ -323,6 +323,45 @@
     },
     "google-updater": {
       "nota": "Automatic updater for Google programs, for example Chrome."
+    },
+    "battle-net": {
+      "nota": "Battle.net (Blizzard game store) opens by itself at startup: it is only needed to play."
+    },
+    "riot-client": {
+      "nota": "Riot Client opens by itself at startup: it is only needed to play."
+    },
+    "ea-app": {
+      "nota": "EA app (game store) opens by itself at startup: it is only needed to play."
+    },
+    "ubisoft-connect": {
+      "nota": "Ubisoft Connect (game store) opens by itself at startup: it is only needed to play."
+    },
+    "gog-galaxy": {
+      "nota": "GOG Galaxy (game store) opens by itself at startup: it is only needed to play."
+    },
+    "anydesk": {
+      "nota": "AnyDesk lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "rustdesk": {
+      "nota": "RustDesk lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "teamviewer": {
+      "nota": "TeamViewer lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "splashtop": {
+      "nota": "Splashtop lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "logmein": {
+      "nota": "LogMeIn lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "gotomypc": {
+      "nota": "GoToMyPC lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "chrome-remote-desktop": {
+      "nota": "Chrome Remote Desktop lets someone control this PC remotely: disabling it closes remote access."
+    },
+    "parsec": {
+      "nota": "Parsec lets someone control this PC remotely: disabling it closes remote access."
     }
   }
 }

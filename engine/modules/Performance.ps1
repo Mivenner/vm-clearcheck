@@ -98,15 +98,20 @@ Register-CCExecutor -Tipo 'piano-energia' -Reversibile $true `
                 if ($elenco -notcontains $guid) { throw (Get-CCTesto -Chiave 'prestazioni.pianoNonCreato') }
             }
         }
+        $wake = @(Get-CCWakeFotografia)
         Set-CCPianoAttivo -Guid $guid
+        Restore-CCWakeFotografia -Fotografia $wake
         Get-CCTesto -Chiave 'prestazioni.pianoImpostato'
     } `
     -Restore {
         param($Azione, $Stato)
         $elenco = @(ConvertFrom-CCPowercfgElenco (Get-CCPowercfgTesto -Argomenti @('/list')))
         $guid = $script:CCGuidBilanciato
-        if ($Stato -and ($elenco -contains ([string]$Stato).ToLowerInvariant())) { $guid = ([string]$Stato).ToLowerInvariant() }
+        $precedente = $Stato
+        if ($null -ne $Stato -and $Stato.PSObject.Properties['guid']) { $precedente = $Stato.guid }
+        if ($precedente -and ($elenco -contains ([string]$precedente).ToLowerInvariant())) { $guid = ([string]$precedente).ToLowerInvariant() }
         Set-CCPianoAttivo -Guid $guid
+        if ($null -ne $Stato -and $Stato.PSObject.Properties['wake']) { Restore-CCWakeFotografia -Fotografia @($Stato.wake) }
     } `
     -Esiste {
         param($Azione)
@@ -116,13 +121,15 @@ Register-CCExecutor -Tipo 'piano-energia' -Reversibile $true `
     } `
     -IsDone {
         param($Azione, $Stato)
-        Test-CCPianoPrestazioni -Guid ([string]$Stato)
+        $guid = $Stato
+        if ($null -ne $Stato -and $Stato.PSObject.Properties['guid']) { $guid = $Stato.guid }
+        Test-CCPianoPrestazioni -Guid ([string]$guid)
     }
 
 function Get-CCIbernazioneStato {
     $f = Get-Item -LiteralPath (Join-Path ([string]$env:SystemDrive + '\') 'hiberfil.sys') -Force -ErrorAction SilentlyContinue
-    if ($null -eq $f) { return [pscustomobject][ordered]@{ attiva = $false; mb = 0 } }
-    [pscustomobject][ordered]@{ attiva = $true; mb = [int][math]::Round($f.Length / 1MB) }
+    if ($null -eq $f) { return [pscustomobject][ordered]@{ attiva = $false; mb = 0; wake = @(Get-CCWakeFotografia) } }
+    [pscustomobject][ordered]@{ attiva = $true; mb = [int][math]::Round($f.Length / 1MB); wake = @(Get-CCWakeFotografia) }
 }
 
 Register-CCExecutor -Tipo 'ibernazione' -Reversibile $true `
@@ -132,12 +139,15 @@ Register-CCExecutor -Tipo 'ibernazione' -Reversibile $true `
     } `
     -Apply {
         param($Azione)
+        $wake = @(Get-CCWakeFotografia)
         $null = Get-CCPowercfgTesto -Argomenti @('/hibernate', 'off')
+        Restore-CCWakeFotografia -Fotografia $wake
         Get-CCTesto -Chiave 'prestazioni.ibernazioneDisattivata'
     } `
     -Restore {
         param($Azione, $Stato)
         if ($null -ne $Stato -and $Stato.attiva) { $null = Get-CCPowercfgTesto -Argomenti @('/hibernate', 'on') }
+        if ($null -ne $Stato -and $Stato.PSObject.Properties['wake']) { Restore-CCWakeFotografia -Fotografia @($Stato.wake) }
     } `
     -Esiste {
         param($Azione)
