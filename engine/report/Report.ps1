@@ -327,13 +327,9 @@ function New-CCReport {
     $pr = [bool](Get-CCProprieta $s 'punto_ripristino')
     if ($pr) { [void]$sb.Append((New-CCReportRiga -Stato 'OK' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio (Get-CCTesto -Chiave 'report.puntoRipristino.creato'))) }
     else {
-        # Il motivo si dice anche nel report semplice, in parole umane:
-        # senza, chi legge non sa se e' protezione spenta o altro.
-        $mot = ([string](Get-CCProprieta $s 'punto_ripristino_motivo')).Trim()
-        $mot = $mot -replace '^(Punto di ripristino non creato|Restore point not created):\s*', ''
-        $msg = Get-CCTesto -Chiave 'report.puntoRipristino.nonCreato'
-        if ($mot) { $msg += ' ' + (Get-CCTesto -Chiave 'report.puntoRipristino.motivo' -Valori @{ motivo = $mot }) }
-        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio $msg))
+        $mot = ''
+        if (-not $Semplice) { $mot = [string](Get-CCProprieta $s 'punto_ripristino_motivo') }
+        [void]$sb.Append((New-CCReportRiga -Stato 'INFO' -Titolo (Get-CCTesto -Chiave 'report.puntoRipristino.titolo') -Messaggio (Get-CCTesto -Chiave 'report.puntoRipristino.nonCreato') -Dettagli $mot))
     }
 
     # Diagnosi
