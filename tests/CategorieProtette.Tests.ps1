@@ -58,4 +58,93 @@ Describe 'Profilo uso salvato (0.6.4)' {
             finally { Remove-Item -LiteralPath $percorso -Force -ErrorAction SilentlyContinue }
         }
     }
+    It 'salva su due percorsi (locale e roaming) con lo stesso contenuto' {
+        InModuleScope VMClearCheck {
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('vmcc-profilo2-' + [guid]::NewGuid().ToString('N'))
+            $locale = Join-Path $base 'locale\profilo-uso.json'
+            $roaming = Join-Path $base 'roaming\profilo-uso.json'
+            try {
+                $dati = [pscustomobject]@{ risposte = [pscustomobject]@{ remoto = $true; gioco = $false }; etichette = @('remoto') }
+                $salvato = Save-CCProfiloUso -Dati $dati -Percorsi @($locale, $roaming)
+                $salvato.presente | Should -BeTrue
+                $salvato.scaduto | Should -BeFalse
+                Test-Path -LiteralPath $locale | Should -BeTrue
+                Test-Path -LiteralPath $roaming | Should -BeTrue
+                (Get-Content -LiteralPath $locale -Raw) | Should -Be (Get-Content -LiteralPath $roaming -Raw)
+                (Get-CCProfiloUsoSalvato -Percorsi @($locale, $roaming)).risposte.remoto | Should -BeTrue
+            }
+            finally { Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'legge dal solo roaming e migra sulla locale mancante (aggiornamento)' {
+        InModuleScope VMClearCheck {
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('vmcc-profilo2-' + [guid]::NewGuid().ToString('N'))
+            $locale = Join-Path $base 'locale\profilo-uso.json'
+            $roaming = Join-Path $base 'roaming\profilo-uso.json'
+            try {
+                $dati = [pscustomobject]@{ risposte = [pscustomobject]@{ remoto = $true; gioco = $true }; etichette = @('remoto', 'gaming') }
+                $null = Save-CCProfiloUso -Dati $dati -Percorsi @($locale, $roaming)
+                # Simulazione aggiornamento che cancella la copia locale.
+                Remove-Item -LiteralPath $locale -Force
+                $letto = Get-CCProfiloUsoSalvato -Percorsi @($locale, $roaming)
+                $letto.presente | Should -BeTrue
+                $letto.scaduto | Should -BeFalse
+                $letto.risposte.remoto | Should -BeTrue
+                $letto.risposte.gioco | Should -BeTrue
+                # La copia locale e' stata ricreata dalla migrazione.
+                Test-Path -LiteralPath $locale | Should -BeTrue
+                (Get-Content -LiteralPath $locale -Raw) | Should -Be (Get-Content -LiteralPath $roaming -Raw)
+            }
+            finally { Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'tra le due copie vince la piu recente' {
+        InModuleScope VMClearCheck {
+            $base = Join-Path ([IO.Path]::GetTempPath()) ('vmcc-profilo2-' + [guid]::NewGuid().ToString('N'))
+            $locale = Join-Path $base 'locale\profilo-uso.json'
+            $roaming = Join-Path $base 'roaming\profilo-uso.json'
+            try {
+                $scrivi = {
+                    param($Percorso, $GiorniFa, $Risposte, $Etichette)
+                    $cartella = Split-Path -Parent $Percorso
+                    $null = New-Item -ItemType Directory -Path $cartella -Force
+                    $contenuto = [ordered]@{
+                        versione = 1; salvato_il = (Get-Date).AddDays(-$GiorniFa).ToString('o')
+                        computer = [string]$env:COMPUTERNAME
+                        risposte = $Risposte; etichette = @($Etichette)
+                    }
+                    [IO.File]::WriteAllText($Percorso, ($contenuto | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+                }
+                # Roaming piu' recente della locale: vincono le sue risposte.
+                & $scrivi $locale 10 ([pscustomobject]@{ remoto = $true; gioco = $false }) @('remoto')
+                & $scrivi $roaming 1 ([pscustomobject]@{ remoto = $false; gioco = $true }) @('gaming')
+                $letto = Get-CCProfiloUsoSalvato -Percorsi @($locale, $roaming)
+                $letto.risposte.remoto | Should -BeFalse
+                $letto.risposte.gioco | Should -BeTrue
+                # Locale piu' recente del roaming: vincono le sue.
+                & $scrivi $locale 0 ([pscustomobject]@{ remoto = $true; gioco = $false }) @('remoto')
+                $letto = Get-CCProfiloUsoSalvato -Percorsi @($locale, $roaming)
+                $letto.risposte.remoto | Should -BeTrue
+                $letto.risposte.gioco | Should -BeFalse
+            }
+            finally { Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'nome computer con maiuscole diverse non scade il profilo' {
+        InModuleScope VMClearCheck {
+            $percorso = Join-Path ([IO.Path]::GetTempPath()) ('vmcc-profilo-' + [guid]::NewGuid().ToString('N') + '.json')
+            try {
+                $dati = [pscustomobject]@{ risposte = [pscustomobject]@{ remoto = $true }; etichette = @('remoto') }
+                $null = Save-CCProfiloUso -Dati $dati -Percorso $percorso
+                $testo = Get-Content -LiteralPath $percorso -Raw
+                $altroCaso = ([string]$env:COMPUTERNAME).ToLowerInvariant()
+                if ($altroCaso -eq [string]$env:COMPUTERNAME) { $altroCaso = ([string]$env:COMPUTERNAME).ToUpperInvariant() }
+                [IO.File]::WriteAllText($percorso, $testo.Replace([string]$env:COMPUTERNAME, $altroCaso), (New-Object System.Text.UTF8Encoding($false)))
+                $letto = Get-CCProfiloUsoSalvato -Percorso $percorso
+                $letto.presente | Should -BeTrue
+                $letto.scaduto | Should -BeFalse
+            }
+            finally { Remove-Item -LiteralPath $percorso -Force -ErrorAction SilentlyContinue }
+        }
+    }
 }

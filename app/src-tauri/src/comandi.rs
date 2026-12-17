@@ -20,7 +20,7 @@ use motore_client::{
     Busta, Contesto, Richiesta,
 };
 use serde_json::Value;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::aggiornamenti::disponibili;
@@ -213,6 +213,8 @@ pub async fn motore(
     let livello = stato.livello;
     let portatile = stato.portatile;
     let script = script_motore(&app)?;
+    // Per gli eventi di progresso della misura, emessi dal thread bloccante.
+    let app_progresso = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Profilo e misura "prima" passano al motore in file temporanei: si tolgono sempre dopo la
         // chiamata (il motore copia nella sessione quello che serve), anche se qualcosa va storto.
@@ -232,6 +234,10 @@ pub async fn motore(
                 let id = nuovo_id_lavoro();
                 let _fine = lavoro.inizia(id.clone())?;
                 esegui_bloccante(&script, &r, &contesto, Some(&id))?
+            } else if matches!(r, Richiesta::Punteggio | Richiesta::Misura) {
+                // Progresso reale: ogni area chiusa dal motore diventa un
+                // evento per l'interfaccia, coi valori appena misurati.
+                esegui_bloccante_con_progresso(&script, &r, &contesto, &app_progresso)?
             } else {
                 esegui_bloccante(&script, &r, &contesto, None)?
             };
@@ -416,6 +422,39 @@ fn esegui_bloccante(
     // Fuori da Windows si controllano comunque gli argomenti, poi ci si ferma.
     motore_client::argomenti(r, c).map_err(|e| e.testo_con_codice())?;
     Err("Il motore di VM ClearCheck funziona solo su Windows.".into())
+}
+
+/// Come [`esegui_bloccante`] per misura e punteggio: ogni riga di progresso
+/// del motore diventa un evento `progresso-misura` per l'interfaccia, con
+/// il JSON del motore come payload (`area`, `stato`, `valori`).
+#[cfg(windows)]
+fn esegui_bloccante_con_progresso(
+    script: &Path,
+    r: &Richiesta,
+    c: &Contesto,
+    app: &AppHandle,
+) -> Result<Busta, String> {
+    let esecutore = motore_client::EsecutoreWindows {
+        script: script.to_path_buf(),
+        cartella_dati: cartella_dati_predefinita(),
+    };
+    let app = app.clone();
+    motore_client::esegui_richiesta_con_progresso(&esecutore, r, c, &move |valore| {
+        // Un evento non consegnato non deve fermare la misura.
+        let _ = app.emit("progresso-misura", valore);
+    })
+    .map(|esito| esito.busta)
+    .map_err(|e| e.testo_con_codice())
+}
+
+#[cfg(not(windows))]
+fn esegui_bloccante_con_progresso(
+    script: &Path,
+    r: &Richiesta,
+    c: &Contesto,
+    _app: &AppHandle,
+) -> Result<Busta, String> {
+    esegui_bloccante(script, r, c, None)
 }
 
 /// Scrive `valore` in `%LOCALAPPDATA%\VM ClearCheck\<nome>-<guid>.json` (profilo o misura "prima").

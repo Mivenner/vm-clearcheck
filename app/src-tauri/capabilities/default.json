@@ -1,10 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permessi della finestra principale: solo i dialoghi per aprire e salvare file.",
+  "description": "Permessi della finestra principale: dialoghi per aprire e salvare file e ascolto degli eventi di progresso della misura.",
   "windows": ["principale"],
   "permissions": [
     "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "dialog:allow-open",
     "dialog:allow-save"
   ]

@@ -19,7 +19,10 @@ mod quota;
 pub use busta::{interpreta, Busta, Esito};
 pub use comandi::{argomenti, richiede_admin, Contesto, Modalita, Richiesta};
 pub use integrita::verifica_motore;
-pub use esegui::{cartella_dati_predefinita, esegui_richiesta, esegui_richiesta_con_id, Esecutore};
+pub use esegui::{
+    cartella_dati_predefinita, esegui_richiesta, esegui_richiesta_con_id,
+    esegui_richiesta_con_progresso, Esecutore,
+};
 #[cfg(windows)]
 pub use esegui::{con_com, EsecutoreWindows};
 pub use lavoro::{

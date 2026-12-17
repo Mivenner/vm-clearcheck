@@ -2308,8 +2308,8 @@ dependencies = [
  "ed25519-dalek",
  "licenza",
  "serde",
- "sha2 0.10.9",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "time",
  "uuid",
@@ -4652,7 +4652,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vm-clearcheck"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "dirs 6.0.0",
  "dunce",

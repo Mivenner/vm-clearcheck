@@ -38,10 +38,65 @@ function Get-CCAvvioTempi {
     $esito
 }
 
+# Segnale di progresso della misura per l'interfaccia: chiamato ai confini
+# reali di ogni area (sistema, dischi, avvio, rete) con stato 'attiva' o
+# 'fatta' e i valori veri gia' misurati. Senza callback non succede niente;
+# un errore della callback non ferma la misura e il suo eventuale output
+# non entra nel risultato.
+function Invoke-CCProgressoMisura {
+    param([scriptblock]$Progresso, [string]$Area, [string]$Stato, $Valori)
+    if ($null -eq $Progresso) { return }
+    try { $null = & $Progresso $Area $Stato $Valori } catch { $null = $_ }
+}
+
 function Get-CCMeasure {
     [CmdletBinding()]
-    param([int]$Secondi = 30)
+    param([int]$Secondi = 30, [scriptblock]$Progresso = $null)
 
+    # Aree rapide per prime e sistema per ultimo: il campionamento della RAM
+    # e' la parte lunga, cosi' dischi, avvio e rete si chiudono subito e
+    # l'interfaccia le segna fatte con i loro valori veri invece di aspettare
+    # la fine di tutto. Campi e valori finali della misura non cambiano.
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'dischi' -Stato 'attiva' -Valori ([ordered]@{})
+    $liberoGb = $null
+    $liberoPct = $null
+    try {
+        $sd = $env:SystemDrive
+        if (-not $sd) { $sd = 'C:' }
+        $di = New-Object System.IO.DriveInfo($sd)
+        if ($di.TotalSize -gt 0) {
+            $liberoGb = [math]::Round($di.AvailableFreeSpace / 1GB, 1)
+            $liberoPct = [math]::Round($di.AvailableFreeSpace / $di.TotalSize * 100, 1)
+        }
+    }
+    catch { $null = $_ }
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'dischi' -Stato 'fatta' -Valori ([ordered]@{ spazio_libero_gb = $liberoGb })
+
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'avvio' -Stato 'attiva' -Valori ([ordered]@{})
+    $avvioAttivi = $null
+    try { $avvioAttivi = @(Get-CCStartupItems | Where-Object { $_.attiva -eq $true }).Count } catch { $avvioAttivi = $null }
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'avvio' -Stato 'fatta' -Valori ([ordered]@{ avvio_attivi = $avvioAttivi })
+
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'rete' -Stato 'attiva' -Valori ([ordered]@{})
+    $rete = $null
+    if (Get-Command Invoke-CCNetQuick -ErrorAction SilentlyContinue) {
+        try {
+            $q = Invoke-CCNetQuick
+            if ($null -ne $q) {
+                $dettagliRete = @()
+                $pd = $q.PSObject.Properties['dettagli']
+                if ($null -ne $pd -and $null -ne $pd.Value) { $dettagliRete = @($pd.Value | ForEach-Object { [string]$_ }) }
+                $rete = [pscustomobject][ordered]@{ critici = [int](Get-CCNumero -Oggetto $q -Nome 'critici'); avvisi = [int](Get-CCNumero -Oggetto $q -Nome 'avvisi'); dettagli = $dettagliRete }
+            }
+        }
+        catch { $rete = $null }
+    }
+    $criticiRete = $null
+    $avvisiRete = $null
+    if ($null -ne $rete) { $criticiRete = $rete.critici; $avvisiRete = $rete.avvisi }
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'rete' -Stato 'fatta' -Valori ([ordered]@{ critici = $criticiRete; avvisi = $avvisiRete })
+
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'sistema' -Stato 'attiva' -Valori ([ordered]@{})
     $campioni = [math]::Max(1, [int][math]::Floor($Secondi / 5))
     $ramPct = @()
     $proc = @()
@@ -67,38 +122,9 @@ function Get-CCMeasure {
 
     $tempi = Get-CCAvvioTempi
 
-    $avvioAttivi = $null
-    try { $avvioAttivi = @(Get-CCStartupItems | Where-Object { $_.attiva -eq $true }).Count } catch { $avvioAttivi = $null }
-
     $servizi = $null
     try { $servizi = @(Get-CimInstance -ClassName Win32_Service -Filter "StartMode='Auto' AND State='Running'" -ErrorAction Stop).Count } catch { $servizi = $null }
-
-    $liberoGb = $null
-    $liberoPct = $null
-    try {
-        $sd = $env:SystemDrive
-        if (-not $sd) { $sd = 'C:' }
-        $di = New-Object System.IO.DriveInfo($sd)
-        if ($di.TotalSize -gt 0) {
-            $liberoGb = [math]::Round($di.AvailableFreeSpace / 1GB, 1)
-            $liberoPct = [math]::Round($di.AvailableFreeSpace / $di.TotalSize * 100, 1)
-        }
-    }
-    catch { $null = $_ }
-
-    $rete = $null
-    if (Get-Command Invoke-CCNetQuick -ErrorAction SilentlyContinue) {
-        try {
-            $q = Invoke-CCNetQuick
-            if ($null -ne $q) {
-                $dettagliRete = @()
-                $pd = $q.PSObject.Properties['dettagli']
-                if ($null -ne $pd -and $null -ne $pd.Value) { $dettagliRete = @($pd.Value | ForEach-Object { [string]$_ }) }
-                $rete = [pscustomobject][ordered]@{ critici = [int](Get-CCNumero -Oggetto $q -Nome 'critici'); avvisi = [int](Get-CCNumero -Oggetto $q -Nome 'avvisi'); dettagli = $dettagliRete }
-            }
-        }
-        catch { $rete = $null }
-    }
+    Invoke-CCProgressoMisura -Progresso $Progresso -Area 'sistema' -Stato 'fatta' -Valori ([ordered]@{ ram_usata_pct = $ramMedia })
 
     $adesso = Get-Date
     $misura = [pscustomobject][ordered]@{

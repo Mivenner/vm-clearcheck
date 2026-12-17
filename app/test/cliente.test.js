@@ -60,6 +60,8 @@ beforeEach(() => {
     report: busta(fx('report')),
     rete: busta(fx('rete')),
     monitora: busta(fx('rete')),
+    profilo_salva: busta({ presente: true, scaduto: false }),
+    profilo_salvato: busta({ presente: false, scaduto: false, risposte: null }),
   };
   invoke = vi.fn(rispondi);
   dialog = { open: vi.fn(), save: vi.fn() };
@@ -128,7 +130,9 @@ describe('misura', () => {
     const barra = schermo().querySelector('[role="progressbar"]');
     expect(barra.getAttribute('aria-valuemax')).toBe('5');
     expect(barra.getAttribute('aria-valuenow')).toBe('0');
-    expect(schermo().querySelectorAll('.fase.attiva')).toHaveLength(5);
+    // 0.6.6: attiva solo domande; le aree PC si attivano/chiudono con gli
+    // eventi reali del motore, non tutte insieme all'inizio.
+    expect(schermo().querySelectorAll('.fase.attiva')).toHaveLength(1);
     // Le domande partono in parallelo alla misura.
     expect(chiamate('domande')).toHaveLength(1);
     concludi(busta(fx('punteggio')));
@@ -138,6 +142,24 @@ describe('misura', () => {
     expect(schermo().textContent).toContain('RAM 71%');
     await vi.advanceTimersByTimeAsync(1500);
     expect(ctx.flusso.stato.passo).toBe('colloquio');
+  });
+
+  it('misura_progresso_reale_per_area', async () => {
+    let suProgresso;
+    window.__TAURI__.event = {
+      listen: vi.fn(async (nome, cb) => { expect(nome).toBe('progresso-misura'); suProgresso = cb; return () => {}; }),
+    };
+    risposte.punteggio = () => new Promise(() => {});
+    const ctx = nuovoCtx();
+    vaiA(ctx, 'misura');
+    await vi.waitFor(() => expect(suProgresso).toBeTruthy());
+    suProgresso({ payload: { area: 'dischi', stato: 'attiva', valori: {} } });
+    expect(schermo().querySelectorAll('.fase.attiva')).toHaveLength(2);
+    suProgresso({ payload: { area: 'dischi', stato: 'fatta', valori: { spazio_libero_gb: 84 } } });
+    expect(schermo().querySelectorAll('.fase.fatta')).toHaveLength(1);
+    expect(schermo().textContent).toContain('84');
+    expect(schermo().querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('1');
+    ctx.flusso.vai('benvenuto');
   });
 
   it('misura_busta_con_errori_mostra_errori', async () => {
@@ -201,7 +223,9 @@ describe('colloquio', () => {
     bottone('Lo spazio sul disco').click();
     bottone('Avanti').click();
     expect(ctx.dati.profilo).toEqual({ etichette: ['stampa'], sintomi: ['internet', 'spazio'] });
-    expect(ctx.flusso.stato.passo).toBe('piano');
+    // Il salvataggio del profilo e' atteso prima del piano (0.6.6).
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('piano'));
+    expect(chiamate('profilo_salva')).toHaveLength(1);
     await vi.waitFor(() => expect(chiamate('piano')).toHaveLength(1));
     expect(chiamate('piano')[0].profilo).toEqual({ etichette: ['stampa'], sintomi: ['internet', 'spazio'] });
   });
@@ -216,12 +240,28 @@ describe('colloquio', () => {
     expect(schermo().textContent).toContain('come usi il PC');
     for (let i = 0; i < 7; i++) bottone('No').click();
     expect(ctx.dati.profilo).toEqual({ etichette: [], sintomi: [], percorso: 'generica' });
-    expect(ctx.flusso.stato.passo).toBe('piano');
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('piano'));
     await vi.waitFor(() => expect(chiamate('piano')).toHaveLength(1));
     expect(chiamate('piano')[0].profilo.percorso).toBe('generica');
     // Nel piano generico c'e' solo il gruppo manutenzione generica.
     await vi.waitFor(() => expect(schermo().textContent).toContain('Manutenzione generica'));
     expect(schermo().textContent).not.toContain('Per i problemi che hai dichiarato');
+  });
+
+  it('profilo_salva_riprova_se_fallisce', async () => {
+    let tentativi = 0;
+    risposte.profilo_salva = () => {
+      tentativi += 1;
+      return Promise.resolve(tentativi === 1
+        ? { strumento: 'VM ClearCheck', ok: false, dati: null, errori: ['x'], avvisi: [] }
+        : busta({ presente: true, scaduto: false }));
+    };
+    const ctx = nuovoCtx({ percorso: 'generica' });
+    vaiA(ctx, 'colloquio');
+    await vi.waitFor(() => expect(schermo().textContent).toContain('Domanda 1 di 7'));
+    for (let i = 0; i < 7; i++) bottone('No').click();
+    await vi.waitFor(() => expect(ctx.flusso.stato.passo).toBe('piano'));
+    expect(tentativi).toBe(2);
   });
 
   it('passi_numerati_stati', () => {

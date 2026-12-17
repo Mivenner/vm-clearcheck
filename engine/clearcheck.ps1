@@ -62,6 +62,19 @@ function Get-CCCodiceRete {
     0
 }
 
+# Progresso reale della misura: una riga JSON compatta su stdout per ogni
+# confine di area, prima della busta finale (che resta invariata). Il flush
+# fa arrivare la riga subito a chi legge stdout riga per riga.
+$progressoMisura = {
+    param($Area, $Stato, $Valori)
+    try {
+        $riga = [ordered]@{ progresso = $true; area = [string]$Area; stato = [string]$Stato; valori = $Valori }
+        [Console]::Out.WriteLine(($riga | ConvertTo-Json -Depth 5 -Compress))
+        [Console]::Out.Flush()
+    }
+    catch { $null = $_ }
+}
+
 function Read-CCProfiloCli {
     param([string]$Percorso)
     $prof = [pscustomobject]@{ etichette = @(); sintomi = @() }
@@ -141,12 +154,12 @@ try {
             $codice = Get-CCCodiceDiagnosi -Elementi $el
         }
         'misura' {
-            $mis = Get-CCMeasure -Secondi $nSecondi
+            $mis = Get-CCMeasure -Secondi $nSecondi -Progresso $progressoMisura
             Write-CCEnvelope -Comando $Comando -Dati $mis
             $codice = Get-CCCodiceRete -Misura $mis
         }
         'punteggio' {
-            $mis = Get-CCMeasure -Secondi $nSecondi
+            $mis = Get-CCMeasure -Secondi $nSecondi -Progresso $progressoMisura
             $pun = Get-CCScore -Misura $mis
             Write-CCEnvelope -Comando $Comando -Dati ([ordered]@{ misura = $mis; punteggio = $pun.punteggio; penalita = @($pun.penalita) })
             $codice = Get-CCCodiceRete -Misura $mis
