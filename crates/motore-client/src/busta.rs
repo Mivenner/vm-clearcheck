@@ -30,12 +30,33 @@ pub struct Esito {
     pub codice: i32,
 }
 
+/// Una riga di progresso della misura (`{"progresso":true,"area":...}`), se
+/// `riga` e' esattamente un oggetto JSON con `progresso` vero. Una riga della
+/// busta multilinea (per esempio `"progresso": true,` dentro `dati`) non e'
+/// un oggetto JSON da sola e non viene riconosciuta.
+pub(crate) fn progresso_da_riga(riga: &str) -> Option<serde_json::Value> {
+    let riga = riga.trim().trim_start_matches('\u{feff}').trim();
+    let valore: serde_json::Value = serde_json::from_str(riga).ok()?;
+    if valore.get("progresso") == Some(&serde_json::Value::Bool(true)) {
+        Some(valore)
+    } else {
+        None
+    }
+}
+
 /// Legge la busta dall'uscita del motore. `codice` e' il codice d'uscita del processo
-/// (`None` se il processo non ne ha dato uno).
+/// (`None` se il processo non ne ha dato uno). Le righe di progresso della
+/// misura che precedono la busta (una per riga, JSON compatto) si tolgono:
+/// la busta resta quella di sempre, anche se e' su piu' righe.
 pub fn interpreta(stdout: &[u8], codice: Option<i32>) -> Result<Esito, ErroreMotore> {
     let byte = stdout.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(stdout);
     let testo = String::from_utf8_lossy(byte);
-    let testo = testo.trim();
+    let senza_progresso: String = testo
+        .lines()
+        .filter(|riga| progresso_da_riga(riga).is_none())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let testo = senza_progresso.trim();
     if testo.is_empty() {
         return Err(ErroreMotore::UscitaNonValida("nessuna risposta.".into()));
     }
@@ -146,6 +167,51 @@ mod test {
     #[test]
     fn codice_none_diventa_3() {
         assert_eq!(interpreta(BUSTA.as_bytes(), None).unwrap().codice, 3);
+    }
+
+    #[test]
+    fn righe_di_progresso_prima_della_busta_tollerate() {
+        // Come le scrive il motore: righe compatte di progresso, poi la busta
+        // multilinea di ConvertTo-Json.
+        let busta = "{\n  \"strumento\": \"VM ClearCheck\",\n  \"comando\": \"punteggio\",\n  \"ok\": true,\n  \"dati\": { \"punteggio\": 90 },\n  \"errori\": [],\n  \"avvisi\": []\n}";
+        let testo = format!(
+            "{{\"progresso\":true,\"area\":\"dischi\",\"stato\":\"attiva\",\"valori\":{{}}}}\r\n{{\"progresso\":true,\"area\":\"dischi\",\"stato\":\"fatta\",\"valori\":{{\"spazio_libero_gb\":42.5}}}}\n{{\"progresso\" : true, \"area\" : \"rete\", \"stato\" : \"fatta\", \"valori\" : {{\"critici\":0,\"avvisi\":1}}}}\n{busta}\n"
+        );
+        let e = interpreta(testo.as_bytes(), Some(0)).unwrap();
+        assert_eq!(e.busta.comando.as_deref(), Some("punteggio"));
+        assert_eq!(e.busta.dati["punteggio"], 90);
+    }
+
+    #[test]
+    fn progresso_da_riga_solo_oggetti_con_progresso_vero() {
+        let v = progresso_da_riga(
+            "{\"progresso\":true,\"area\":\"sistema\",\"stato\":\"fatta\",\"valori\":{\"ram_usata_pct\":61.2}}",
+        )
+        .unwrap();
+        assert_eq!(v["area"], "sistema");
+        assert_eq!(v["valori"]["ram_usata_pct"], 61.2);
+        // Non progresso: falso, assente, o solo una riga dentro la busta.
+        assert!(progresso_da_riga("{\"progresso\":false,\"area\":\"rete\"}").is_none());
+        assert!(progresso_da_riga("{\"area\":\"rete\"}").is_none());
+        assert!(progresso_da_riga("\"progresso\": true,").is_none());
+        assert!(progresso_da_riga("\"valori\": {\"progresso\":true},").is_none());
+        assert!(progresso_da_riga("").is_none());
+        assert!(progresso_da_riga("non json").is_none());
+    }
+
+    #[test]
+    fn solo_progresso_senza_busta_non_valido() {
+        let testo = "{\"progresso\":true,\"area\":\"rete\",\"stato\":\"fatta\",\"valori\":{}}\n";
+        assert!(matches!(
+            interpreta(testo.as_bytes(), Some(0)),
+            Err(ErroreMotore::UscitaNonValida(_))
+        ));
+        // Una riga JSON che non e' progresso non si toglie: rovina la busta.
+        let testo = format!("{{\"progresso\":false}}\n{BUSTA}");
+        assert!(matches!(
+            interpreta(testo.as_bytes(), Some(0)),
+            Err(ErroreMotore::UscitaNonValida(_))
+        ));
     }
 
     #[test]

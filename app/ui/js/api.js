@@ -51,3 +51,20 @@ export const scegliDestinazione = (opzioni = {}) => esegui((t) => t.dialog.save(
 // Aggiornamenti: solo su clic del tecnico. Rust li rifiuta se non sono disponibili in questa versione.
 export const cercaAggiornamento = () => chiama('cerca_aggiornamento');
 export const installaAggiornamento = () => chiama('installa_aggiornamento');
+
+// Progresso reale della misura: il motore emette un evento per area appena
+// la chiude (sistema/dischi/avvio/rete), Rust lo gira qui. Restituisce una
+// funzione per smettere di ascoltare; senza Tauri/eventi non fa niente e
+// la schermata chiude le aree alla risposta finale come prima.
+export async function ascoltaProgressoMisura(suProgresso) {
+  try {
+    const globale = window.__TAURI__;
+    if (!globale?.event?.listen) return () => {};
+    const smetti = await globale.event.listen('progresso-misura', (evento) => {
+      try { suProgresso(evento?.payload ?? {}); } catch { /* un evento storto non ferma la misura */ }
+    });
+    return typeof smetti === 'function' ? smetti : () => {};
+  } catch {
+    return () => {};
+  }
+}

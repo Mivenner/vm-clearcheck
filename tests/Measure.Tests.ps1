@@ -30,6 +30,14 @@ BeforeAll {
         foreach ($k in $Valori.Keys) { $m[$k] = $Valori[$k] }
         [pscustomobject]$m
     }
+    # stdout di misura/punteggio: righe di progresso compatte, poi la busta.
+    function Read-TestBustaConProgresso {
+        param($Out)
+        $righe = @($Out | ForEach-Object { "$_" })
+        $progresso = @($righe | Where-Object { $_ -match '^\{"progresso":true,' } | ForEach-Object { $_ | ConvertFrom-Json })
+        $busta = (($righe | Where-Object { $_ -notmatch '^\{"progresso":true,' }) -join "`n") | ConvertFrom-Json
+        [pscustomobject]@{ progresso = $progresso; busta = $busta }
+    }
     Remove-TestTask
     # La prova di rete e' lenta e non serve a questi test.
     Mock -ModuleName VMClearCheck Invoke-CCNetQuick { $null }
@@ -111,6 +119,30 @@ Describe 'Get-CCMeasure' {
         $letto = Get-Content -LiteralPath $file[0].FullName -Raw | ConvertFrom-Json
         $letto.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
         $file[0].BaseName | Should -Match '^\d{8}-\d{6}'
+    }
+    It 'segnala il progresso reale: aree rapide chiuse prima del sistema, coi valori' {
+        $eventi = New-Object System.Collections.ArrayList
+        $progresso = {
+            param($Area, $Stato, $Valori)
+            $null = $eventi.Add([pscustomobject]@{ area = $Area; stato = $Stato; valori = $Valori })
+        }.GetNewClosure()
+        $m = Get-CCMeasure -Secondi 5 -Progresso $progresso
+        $m.ram_usata_pct | Should -BeGreaterThan 0
+        # Ogni area si attiva e si chiude una volta; le rapide (dischi, avvio,
+        # rete) si chiudono prima del campionamento RAM del sistema.
+        @($eventi | ForEach-Object { $_.area + ':' + $_.stato }) | Should -Be @(
+            'dischi:attiva', 'dischi:fatta', 'avvio:attiva', 'avvio:fatta',
+            'rete:attiva', 'rete:fatta', 'sistema:attiva', 'sistema:fatta'
+        )
+        $fatte = @{}
+        foreach ($e in $eventi) { if ($e.stato -eq 'fatta') { $fatte[$e.area] = $e.valori } }
+        $fatte['dischi']['spazio_libero_gb'] | Should -Be $m.spazio_libero_gb
+        $fatte['avvio']['avvio_attivi'] | Should -Be $m.avvio_attivi
+        if ($null -ne $m.rete) {
+            $fatte['rete']['critici'] | Should -Be $m.rete.critici
+            $fatte['rete']['avvisi'] | Should -Be $m.rete.avvisi
+        }
+        $fatte['sistema']['ram_usata_pct'] | Should -Be $m.ram_usata_pct
     }
 }
 
@@ -605,15 +637,21 @@ Describe 'Verifica IP dopo il riavvio (sessione)' {
 }
 
 Describe 'CLI misure' {
-    It 'misura restituisce la busta con i campi' {
+    It 'misura restituisce la busta con i campi, dopo le righe di progresso' {
         $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando misura -Secondi 5 2>$null
-        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $letto = Read-TestBustaConProgresso $out
+        $j = $letto.busta
         $j.ok | Should -BeTrue
         $j.dati.PSObject.Properties.Name | Should -Contain 'ram_usata_pct'
+        # Progresso reale su stdout: aree rapide chiuse prima del sistema.
+        @($letto.progresso | Where-Object { $_.stato -eq 'fatta' } | ForEach-Object { $_.area }) |
+            Should -Be @('dischi', 'avvio', 'rete', 'sistema')
+        @($letto.progresso | Where-Object { $_.area -eq 'sistema' -and $_.stato -eq 'fatta' })[0].valori.ram_usata_pct |
+            Should -Be $j.dati.ram_usata_pct
     }
     It 'punteggio restituisce misura e punteggio' {
         $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando punteggio -Secondi 5 2>$null
-        $j = (($out | ForEach-Object { "$_" }) -join "`n") | ConvertFrom-Json
+        $j = (Read-TestBustaConProgresso $out).busta
         $j.ok | Should -BeTrue
         $j.dati.punteggio | Should -BeLessOrEqual 100
         $j.dati.misura.PSObject.Properties.Name | Should -Contain 'processi'
@@ -629,7 +667,7 @@ Describe 'CLI misure' {
                 $out = & $script:Exe -NoProfile -ExecutionPolicy Bypass -File $script:Cli -Comando $c -Secondi 5 2>$null
                 $testo = (($out | ForEach-Object { "$_" }) -join "`n")
                 $testo | Should -Not -Match '(?m)^WARNING'
-                $j = $testo | ConvertFrom-Json
+                $j = (Read-TestBustaConProgresso $out).busta
                 $j.ok | Should -BeTrue
                 $mis = $j.dati
                 if ($c -eq 'punteggio') { $mis = $j.dati.misura }

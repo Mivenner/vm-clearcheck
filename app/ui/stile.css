@@ -509,7 +509,7 @@ button.risposta[aria-pressed="true"]::before {
    suo contenitore e si compatta in due colonne prima di scorrere. */
 #schermo.guidata-fit .piano-elenco {
   flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
-  scrollbar-width: thin; padding-right: 4px;
+  padding-right: 4px;
 }
 #schermo.guidata-fit .gruppo-piano-titolo { margin: 0.7em 0 0.4em; font-size: 1.1em; }
 #schermo.guidata-fit .elenco-piano {
@@ -673,4 +673,61 @@ button.risposta[aria-pressed="true"]::before {
   .componente.attiva .chip, .componente.attiva .onda, .componente.attiva .punto-fumetto,
   .linea-scansione { animation: none !important; }
   .linea-scansione { opacity: 0.35; transform: translateY(240%); }
+}
+
+/* ---- 0.6.6: scrollbar visibili e usabili dove il contenuto eccede ----
+   Segnalazione Mike 0.6.5: scrollbar sparite e pannello conferma tagliato
+   in fondo alla maschera piano. Le maschere guidate restano adattive, ma
+   elenco piano, conferma, opzioni, profilo e assistente scorrono con una
+   barra vera sempre visibile (niente thin/overlay quasi invisibile), e
+   sintesi + Applica restano a schermo. Risultati/report/storico scorrono
+   con la stessa barra visibile. */
+#schermo, #schermo.guidata-fit .piano-elenco, #schermo.guidata-fit .conferma,
+#schermo.guidata-fit .opzioni, #schermo.guidata-fit .profilo-salvato,
+#schermo.guidata-fit .assistente, .tabella-contenitore {
+  scrollbar-width: auto;
+  scrollbar-color: var(--accento) var(--sfondo-2, #e8eef4);
+}
+#schermo::-webkit-scrollbar, #schermo.guidata-fit .piano-elenco::-webkit-scrollbar,
+#schermo.guidata-fit .conferma::-webkit-scrollbar,
+#schermo.guidata-fit .opzioni::-webkit-scrollbar,
+#schermo.guidata-fit .profilo-salvato::-webkit-scrollbar,
+#schermo.guidata-fit .assistente::-webkit-scrollbar,
+.tabella-contenitore::-webkit-scrollbar { width: 14px; height: 14px; }
+#schermo::-webkit-scrollbar-track, #schermo.guidata-fit .piano-elenco::-webkit-scrollbar-track,
+#schermo.guidata-fit .conferma::-webkit-scrollbar-track,
+#schermo.guidata-fit .opzioni::-webkit-scrollbar-track,
+#schermo.guidata-fit .profilo-salvato::-webkit-scrollbar-track,
+#schermo.guidata-fit .assistente::-webkit-scrollbar-track,
+.tabella-contenitore::-webkit-scrollbar-track { background: var(--sfondo-2, #e8eef4); border-radius: 7px; }
+#schermo::-webkit-scrollbar-thumb, #schermo.guidata-fit .piano-elenco::-webkit-scrollbar-thumb,
+#schermo.guidata-fit .conferma::-webkit-scrollbar-thumb,
+#schermo.guidata-fit .opzioni::-webkit-scrollbar-thumb,
+#schermo.guidata-fit .profilo-salvato::-webkit-scrollbar-thumb,
+#schermo.guidata-fit .assistente::-webkit-scrollbar-thumb,
+.tabella-contenitore::-webkit-scrollbar-thumb {
+  background: var(--accento); border-radius: 7px;
+  border: 3px solid var(--sfondo-2, #e8eef4); min-height: 44px;
+}
+/* Piano: elenco con altezza minima utile, conferma mai tagliata. */
+#schermo.guidata-fit .piano-elenco { min-height: 140px; scrollbar-width: auto; padding-right: 8px; }
+#schermo.guidata-fit .conferma {
+  flex: none; min-height: 0; max-height: 36vh; overflow-y: auto; overflow-x: hidden;
+}
+#schermo.guidata-fit .conferma:empty { display: none; }
+#schermo.guidata-fit .piano-azioni { flex: none; }
+/* Colloquio/profilo/assistente: se eccedono scorrono, mai tagliati. */
+#schermo.guidata-fit .opzioni { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+#schermo.guidata-fit .profilo-salvato { overflow-y: auto; overflow-x: hidden; min-height: 0; }
+#schermo.guidata-fit .assistente { overflow-y: auto; overflow-x: hidden; }
+/* Area in corso ben visibile in movimento, verde solo a dato arrivato. */
+.cella-area.componente.attiva { animation: battito-cella 1.6s ease-in-out infinite; }
+@keyframes battito-cella {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(58, 167, 221, 0.35), 0 0 14px rgba(58, 167, 221, 0.35); }
+  50% { box-shadow: 0 0 0 3px rgba(58, 167, 221, 0.75), 0 0 30px rgba(58, 167, 221, 0.7); }
+}
+.attesa-fasi .fase.attiva .fase-segno { display: inline-block; animation: gira-segno 1.2s linear infinite; }
+@keyframes gira-segno { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .cella-area.componente.attiva, .attesa-fasi .fase.attiva .fase-segno { animation: none !important; }
 }

@@ -8,7 +8,7 @@ import { conAssistente } from './assistente.js';
 import { el, svg, mostra } from './dom.js';
 import { byte, livello } from './formato.js';
 import { barreConfronto, numero } from './grafici.js';
-import { motore, apriPercorso, salvaCopia, scegliDestinazione } from './api.js';
+import { motore, apriPercorso, salvaCopia, scegliDestinazione, ascoltaProgressoMisura } from './api.js';
 import { mentreOccupato } from './occupato.js';
 import { pannelloApplica } from './avanzamento.js';
 
@@ -222,14 +222,35 @@ function schermataMisura(ctx) {
       el('p', {}, t('misura.testo')),
       fasi.nodo, esito));
   fumetto = sezione.querySelector('.fumetto');
-  for (let i = 0; i < 4; i += 1) fasi.attiva(`area-${i}`);
   fasi.attiva('domande');
+  // Progresso reale dal motore: ogni area si attiva quando il motore la
+  // inizia e diventa verde con il suo valore appena la chiude. Niente
+  // sequenza a tempo: senza eventi (motore vecchio) le aree si chiudono
+  // alla risposta finale, come prima.
+  const indiceArea = { sistema: 0, dischi: 1, avvio: 2, rete: 3 };
+  const valoreArea = (area, v = {}) => {
+    if (area === 'sistema' && typeof v.ram_usata_pct === 'number') return `RAM ${Math.round(v.ram_usata_pct)}%`;
+    if (area === 'dischi' && typeof v.spazio_libero_gb === 'number') return t('assistente.discoValore', { gb: v.spazio_libero_gb });
+    if (area === 'avvio' && typeof v.avvio_attivi === 'number') return t('misura.valoreAvvio', { n: v.avvio_attivi });
+    if (area === 'rete' && (typeof v.critici === 'number' || typeof v.avvisi === 'number')) {
+      return t('misura.valoreRete', { critici: v.critici ?? 0, avvisi: v.avvisi ?? 0 });
+    }
+    return null;
+  };
+  let smettiProgresso = () => {};
+  ascoltaProgressoMisura((evento) => {
+    const i = indiceArea[evento?.area];
+    if (i === undefined || !ancoraSu(ctx, 'misura')) return;
+    if (evento.stato === 'attiva') fasi.attiva(`area-${i}`);
+    else if (evento.stato === 'fatta') fasi.completa(`area-${i}`, valoreArea(evento.area, evento.valori ?? {}));
+  }).then((smetti) => { smettiProgresso = smetti; });
   // Domande in parallelo alla misura: il colloquio riusa questa promessa.
   ctx.dati.domandePromessa = chiedi({ tipo: 'domande' })
     .then((r) => { fasi.completa('domande', r.ok ? t('misura.valoreDomande') : null); return r; });
   ctx.dati.profiloSalvatoPromessa = chiedi({ tipo: 'profilo_salvato' }).catch(() => null);
 
   chiedi({ tipo: 'punteggio' }).then((r) => {
+    smettiProgresso();
     if (!ancoraSu(ctx, 'misura')) return;
     if (!r.ok) {
       sostituisci(esito, riquadroErrore(r.errori),
@@ -291,19 +312,25 @@ function schermataColloquio(ctx) {
   d.risposte ??= {};
   d.indice ??= 0;
 
-  function finisci() {
+  async function finisci() {
     d.profilo = costruisciProfilo(d.domande, d.risposte);
+    if (d.percorso === 'generica') d.profilo.percorso = 'generica';
     // Archivia le risposte d'uso per i prossimi lanci (solo si-no).
     const risposteUso = {};
     for (const domanda of d.domande ?? []) {
       if (siNo(domanda) && typeof d.risposte[domanda.id] === 'boolean') risposteUso[domanda.id] = d.risposte[domanda.id];
     }
     if (Object.keys(risposteUso).length) {
-      chiedi({ tipo: 'profilo_salva', profilo: { risposte: risposteUso, etichette: d.profilo.etichette } }).catch(() => {});
+      // Salvataggio atteso, con un secondo tentativo: prima era lanciato e
+      // dimenticato, e se falliva al prossimo lancio (o dopo un
+      // aggiornamento) le domande tornavano tutte. Se fallisce anche il
+      // secondo tentativo si prosegue comunque: il piano non si blocca.
+      const salva = () => chiedi({ tipo: 'profilo_salva', profilo: { risposte: risposteUso, etichette: d.profilo.etichette } });
+      const esitoSalva = await salva().catch(() => ({ ok: false }));
+      if (!esitoSalva?.ok) await salva().catch(() => {});
     }
-    // Il percorso generico viaggia nel profilo: il motore esclude reset di
-    // rete, riparazioni lunghe e svuotamento cache senza sintomo dichiarato.
-    if (d.percorso === 'generica') d.profilo.percorso = 'generica';
+    // Il percorso generico viaggia nel profilo (sopra): il motore esclude
+    // reset di rete, riparazioni lunghe e cache senza sintomo dichiarato.
     // Risposte nuove, piano nuovo.
     delete d.piano;
     delete d.scelte;
@@ -381,8 +408,11 @@ function schermataColloquio(ctx) {
       return;
     }
     const tutte = Array.isArray(r.dati) ? r.dati : [];
-    const salvato = d.profiloSalvatoPromessa ? await d.profiloSalvatoPromessa : null;
+    let salvato = d.profiloSalvatoPromessa ? await d.profiloSalvatoPromessa : null;
     delete d.profiloSalvatoPromessa;
+    // Lettura fallita (non "nessun profilo"): si richiede una volta prima
+    // di riproporre le domande, es. primo lancio dopo un aggiornamento.
+    if (!salvato?.ok) salvato = await chiedi({ tipo: 'profilo_salvato' }).catch(() => salvato);
     if (!ancoraSu(ctx, 'colloquio')) return;
     const profiloSalvato = salvato?.ok ? salvato.dati : null;
     const uso = tutte.filter((domanda) => siNo(domanda));
@@ -571,6 +601,8 @@ export function schermataPiano(ctx, { modalita = 'cliente', guidato = true, dopo
         procedi: confermato,
         annulla: () => sostituisci(conferma),
       }));
+      // Il pannello sta sotto Applica: portalo a vista, mai tagliato.
+      conferma.scrollIntoView?.({ block: 'nearest' });
     });
     aggiorna();
     const internet = (d.profilo?.sintomi ?? []).includes(SINTOMO_INTERNET);

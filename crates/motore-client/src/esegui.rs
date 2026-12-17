@@ -20,6 +20,22 @@ pub trait Esecutore {
         elevato: bool,
         out_id: Option<&str>,
     ) -> Result<Esito, ErroreMotore>;
+
+    /// Come [`Esecutore::esegui`], ma ogni riga di progresso della misura
+    /// (`{"progresso":true,...}`) arriva a `progresso` appena il motore la
+    /// scrive, prima della busta finale. L'implementazione predefinita
+    /// delega a `esegui` e non segnala niente: la sovrascrive chi legge
+    /// stdout riga per riga (l'esecutore Windows, per i comandi non elevati).
+    fn esegui_con_progresso(
+        &self,
+        args: &[String],
+        elevato: bool,
+        out_id: Option<&str>,
+        progresso: &(dyn Fn(serde_json::Value) + Sync),
+    ) -> Result<Esito, ErroreMotore> {
+        let _ = progresso;
+        self.esegui(args, elevato, out_id)
+    }
 }
 
 /// L'unica strada per l'app: costruisce gli argomenti con le regole della modalita' e chiede
@@ -33,6 +49,21 @@ pub fn esegui_richiesta(
     let elevato = richiede_admin(r);
     let out_id = elevato.then(|| uuid::Uuid::new_v4().hyphenated().to_string());
     esecutore.esegui(&args, elevato, out_id.as_deref())
+}
+
+/// Come [`esegui_richiesta`], ma le righe di progresso della misura arrivano
+/// a `progresso` mentre il motore gira (misura e punteggio, non elevati):
+/// l'interfaccia chiude ogni area quando il motore la chiude davvero.
+pub fn esegui_richiesta_con_progresso(
+    esecutore: &dyn Esecutore,
+    r: &Richiesta,
+    c: &Contesto,
+    progresso: &(dyn Fn(serde_json::Value) + Sync),
+) -> Result<Esito, ErroreMotore> {
+    let args = argomenti(r, c)?;
+    let elevato = richiede_admin(r);
+    let out_id = elevato.then(|| uuid::Uuid::new_v4().hyphenated().to_string());
+    esecutore.esegui_con_progresso(&args, elevato, out_id.as_deref(), progresso)
 }
 
 /// Come [`esegui_richiesta`], ma con l'id del lavoro scelto dall'app (per l'avanzamento e il
@@ -183,13 +214,10 @@ mod windows {
         pub cartella_dati: PathBuf,
     }
 
-    impl Esecutore for EsecutoreWindows {
-        fn esegui(
-            &self,
-            args: &[String],
-            elevato: bool,
-            out_id: Option<&str>,
-        ) -> Result<Esito, ErroreMotore> {
+    impl EsecutoreWindows {
+        /// PowerShell e script del motore con percorso completo, o l'errore
+        /// per l'interfaccia se uno dei due manca.
+        fn prepara(&self) -> Result<(PathBuf, PathBuf), ErroreMotore> {
             let ps = powershell();
             if !ps.is_file() {
                 return Err(ErroreMotore::PowershellMancante);
@@ -200,8 +228,20 @@ mod windows {
             // Il processo elevato parte in System32: lo script va dato con il percorso completo.
             let script = std::path::absolute(&self.script)
                 .map_err(|_| ErroreMotore::MotoreMancante(self.script.clone()))?;
+            Ok((ps, script))
+        }
+    }
+
+    impl Esecutore for EsecutoreWindows {
+        fn esegui(
+            &self,
+            args: &[String],
+            elevato: bool,
+            out_id: Option<&str>,
+        ) -> Result<Esito, ErroreMotore> {
+            let (ps, script) = self.prepara()?;
             if !elevato {
-                return esegui_normale(&ps, &argomenti_powershell(&script, args)?);
+                return esegui_normale(&ps, &argomenti_powershell(&script, args)?, &|_| {});
             }
             // Prima dell'UAC: i file del motore devono essere quelli di questa
             // build (nella portatile la cartella e' scrivibile). Copre anche la
@@ -220,6 +260,21 @@ mod windows {
             let codice = esegui_elevato(&ps, &riga)?;
             leggi_uscita(&percorso_uscita(&self.cartella_dati, &id), Some(codice))
         }
+
+        fn esegui_con_progresso(
+            &self,
+            args: &[String],
+            elevato: bool,
+            out_id: Option<&str>,
+            progresso: &(dyn Fn(serde_json::Value) + Sync),
+        ) -> Result<Esito, ErroreMotore> {
+            // Elevato la busta arriva da file: niente righe da seguire.
+            if elevato {
+                return self.esegui(args, elevato, out_id);
+            }
+            let (ps, script) = self.prepara()?;
+            esegui_normale(&ps, &argomenti_powershell(&script, args)?, progresso)
+        }
     }
 
     fn powershell() -> PathBuf {
@@ -230,19 +285,69 @@ mod windows {
         radice.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
     }
 
-    fn esegui_normale(ps: &Path, args: &[String]) -> Result<Esito, ErroreMotore> {
-        let uscita = Command::new(ps)
+    /// Lancia PowerShell e legge stdout riga per riga: le righe di progresso
+    /// della misura vanno subito a `progresso`, il resto si accumula e alla
+    /// fine e' la busta da interpretare col codice d'uscita. Stderr si
+    /// drena in un thread a parte, cosi' un motore che scrive molto su
+    /// stderr non si blocca sulla pipe piena mentre leggiamo stdout.
+    fn esegui_normale(
+        ps: &Path,
+        args: &[String],
+        progresso: &(dyn Fn(serde_json::Value) + Sync),
+    ) -> Result<Esito, ErroreMotore> {
+        use std::io::{BufRead, BufReader, Read};
+
+        let mut figlio = Command::new(ps)
             .args(args)
             .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .output()
+            .spawn()
             .map_err(|e| match e.kind() {
                 std::io::ErrorKind::NotFound => ErroreMotore::PowershellMancante,
                 _ => ErroreMotore::Io(format!("avvio di PowerShell non riuscito: {e}")),
             })?;
-        interpreta(&uscita.stdout, uscita.status.code())
+        let mut stderr = figlio.stderr.take();
+        let drena_stderr = std::thread::spawn(move || {
+            if let Some(stderr) = stderr.as_mut() {
+                let mut scarto = Vec::new();
+                let _ = stderr.read_to_end(&mut scarto);
+            }
+        });
+        let mut busta: Vec<u8> = Vec::new();
+        let mut lettura = Ok(());
+        if let Some(stdout) = figlio.stdout.take() {
+            let mut righe = BufReader::new(stdout);
+            loop {
+                let mut riga: Vec<u8> = Vec::new();
+                match righe.read_until(b'\n', &mut riga) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let testo = String::from_utf8_lossy(&riga);
+                        match crate::busta::progresso_da_riga(&testo) {
+                            Some(valore) => progresso(valore),
+                            None => busta.extend_from_slice(&riga),
+                        }
+                    }
+                    Err(e) => {
+                        lettura = Err(e);
+                        break;
+                    }
+                }
+            }
+        }
+        let stato = figlio.wait();
+        let _ = drena_stderr.join();
+        if let Err(e) = lettura {
+            return Err(ErroreMotore::Io(format!(
+                "lettura della risposta del motore non riuscita: {e}"
+            )));
+        }
+        let stato = stato.map_err(|e| {
+            ErroreMotore::Io(format!("attesa del motore non riuscita: {e}"))
+        })?;
+        interpreta(&busta, stato.code())
     }
 
     fn largo(s: &OsStr) -> Vec<u16> {
@@ -391,6 +496,72 @@ mod test {
         assert_eq!(ch[0].0, argomenti(&Richiesta::Misura, &cliente()).unwrap());
         assert!(!ch[0].1);
         assert_eq!(ch[0].2, None);
+    }
+
+    #[test]
+    fn richiesta_con_progresso_delega_alle_esegui_predefinita() {
+        // Un esecutore che non sa seguire le righe: la variante con progresso
+        // si comporta come esegui_richiesta e non chiama mai la callback.
+        let f = finto();
+        let visti = std::sync::Mutex::new(Vec::new());
+        esegui_richiesta_con_progresso(&f, &Richiesta::Punteggio, &cliente(), &|v| {
+            visti.lock().unwrap().push(v)
+        })
+        .unwrap();
+        assert!(visti.lock().unwrap().is_empty());
+        let ch = f.chiamate.borrow();
+        assert_eq!(ch.len(), 1);
+        assert_eq!(ch[0].0, argomenti(&Richiesta::Punteggio, &cliente()).unwrap());
+        assert!(!ch[0].1);
+        assert_eq!(ch[0].2, None);
+    }
+
+    #[test]
+    fn richiesta_con_progresso_gira_le_righe_alla_callback() {
+        struct FintoProgresso;
+        impl Esecutore for FintoProgresso {
+            fn esegui(
+                &self,
+                _args: &[String],
+                _elevato: bool,
+                _out_id: Option<&str>,
+            ) -> Result<Esito, ErroreMotore> {
+                interpreta(BUSTA.as_bytes(), Some(0))
+            }
+            fn esegui_con_progresso(
+                &self,
+                args: &[String],
+                elevato: bool,
+                out_id: Option<&str>,
+                progresso: &(dyn Fn(serde_json::Value) + Sync),
+            ) -> Result<Esito, ErroreMotore> {
+                assert!(!elevato);
+                assert_eq!(out_id, None);
+                assert!(args.iter().any(|a| a == "punteggio"));
+                for riga in [
+                    r#"{"progresso":true,"area":"dischi","stato":"fatta","valori":{"spazio_libero_gb":42.5}}"#,
+                    r#"{"progresso":true,"area":"sistema","stato":"fatta","valori":{"ram_usata_pct":61.2}}"#,
+                ] {
+                    progresso(crate::busta::progresso_da_riga(riga).unwrap());
+                }
+                self.esegui(args, elevato, out_id)
+            }
+        }
+        let visti = std::sync::Mutex::new(Vec::new());
+        let e = esegui_richiesta_con_progresso(
+            &FintoProgresso,
+            &Richiesta::Punteggio,
+            &cliente(),
+            &|v| visti.lock().unwrap().push(v),
+        )
+        .unwrap();
+        assert_eq!(e.codice, 0);
+        let visti = visti.lock().unwrap();
+        assert_eq!(visti.len(), 2);
+        assert_eq!(visti[0]["area"], "dischi");
+        assert_eq!(visti[0]["valori"]["spazio_libero_gb"], 42.5);
+        assert_eq!(visti[1]["area"], "sistema");
+        assert_eq!(visti[1]["stato"], "fatta");
     }
 
     #[test]

@@ -19,7 +19,7 @@ italiano/inglese**, con rilevamento automatico della lingua di Windows e seletto
 - **Versione stabile (Latest):** la [0.5.6](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.5.6), promossa
   dopo la prova completa su PC Windows vero, riavvio incluso. Dalla pagina della release scarichi l'installer
   (`...-setup.exe`) o la versione portatile (`...-portatile.zip`, per la chiavetta).
-- **In prova:** la 0.6.5 e' in [pre-release](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.6.5):
+- **In prova:** la 0.6.6 e' in [pre-release](https://github.com/Mivenner/vm-clearcheck/releases/tag/v0.6.6):
   sara' promossa a Latest solo dopo la prova completa su PC vero, riavvio incluso. Le pre-release non arrivano con l'aggiornamento
   automatico: si installano a mano.
 - **Aggiornamenti:** l'app installata con licenza Casa o Tecnico controlla le nuove versioni solo quando premi
